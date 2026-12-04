@@ -21,10 +21,10 @@ As regras permitem obter o próprio documento, validam o conjunto exato de campo
 ## 3. Contexto do sistema
 
 ```text
-Utente → Compose → dados/auth → Firebase Auth e users/{uid}
-Utente → Compose → dados → preferências e ficheiros locais por UID
-Câmara/galeria → Fotos → ML Kit incluído → extrator Kotlin → revisão → confirmação
-Android → ArranqueReceiver → AlarmManager → AlarmeReceiver → notificação → TomaReceiver
+Utente → Compose → ui/vm (StateFlow) → dominio (regras e interfaces) → dados → Room + preferências por UID
+Utente → Compose → ui/vm SessaoViewModel → dados/auth → Firebase Auth e users/{uid}
+Câmara/galeria → Fotos → ML Kit incluído → ExtratorMedicamento → revisão → confirmação → Room
+Android → ArranqueReceiver → AlarmManager → AlarmeReceiver → notificação → TomaReceiver → Room
 INFARMED → exportação autorizada → conversor Python → dicionário distribuído no APK
 Guias educativos → produção editorial no computador → MP4 e legendas → reprodução local
 ```
@@ -35,21 +35,27 @@ O 112, o SNS 24 e os contactos abrem o marcador do sistema. O utilizador decide 
 
 | Pacote ou pasta | Responsabilidade |
 |---|---|
-| `dominio/` | Kotlin/JVM puro. Modelos, cálculos, política de alarmes, pesquisa por tokens e extração de campos |
-| `dados/` | JSON de assets, preferências privadas, registo de tomas por 14 dias, contactos, fotografias e migração |
+| `dominio/` | Kotlin/JVM puro, sem Android, androidx, Firebase, Room ou Hilt. Modelos, regras, `Calendario`, política de alarmes, pesquisa por tokens, extração de campos e `EstadoUi`. As interfaces de repositório vivem em `dominio/repositorios/` |
+| `dados/` | Implementações das origens de dados. `dados/bd/` tem entidades, DAO e a base Room; `dados/repositorios/` liga Room e SharedPreferences às interfaces do domínio. Inclui assets, fotografias, `EspacoLocal` e a migração do formato anterior |
 | `dados/auth/` | `AuthRepository`, implementações Firebase e convidado, perfil e sessão observável |
 | `ia/` Android | Reconhecimento latino ML Kit v2 sobre uma fotografia local. Entrega linhas com texto, confiança e retângulo |
+| `di/` | Módulos Dagger Hilt: base de dados e DAO, repositórios, `AuthRepository` e o leitor OCR com o dicionário |
+| `ui/vm/` | ViewModels `@HiltViewModel` com `StateFlow<EstadoUi>` (carregamento, sucesso, erro). Nenhum ecrã lê dados diretamente |
 | `lembretes/` | AlarmManager, identidade dos pedidos e notificações, receção de eventos do sistema |
-| `ui/` | Compose, navegação, TTS local, apresentação dos dados e confirmação explícita |
+| `ui/` | Compose, navegação, TTS local, apresentação dos dados e confirmação explícita. Recolhe o estado com `collectAsStateWithLifecycle` |
 | `ai/` | Conversão INFOMED, avaliação de previsões e produção audiovisual dos guias |
 
-A interface comunica com os repositórios para ler ou gravar dados. Apenas a implementação de autenticação conhece os SDK Firebase. O domínio compila e é testado sem Android.
+A dependência aponta sempre para dentro: `ui/` conhece `ui/vm/` e `dominio/`; `dados/` implementa `dominio/`; `dominio/` não conhece ninguém. O grafo de injeção nasce em `VendanzaApp` (`@HiltAndroidApp`); `MainActivity` é `@AndroidEntryPoint`. Apenas as implementações de autenticação e de base de dados conhecem os SDK respetivos. O domínio compila e é testado sem Android.
 
 ## 5. Persistência, migração e mudança de pessoa
 
-Cada um dos quatro ficheiros de preferências recebe o sufixo do UID. As imagens ficam em `files/fotos/<uid>/`. `EspacoLocal.migrar` atribui registos sem proprietário ao convidado, copia fotografias, atualiza os URI do FileProvider e confirma cada escrita antes de limpar a origem. A marca final e as chaves já copiadas permitem repetir a operação após interrupção. Quando existe autorização de leitura, a migração também importa as imagens da galeria escolhidas em versões anteriores. A interface obtém miniaturas através de Fotos, associado ao UID ativo. A conta que inicia sessão pela primeira vez começa com um histórico próprio.
+A medicação, as tomas e os contactos vivem na base Room `vendanzacare.db` (versão 1), em três tabelas. Cada entidade tem `userId` na chave primária e cada consulta filtra por `userId`, pelo que o convidado e uma conta no mesmo aparelho nunca partilham linhas. Todas as operações são `suspend` ou devolvem `Flow`, executadas fora da linha principal. A tabela de tomas conserva 14 dias.
 
-A raiz de navegação é recriada por UID para eliminar formulários, seleção e estado da pessoa anterior. O registo de alarmes conserva os identificadores a cancelar, incluindo adiamentos. Os receivers conferem o UID e a existência do medicamento/hora antes de mostrar ou marcar uma toma.
+Os quatro ficheiros de preferências recebem o sufixo do UID e guardam apenas escala de texto, idioma, perguntas escolhidas e o nome do convidado. As imagens ficam em `files/fotos/<uid>/`.
+
+`MigracaoBd.migrar` copia o JSON anterior para Room uma vez por pessoa, grava primeiro e só depois limpa as chaves antigas, e marca a conclusão para não repetir. `ArranqueDados` garante que a migração terminou antes da primeira leitura de qualquer ecrã. `EspacoLocal.migrar` continua a atribuir registos sem proprietário ao convidado e a copiar fotografias, confirmando cada escrita antes de limpar a origem.
+
+A raiz de navegação é recriada por UID para eliminar formulários, seleção e estado da pessoa anterior. O registo de alarmes conserva os identificadores a cancelar, incluindo adiamentos. Os receivers conferem o UID e a existência do medicamento/hora antes de mostrar ou marcar uma toma; como `onReceive` não pode esperar por uma corrotina, leem a base de forma bloqueante através de `AcessoDireto`, sobre uma tabela com poucas linhas.
 
 ## 6. Navegação e acessibilidade
 
@@ -88,8 +94,10 @@ Cada par medicamento/hora tem um alarme diário do UID ativo. A aplicação rear
 |---|---|---|---|
 | D1 | Só a app Android é construída agora | A PDM avalia a app; backoffice, PWA e painel de indicadores são um segundo produto, com servidor, art. 28.º do RGPD e alojamento na UE | Um backend fino "para depois": peso morto e uma superfície de ataque sem dono |
 | D2 | Conta opcional e isolamento por UID | O nome e a data de nascimento permitem confirmar a identidade na consulta. Só o perfil usa Firestore. A utilização clínica continua disponível offline e em modo convidado | Sincronização de medicação, tomas, contactos, fotografias ou perguntas |
-| D3 | Conteúdo num JSON empacotado, lido com `org.json` | Zero dependências, um ficheiro para editar, e um backoffice pode gerar a mesma estrutura | Room com base de dados semeada (mais pesado, precisa de KSP), configuração remota (rede) |
-| D4 | `SharedPreferences` para a lista de medicação | Uma lista local, sem consultas. Trocar o armazenamento não mexe na interface | Room agora: duas dependências e um esquema para cinco campos |
+| D3 | Conteúdo num JSON empacotado, lido com `org.json` | Zero dependências, um ficheiro para editar, e um backoffice pode gerar a mesma estrutura | Room com base de dados semeada (mais pesado para dados imutáveis), configuração remota (rede) |
+| D4 | `SharedPreferences` só para preferências de interface | Escala, idioma, perguntas e nome do convidado são valores soltos, sem consultas nem relações | Room para preferências: um esquema para quatro valores |
+| D4a | Room para medicação, tomas e contactos | As três tabelas têm consultas por pessoa, observação por `Flow` e uma migração com ordem e repetição seguras. `userId` na chave primária torna o isolamento uma regra do SQL, não uma convenção do código | Manter JSON em `SharedPreferences`: sem consultas, sem observação e uma migração manual por cada campo novo |
+| D4b | Dagger Hilt para injeção, com KSP | ViewModels, repositórios e a base de dados são construídos num grafo único e testável. O código de injeção é gerado em compilação, sem reflexão em tempo de execução | Service locator manual: ordem de inicialização implícita e mais difícil de substituir em teste |
 | D5 | `android.speech.tts.TextToSpeech` para o áudio | No dispositivo, offline, gratuito, com voz portuguesa local quando instalada | Ficheiros de áudio gravados, que a ULSBE ainda não forneceu; uma chamada a um serviço de voz na nuvem quebra a D2 |
 | D6 | Pacote `pt.upca.vendanzacare` | O código é entregue à ULSBE; `example` num `applicationId` entregue está mal, e `upca` acompanha a mudança de nome da instituição em 2026 | `pt.ipca.vendanzacare` (nome antigo), `upca.example.*` (convenção de exercício de aula) |
 | D7 | Conjunto de ícones próprio, sem biblioteca | Cerca de 35 ícones desenhados na mesma grelha de 24 dp com o mesmo traço de 2 dp, como `ImageVector`. Cada um representa o seu assunto e custam poucos KB de código. Substituiu o `material-icons-core`, cujos 49 glifos obrigavam a substituições erradas ("Falar" era um envelope, "Evitar infeções" uma seta circular) | `material-icons-extended`: cerca de 1 MB, e os glifos cheios da Material continuam a parecer um modelo |
@@ -114,7 +122,9 @@ A ULSBE terá de rever o conteúdo, a proveniência do dicionário e os ensaios 
 
 ## 13. Construir e testar
 
-Abrir a pasta `app/` no Android Studio. O repositório público constrói a variante convidado com o mesmo OCR incluído. A configuração opcional de contas está no [guia Android](app/README.md).
+Abrir a pasta `app/` no Android Studio. O repositório público constrói a variante convidado com o mesmo OCR incluído. A configuração opcional de contas está no [guia Android](app/README.md). O build em linha de comando funciona a partir da raiz `app/`.
+
+Kotlin 2.2.10 com AGP 9 (compilador Kotlin integrado), KSP 2.2.10-2.0.2 para Room 2.8.5 e Hilt 2.59.2, Compose e `hilt-navigation-compose` 1.4.0. O KSP registra fontes geradas pelo DSL `kotlin.sourceSets`, pelo que `gradle.properties` define `android.disallowKotlinSourceSets=false` — a exceção documentada para o AGP 9 com processadores de anotações.
 
 ```sh
 cd app
@@ -122,4 +132,10 @@ cd app
 cd ..
 python -m unittest discover -s ai
 python ai/eval_ocr.py --check-targets
+```
+
+Os testes JVM cobrem as regras de domínio, a política de alarmes, a extração e o contrato `EstadoUi`. A verificação de que `dominio/` continua puro faz-se com uma pesquisa de importações:
+
+```sh
+grep -rnE "^import (android|androidx|firebase|dagger|com\.google)" app/app/src/main/java/pt/upca/vendanzacare/dominio/ || echo "dominio puro"
 ```
