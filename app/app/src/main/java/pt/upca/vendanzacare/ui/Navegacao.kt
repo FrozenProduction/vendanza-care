@@ -145,6 +145,7 @@ private fun AppDaPessoa(
     val contexto = LocalContext.current
     val uid = estado.uid
     val fotos = remember(uid) { Fotos(uid) }
+    val leitor = rememberLeitor()
     val conteudos = remember { Conteudo.ler(contexto) }
 
     val medicacao: MedicacaoViewModel = hiltViewModel()
@@ -189,6 +190,7 @@ private fun AppDaPessoa(
     TemaVendanzaCare(escala = estado.escala) {
         CompositionLocalProvider(
             LocalFotos provides fotos,
+            LocalLeitor provides leitor,
             LocalTextos provides textos,
         ) {
             Scaffold(

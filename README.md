@@ -49,6 +49,21 @@ architecture.md    como a app está montada e porquê
 O projeto Gradle está dentro de `app/`. No Android Studio abre-se essa pasta, a que tem o
 `settings.gradle.kts`, e não a raiz do repositório, porque a raiz junta as três UC.
 
+## Como está construída
+
+Clean Architecture com MVVM. `dominio/` é Kotlin puro (modelos, regras de toma, extração de campos e as
+interfaces de repositório) e é testado em JVM sem Android. `dados/` implementa essas interfaces com Android
+Room para medicação, tomas e contactos, preferências e fotografias por UID, e com os adaptadores Firebase da
+conta. `ui/vm/` expõe `StateFlow` e os ecrãs Compose recolhem o estado com `collectAsStateWithLifecycle`. O
+Dagger Hilt monta o grafo a partir de `VendanzaApp`, com KSP como processador de anotações.
+
+O Firebase guarda um perfil mínimo: `users/{uid}` tem apenas `nomeUtilizador`, `dataNascimento`, `email` e
+`createdAt`. Nenhum dado clínico sai do telemóvel. O OCR corre no aparelho com o modelo latino do ML Kit
+incluído no APK e os vídeos dos guias são gerados fora do APK com `edge-tts`.
+
+Os detalhes e as decisões estão em [architecture.md](architecture.md), na [app](app/README.md) e na
+[IA](ai/README.md).
+
 ## Equipa
 
 - Diogo Pereira, coordenação, requisitos com a ULSBE e arquitetura
@@ -64,6 +79,10 @@ Os números de aluno e os contactos do docente ficam fora do repositório.
 - 2026-10-26: a ULSBE entregou os requisitos escritos e a app foi construída a partir deles.
 - 2026-11-09: primeira apresentação à turma. A app passou a registar as tomas ("Já tomei"), ganhou o ecrã
   de contactos de urgência e o separador Aprender passou a Guias.
+- 2026-12-03: refactor para Clean Architecture, MVVM com `StateFlow`, Dagger Hilt e Android Room.
+- 2026-12-04: conta Firebase e Firestore verificados num Xiaomi com Android 15; perfil criado com os quatro
+  campos previstos e continuidade offline sem falhas. Vídeo do guia de identificação gerado com `edge-tts` e
+  a voz `pt-PT-RaquelNeural`.
 - Blocos 50+10: 14 a 19 de dezembro de 2026 e 5 a 9 de janeiro de 2027. Defesa na semana pedagógica
   complementar.
 

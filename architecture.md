@@ -55,7 +55,7 @@ Os quatro ficheiros de preferências recebem o sufixo do UID e guardam apenas es
 
 `MigracaoBd.migrar` copia o JSON anterior para Room uma vez por pessoa, grava primeiro e só depois limpa as chaves antigas, e marca a conclusão para não repetir. `ArranqueDados` garante que a migração terminou antes da primeira leitura de qualquer ecrã. `EspacoLocal.migrar` continua a atribuir registos sem proprietário ao convidado e a copiar fotografias, confirmando cada escrita antes de limpar a origem.
 
-A raiz de navegação é recriada por UID para eliminar formulários, seleção e estado da pessoa anterior. O registo de alarmes conserva os identificadores a cancelar, incluindo adiamentos. Os receivers conferem o UID e a existência do medicamento/hora antes de mostrar ou marcar uma toma; como `onReceive` não pode esperar por uma corrotina, leem a base de forma bloqueante através de `AcessoDireto`, sobre uma tabela com poucas linhas.
+A raiz de navegação é recriada por UID para eliminar formulários, seleção e estado da pessoa anterior. O registo de alarmes conserva os identificadores a cancelar, incluindo adiamentos. Os receivers conferem o UID e a existência do medicamento/hora antes de mostrar ou marcar uma toma; como `onReceive` não pode esperar por uma corrotina, leem a base de forma bloqueante através de `AcessoDireto`, com `runBlocking(Dispatchers.IO)` sobre uma tabela com poucas linhas.
 
 ## 6. Navegação e acessibilidade
 
@@ -72,7 +72,7 @@ A raiz de navegação é recriada por UID para eliminar formulários, seleção 
 
 Os JSON anteriores continuam legíveis. Uma pergunta só participa na pesquisa livre quando `validadaULSBE` é verdadeira e contém uma `resposta` editorial. Um resultado devolve esse texto integral. As perguntas para levar à consulta continuam selecionáveis sem resposta. Jaccard compara conjuntos de palavras normalizadas com um limiar de 0,85 e exige um único candidato. Sem correspondência, o ecrã diz «Não tenho essa informação. Fale com o seu médico ou ligue para o SNS 24.»
 
-`Modulo.video` é opcional. O objeto contém `ficheiro`, `url`, `duracaoSegundos` e `legendas`. O controlo local procura um MP4 com legendas gravadas na pasta de guias da instalação. O URL é metadado editorial. O pipeline em `ai/videos/` gera H.264, SRT e VTT fora do APK, a partir de texto público.
+`Modulo.video` é opcional. O objeto contém `ficheiro`, `url`, `duracaoSegundos` e `legendas`. O controlo local procura um MP4 com legendas gravadas na pasta de guias da instalação. O URL é metadado editorial. O pipeline em `ai/videos/` gera H.264, SRT e VTT fora do APK, a partir de texto público, com a voz `pt-PT-RaquelNeural` do edge-tts a −15% e o texto desenhado com a fonte Atkinson sobre 960 × 540.
 
 ## 8. OCR e confirmação
 
@@ -118,7 +118,9 @@ Cada par medicamento/hora tem um alarme diário do UID ativo. A aplicação rear
 
 ## 12. Validação e trabalho pendente
 
-A ULSBE terá de rever o conteúdo, a proveniência do dicionário e os ensaios com fotografias autorizadas de caixas e guias eletrónicas reais. O conjunto sintético mede o parser. O plano de aceitação exige pelo menos 90% de acerto no princípio ativo, 85% na dosagem e até 3% de falsos positivos por campo. A avaliação com pessoas, TalkBack e a declaração de acessibilidade continuam a ser entregas próprias. A validação editorial precede a distribuição de vídeos.
+A conta Firebase foi ensaiada num Xiaomi com Android 15 (API 35) contra um projeto real: o registo criou `users/{uid}` com os quatro campos previstos e a sessão e o perfil mantiveram-se ao cortar a rede, sem falhas. O pipeline de vídeo também foi ensaiado a sério em Windows, com a voz `pt-PT-RaquelNeural` a −15%: o guia `identificacao` produziu um MP4 de 71,0 s e 0,57 MB, com SRT e VTT.
+
+A ULSBE terá de rever o conteúdo, a proveniência do dicionário e os ensaios com fotografias autorizadas de caixas e guias eletrónicas reais. O conjunto sintético mede o parser. O plano de aceitação exige pelo menos 90% de acerto no princípio ativo, 85% na dosagem e até 3% de falsos positivos por campo. A avaliação com pessoas, TalkBack e a declaração de acessibilidade continuam a ser entregas próprias. A validação editorial e a revisão de pronúncia, pausas, contraste e legendas precedem a distribuição de vídeos.
 
 ## 13. Construir e testar
 

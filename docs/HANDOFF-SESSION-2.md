@@ -13,7 +13,7 @@ Projeto 50+10 · ULSBE · Grupo 14 · 2026-12-03
 | IA | Desenhar ML Kit e o extrator dentro do telefone. O computador recebe uma exportação autorizada do INFARMED para atualizar o dicionário. O APK inclui uma semente manual de demonstração. O pipeline de avaliação usa as previsões do mesmo extrator Kotlin |
 | Alarmes | Em API 31+, verificar permissão. Se o acesso faltar ou for revogado durante a chamada, agendar alarme aproximado. Arranque, atualização, mudança de hora/fuso e concessão da permissão rearmam o UID ativo |
 | Perguntar | Pesquisa local por Jaccard ≥ 0,85, com um único resultado, qualificadores compatíveis e resposta validada pela ULSBE. O catálogo atual contém perguntas para a consulta. Enquanto aguardam validação, a pesquisa apresenta a mensagem de encaminhamento |
-| Guias | `Modulo.video` é anulável. O primeiro guia tem metadados de demonstração. Reprodução de MP4 local com legendas gravadas. A geração editorial com edge-tts, Pillow e FFmpeg ocorre fora do APK |
+| Guias | `Modulo.video` é anulável. O primeiro guia tem metadados de demonstração. Reprodução de MP4 local com legendas gravadas. A geração editorial com edge-tts, Pillow e FFmpeg ocorre fora do APK. O guia de identificação já foi gerado com a voz real |
 | Interface | Nove rotas, incluindo `conta` com estados de entrada, registo e perfil. Alvos de 56 dp, voz portuguesa local, escala até 200%, quatro separadores em duas linhas nos ecrãs estreitos e formulários adaptados. Medicação e perguntas são mostradas no aparelho ao profissional |
 
 ## Classes, operações e constantes
@@ -45,8 +45,11 @@ Prefixo dos pacotes Android e JVM: `pt.upca.vendanzacare`. Os pacotes novos são
 | Avaliação Kotlin → Python | Dez transcrições sintéticas, cinco de caixas e cinco de guias. Exact Match 10/10, princípio ativo 7/7, dosagem 6/6, campos vazios 16/40 (40%), falsos preenchimentos 0/16 e valores errados 0/40. Ambos os grupos passam as metas do ensaio sintético |
 | Versões | Firebase BOM 34.1.0, Google Services 4.5.0 e ML Kit latino incluído 16.0.1. O BOM 35.1.0 foi ensaiado e substituído por incompatibilidade dos metadados com o compilador Kotlin do projeto |
 | Privacidade | Verificações estáticas do domínio, da interface e das exclusões Git. Configuração real do Firebase e binários de vídeo excluídos. O perfil é o único documento Firestore escrito pela app |
+| Firebase em direto | Xiaomi com Android 15 (API 35) e o projeto real configurado. O registo criou `users/{uid}` com apenas `createdAt`, `dataNascimento`, `email` e `nomeUtilizador`. As regras aceitaram a escrita e a sessão e o perfil mantiveram-se ao cortar a rede, sem falhas |
+| edge-tts em direto | Windows, com `pt-PT-RaquelNeural` a −15%. O guia `identificacao` gerou `identificacao.mp4` com 71,0 s e 0,57 MB, mais o SRT e o VTT. `ffprobe` confirmou duração e dimensão |
+| Correções de execução após o refactor | `android:name=".VendanzaApp"` no `AndroidManifest.xml`, `LocalLeitor provides leitor` reposto em `Navegacao.kt`, `Dispatchers.IO` em `AcessoDireto.kt` e a pasta temporária do gerador de vídeo resolvida para Windows |
 
-A autenticação contra um projeto Firebase real e a publicação das regras dependem da configuração local. A precisão com fotografias reais de caixas e guias, a revisão clínica dos conteúdos e os testes com utilizadores continuam pendentes de validação pela ULSBE. A revisão automática de permissões bloqueou o envio do texto do guia para o serviço externo edge-tts. A geração com a voz Raquel em direto permanece por verificar.
+A precisão com fotografias reais de caixas e guias, a revisão clínica dos conteúdos e os testes com utilizadores continuam pendentes de validação pela ULSBE. A publicação das regras no projeto Firebase e a revisão da pronúncia, das pausas, do contraste e das legendas do vídeo continuam a ser trabalho de fecho antes da distribuição.
 
 ## Ficheiros exatos
 

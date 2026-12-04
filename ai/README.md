@@ -8,7 +8,7 @@ A dosagem impressa admite mg, ml, mcg, g e UI. As unidades e as formas têm de a
 
 ## Privacidade e funcionamento sem rede
 
-O modelo incluído evita enviar fotografias de receitas, texto ou resultados para uma API de visão e elimina o custo por leitura. Isto reduz a exposição de dados pessoais no contexto do RGPD e permite usar a aplicação com ligação instável. O SDK pode enviar métricas técnicas de utilização e desempenho. A única coleção Firestore da aplicação é o perfil da conta. O módulo de produção de vídeos usa exclusivamente texto educativo. [Privacidade do ML Kit](https://developers.google.com/ml-kit/terms) · [Produção de vídeos](videos/README.md)
+O modelo incluído evita enviar fotografias de receitas, texto ou resultados para uma API de visão e elimina o custo por leitura. Isto reduz a exposição de dados pessoais no contexto do RGPD e permite usar a aplicação com ligação instável. O SDK pode enviar métricas técnicas de utilização e desempenho. A única coleção Firestore da aplicação é o perfil da conta, com os quatro campos `nomeUtilizador`, `dataNascimento`, `email` e `createdAt`; nenhum resultado de OCR é escrito nessa coleção. O módulo de produção de vídeos usa exclusivamente texto educativo. [Privacidade do ML Kit](https://developers.google.com/ml-kit/terms) · [Produção de vídeos](videos/README.md)
 
 ## Dicionário português
 
