@@ -35,12 +35,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import pt.upca.vendanzacare.dados.RegistoTomas
 import pt.upca.vendanzacare.dominio.Medicamento
 import pt.upca.vendanzacare.dominio.Regras
 import pt.upca.vendanzacare.ui.componentes.BotaoOuvir
 import pt.upca.vendanzacare.ui.LocalTextos
-import pt.upca.vendanzacare.ui.Tomas
 import pt.upca.vendanzacare.ui.componentes.ALVO
 import pt.upca.vendanzacare.ui.componentes.BotaoContorno
 import pt.upca.vendanzacare.ui.componentes.BarraDaMarca
@@ -87,12 +85,12 @@ fun EcraInicio(
     aoAbrirPerguntas: () -> Unit,
     aoAdicionarMedicamento: () -> Unit,
     aoAbrirContactos: () -> Unit,
-    tomas: Tomas,
+    tomadas: Set<String>,
+    dia: String,
+    aoMarcarToma: (String, List<String>, Int, Boolean) -> Unit,
 ) {
     val t = LocalTextos.current
     val agora = minutoAgora()
-    val dia = remember(agora) { RegistoTomas.dia() }
-    val tomadas = tomas.de(dia)
     val emFalta = Regras.emFalta(medicamentos, agora, tomadas)
     val proxima = Regras.proximaToma(medicamentos, agora, tomadas)
     val faltam = proxima?.let { Regras.minutosAte(agora, it.hora) } ?: 0
@@ -143,7 +141,7 @@ fun EcraInicio(
                             else -> t.passaramHorasMinutos(passaram / 60, passaram % 60)
                         },
                         aoAbrirMedicacao = aoAbrirMedicacao,
-                        aoTomar = { tomas.marcar(dia, lista.map { it.id }, hora, tomada = true) },
+                        aoTomar = { aoMarcarToma(dia, lista.map { it.id }, hora, true) },
                     )
                 }
                 proxima != null -> CartaoToma(
@@ -188,7 +186,7 @@ fun EcraInicio(
                     agora = agora,
                     proxima = proxima?.takeIf { !it.amanha }?.hora,
                     tomadas = tomadas,
-                    aoMarcar = { m, hora, tomada -> tomas.marcar(dia, listOf(m.id), hora, tomada) },
+                    aoMarcar = { m, hora, tomada -> aoMarcarToma(dia, listOf(m.id), hora, tomada) },
                 )
             }
         }

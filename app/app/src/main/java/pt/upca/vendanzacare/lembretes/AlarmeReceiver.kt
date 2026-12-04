@@ -12,10 +12,10 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import pt.upca.vendanzacare.MainActivity
 import pt.upca.vendanzacare.R
+import pt.upca.vendanzacare.dados.AcessoDireto
 import pt.upca.vendanzacare.dados.Fotos
-import pt.upca.vendanzacare.dados.MedicacaoStore
-import pt.upca.vendanzacare.dados.Preferencias
-import pt.upca.vendanzacare.dados.RegistoTomas
+import pt.upca.vendanzacare.dados.repositorios.SharedPreferencesRepositorio
+import pt.upca.vendanzacare.dominio.Calendario
 import pt.upca.vendanzacare.dominio.Regras
 import pt.upca.vendanzacare.ui.minutoDoDia
 import pt.upca.vendanzacare.ui.textosDe
@@ -28,17 +28,16 @@ class AlarmeReceiver : BroadcastReceiver() {
         if (uid != Lembretes.ativo(context)) return
         val id = intent.getStringExtra(Lembretes.EXTRA_ID) ?: return
         val hora = intent.getIntExtra(Lembretes.EXTRA_HORA, -1)
-        val med = MedicacaoStore(context, uid).listar().firstOrNull { it.id == id && hora in it.horas } ?: return
+        val med = AcessoDireto.medicamentos(context, uid).firstOrNull { it.id == id && hora in it.horas } ?: return
         val (nome, dose, nota) = Triple(med.nome, med.dose, med.nota)
-        val t = textosDe(Preferencias(context, uid).idioma)
+        val t = textosDe(SharedPreferencesRepositorio(context).idioma(uid))
 
         // the day this dose belongs to: given on a snoozed alarm, otherwise today — or yesterday when a late
         // alarm crossed midnight
         val dia = intent.getStringExtra(Lembretes.EXTRA_DIA)
-            ?: RegistoTomas.dia(if (hora >= 0) Regras.diaDoAlarme(minutoDoDia(), hora) else 0)
-        val registo = RegistoTomas(context, uid)
+            ?: Calendario.dia(if (hora >= 0) Regras.diaDoAlarme(minutoDoDia(), hora) else 0)
         val jaTomada =
-            runCatching { Regras.chaveToma(id, hora) in registo.tomadas(dia) }.getOrDefault(false)
+            runCatching { Regras.chaveToma(id, hora) in AcessoDireto.tomadas(context, uid, dia) }.getOrDefault(false)
 
         val detalhe = listOf(dose, nota)
             .filter { it.isNotBlank() }

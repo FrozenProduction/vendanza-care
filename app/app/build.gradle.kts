@@ -2,6 +2,9 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.google.services) apply false
+    // PDM architecture: KSP generates the Room DAO implementations and the Hilt graph; Hilt injects them.
+    alias(libs.plugins.ksp)
+    alias(libs.plugins.hilt)
 }
 
 if (file("google-services.json").isFile) apply(plugin = "com.google.gms.google-services")
@@ -44,6 +47,12 @@ android {
     }
 }
 
+// Room's generated code is checked against the schema at build time; without this the compiler only warns and
+// a query/column mismatch shows up at runtime instead.
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
+}
+
 dependencies {
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.auth)
@@ -59,10 +68,28 @@ dependencies {
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
+    // ViewModel + collectAsStateWithLifecycle: the MVVM half of the architecture
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
+
+    // Dagger Hilt: the injection graph the PDM architecture asks for
+    implementation(libs.hilt.android)
+    ksp(libs.hilt.compiler)
+    implementation(libs.androidx.hilt.navigation.compose)
+
+    // Android Room: the local database, replacing the SharedPreferences JSON blobs
+    implementation(libs.androidx.room.runtime)
+    implementation(libs.androidx.room.ktx)
+    ksp(libs.androidx.room.compiler)
+
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation(libs.androidx.room.testing)
+
     testImplementation(libs.junit)
     testImplementation("com.google.code.gson:gson:2.11.0")
+    testImplementation(libs.kotlinx.coroutines.test)
+
     debugImplementation(libs.androidx.compose.ui.tooling)
 }
 

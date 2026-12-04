@@ -101,7 +101,7 @@ fun EcraContactos(
 
     val escolher = rememberLauncherForActivityResult(EscolherTelefone()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
-        val lido = pt.upca.vendanzacare.dados.ContactosStore.lerTelefone(contexto, uri)
+        val lido = pt.upca.vendanzacare.dados.AgendaTelefone.ler(contexto, uri)
         if (lido == null) {
             semAgenda = true
         } else {

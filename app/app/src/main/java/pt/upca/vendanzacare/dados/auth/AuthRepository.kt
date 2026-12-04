@@ -28,7 +28,10 @@ interface AuthRepository {
             val app = context.applicationContext
             instancia ?: (if (FirebaseApp.getApps(app).any { it.name == FirebaseApp.DEFAULT_APP_NAME })
                 FirebaseAuthRepository { uid ->
-                    pt.upca.vendanzacare.lembretes.Lembretes.reagendar(app, uid, pt.upca.vendanzacare.dados.MedicacaoStore(app, uid).listar())
+                    // signing in or out changes whose medicines are on screen: the alarms must follow
+                    pt.upca.vendanzacare.lembretes.Lembretes.reagendar(
+                        app, uid, pt.upca.vendanzacare.dados.AcessoDireto.medicamentos(app, uid),
+                    )
                 } else OfflineGuestAuthRepository()).also { instancia = it }
         }
     }

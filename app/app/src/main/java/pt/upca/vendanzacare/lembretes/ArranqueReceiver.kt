@@ -3,12 +3,12 @@ package pt.upca.vendanzacare.lembretes
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import pt.upca.vendanzacare.dados.MedicacaoStore
+import pt.upca.vendanzacare.dados.AcessoDireto
 
 /**
  * Re-arms every dose alarm when the system forgets them: after a reboot, after an app update, and when the
  * clock or time zone changes (summer time, a phone that was off for days). Without this, the reminders only
- * came back the next time the person opened the app — and the people who most need them open it least.
+ * came back the next time the person opened the app, and the people who most need them open it least.
  *
  * Only reacts to the system broadcasts declared in the manifest; not exported, so no other app can reach it.
  */
@@ -17,7 +17,7 @@ class ArranqueReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         pt.upca.vendanzacare.dominio.PoliticaAlarmes.aoEventoDeSistema(intent.action) {
             val uid = Lembretes.ativo(context)
-            Lembretes.reagendar(context, uid, MedicacaoStore(context, uid).listar())
+            Lembretes.reagendar(context, uid, AcessoDireto.medicamentos(context, uid))
         }
     }
 }

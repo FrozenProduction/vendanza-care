@@ -13,7 +13,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -21,15 +23,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.key
-import pt.upca.vendanzacare.dados.auth.AuthRepository
-import pt.upca.vendanzacare.dados.auth.Conta
-import pt.upca.vendanzacare.dados.EspacoLocal
-import pt.upca.vendanzacare.ui.ecras.EcraConta
-import pt.upca.vendanzacare.ui.tema.textoGrande
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -39,23 +32,21 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -64,13 +55,14 @@ import androidx.navigation.compose.rememberNavController
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import pt.upca.vendanzacare.dados.Conteudo
-import pt.upca.vendanzacare.dados.ContactosStore
 import pt.upca.vendanzacare.dados.Fotos
-import pt.upca.vendanzacare.dados.MedicacaoStore
-import pt.upca.vendanzacare.dados.Preferencias
+import pt.upca.vendanzacare.dominio.EstadoUi
 import pt.upca.vendanzacare.dominio.Medicamento
 import pt.upca.vendanzacare.dominio.Regras
 import pt.upca.vendanzacare.lembretes.Lembretes
+import pt.upca.vendanzacare.ui.componentes.Icones
+import pt.upca.vendanzacare.ui.componentes.LocalFotos
+import pt.upca.vendanzacare.ui.ecras.EcraConta
 import pt.upca.vendanzacare.ui.ecras.EcraContactos
 import pt.upca.vendanzacare.ui.ecras.EcraDefinicoes
 import pt.upca.vendanzacare.ui.ecras.EcraInicio
@@ -79,14 +71,16 @@ import pt.upca.vendanzacare.ui.ecras.EcraMedicamento
 import pt.upca.vendanzacare.ui.ecras.EcraModulo
 import pt.upca.vendanzacare.ui.ecras.EcraModulos
 import pt.upca.vendanzacare.ui.ecras.EcraPerguntas
-import pt.upca.vendanzacare.ui.componentes.LocalFotos
-import pt.upca.vendanzacare.ui.componentes.Icones
 import pt.upca.vendanzacare.ui.tema.AzulVendanza
 import pt.upca.vendanzacare.ui.tema.Linha
 import pt.upca.vendanzacare.ui.tema.Papel
 import pt.upca.vendanzacare.ui.tema.TemaVendanzaCare
 import pt.upca.vendanzacare.ui.tema.TextoSecundario
 import pt.upca.vendanzacare.ui.tema.TomAzul
+import pt.upca.vendanzacare.ui.tema.textoGrande
+import pt.upca.vendanzacare.ui.vm.ContactosViewModel
+import pt.upca.vendanzacare.ui.vm.MedicacaoViewModel
+import pt.upca.vendanzacare.ui.vm.SessaoViewModel
 
 /**
  * Every screen the app has. The objects double as routes, so a typo is a compile error, not a blank screen.
@@ -123,38 +117,46 @@ private const val SAIR_MS = 120
 private const val ARG_ID = "id"
 private const val NOVO = "novo"
 
+/**
+ * The root of the tree.
+ *
+ * State lives in three `@HiltViewModel`s: [SessaoViewModel] (who is using the phone and their settings),
+ * [MedicacaoViewModel] (the medicine list and today's doses) and [ContactosViewModel] (emergency numbers). The
+ * composables collect `StateFlow`s; nothing here reads `SharedPreferences` or a JSON blob by hand.
+ */
 @Composable
 fun AppVendanzaCare() {
-    val contexto = LocalContext.current
-    val auth = remember { AuthRepository.obter(contexto) }
-    val conta by auth.conta.collectAsState()
-    key(conta.uid) { AppDaPessoa(auth, conta) }
+    val sessao: SessaoViewModel = hiltViewModel()
+    val estado by sessao.estado.collectAsStateWithLifecycle()
+    val conta by sessao.conta.collectAsStateWithLifecycle()
+
+    // A different person is a different tree: every remembered local state, every ViewModel-scoped list, resets.
+    key(estado.uid) {
+        AppDaPessoa(sessao, estado, conta)
+    }
 }
 
 @Composable
-private fun AppDaPessoa(auth: AuthRepository, conta: Conta) {
+private fun AppDaPessoa(
+    sessao: SessaoViewModel,
+    estado: SessaoViewModel.EstadoSessao,
+    conta: pt.upca.vendanzacare.dados.auth.Conta,
+) {
     val contexto = LocalContext.current
-    val uid = conta.uid
+    val uid = estado.uid
     val fotos = remember(uid) { Fotos(uid) }
-    val convidado = uid == EspacoLocal.CONVIDADO
-    val leitor = rememberLeitor()
-    val prefs = remember { Preferencias(contexto, uid) }
-    val store = remember { MedicacaoStore(contexto, uid) }
-    val agenda = remember { ContactosStore(contexto, uid) }
-    val tomas = rememberTomas(uid)
     val conteudos = remember { Conteudo.ler(contexto) }
 
-    var escala by remember { mutableStateOf(prefs.escalaTexto) }
-    var idioma by remember { mutableStateOf(prefs.idioma) }
-    var nomeLocal by remember { mutableStateOf(prefs.nome) }
-    var nascimentoLocal by remember { mutableStateOf(prefs.nascimento) }
-    val nome = if (convidado) nomeLocal else conta.nomeUtilizador
-    val nascimento = if (convidado) nascimentoLocal else conta.dataNascimento
-    var medicamentos by remember { mutableStateOf(store.listar()) }
-    var escolhidas by remember { mutableStateOf(prefs.perguntasEscolhidas()) }
-    var contactos by remember { mutableStateOf(agenda.listar()) }
+    val medicacao: MedicacaoViewModel = hiltViewModel()
+    val contactosVm: ContactosViewModel = hiltViewModel()
+    val medicacaoEstado by medicacao.estado.collectAsStateWithLifecycle()
+    val contactosEstado by contactosVm.estado.collectAsStateWithLifecycle()
 
-    // re-armed on every launch and after every edit; ArranqueReceiver covers reboots (architecture.md §10)
+    val dados = (medicacaoEstado as? EstadoUi.Sucesso)?.dados
+    val medicamentos = dados?.lista.orEmpty()
+    val textos = textosDe(estado.idioma)
+
+    // Re-armed whenever the list changes, and once on launch. ArranqueReceiver covers reboots (architecture.md §10).
     LaunchedEffect(medicamentos) {
         Lembretes.reagendar(contexto, uid, medicamentos)
         // photos of deleted medicines, replaced photos and captures never saved (dados/Fotos.kt)
@@ -184,21 +186,8 @@ private fun AppDaPessoa(auth: AuthRepository, conta: Conta) {
         }
     }
 
-    fun guardarMedicamento(medicamento: Medicamento) {
-        store.guardar(medicamento)
-        medicamentos = store.listar()
-    }
-
-    fun apagarMedicamento(id: String) {
-        store.apagar(id)
-        medicamentos = store.listar()
-    }
-
-    val textos = textosDe(idioma)
-
-    TemaVendanzaCare(escala = escala) {
+    TemaVendanzaCare(escala = estado.escala) {
         CompositionLocalProvider(
-            LocalLeitor provides leitor,
             LocalFotos provides fotos,
             LocalTextos provides textos,
         ) {
@@ -224,28 +213,27 @@ private fun AppDaPessoa(auth: AuthRepository, conta: Conta) {
                     composable(Ecra.Inicio.rota) {
                         EcraInicio(
                             medicamentos = medicamentos,
-                            nome = nome,
+                            nome = estado.nome,
                             aoAbrirModulos = { mudarSeparador(Ecra.Guias.rota) },
                             aoAbrirMedicacao = { mudarSeparador(Ecra.Medicacao.rota) },
                             numeroTemas = conteudos.modulos.size,
                             aoAbrirPerguntas = { nav.navigate(Ecra.Perguntas.rota) },
                             aoAdicionarMedicamento = { nav.navigate(Ecra.Medicamento.caminho(NOVO)) },
                             aoAbrirContactos = { nav.navigate(Ecra.Contactos.rota) },
-                            tomas = tomas,
+                            tomadas = dados?.tomadas.orEmpty(),
+                            dia = dados?.dia ?: pt.upca.vendanzacare.dominio.Calendario.dia(),
+                            aoMarcarToma = { dia, ids, hora, tomada ->
+                                medicacao.marcarToma(dia, ids, hora, tomada)
+                                if (tomada) ids.forEach { Lembretes.fecharNotificacao(contexto, it, hora) }
+                            },
                         )
                     }
 
                     composable(Ecra.Contactos.rota) {
                         EcraContactos(
-                            contactos = contactos,
-                            aoGuardar = {
-                                agenda.guardar(it)
-                                contactos = agenda.listar()
-                            },
-                            aoApagar = {
-                                agenda.apagar(it)
-                                contactos = agenda.listar()
-                            },
+                            contactos = (contactosEstado as? EstadoUi.Sucesso)?.dados.orEmpty(),
+                            aoGuardar = { contactosVm.guardar(it) },
+                            aoApagar = { contactosVm.apagar(it) },
                             aoVoltar = { nav.popBackStack() },
                         )
                     }
@@ -269,9 +257,9 @@ private fun AppDaPessoa(auth: AuthRepository, conta: Conta) {
                     composable(Ecra.Medicacao.rota) {
                         EcraMedicacao(
                             medicamentos = medicamentos,
-                            sobreponiveis = Regras.sobreponiveis(medicamentos),
-                            nome = nome,
-                            nascimento = nascimento,
+                            sobreponiveis = dados?.sobreposicoes ?: Regras.sobreponiveis(medicamentos),
+                            nome = estado.nome,
+                            nascimento = estado.nascimento,
                             aoAdicionar = { nav.navigate(Ecra.Medicamento.caminho(NOVO)) },
                             aoAbrir = { nav.navigate(Ecra.Medicamento.caminho(it)) },
                         )
@@ -282,8 +270,8 @@ private fun AppDaPessoa(auth: AuthRepository, conta: Conta) {
                         EcraMedicamento(
                             userId = uid,
                             medicamento = if (id == NOVO) null else medicamentos.firstOrNull { it.id == id },
-                            aoGuardar = { guardarMedicamento(it) },
-                            aoApagar = { apagarMedicamento(it) },
+                            aoGuardar = { medicacao.guardar(it) },
+                            aoApagar = { medicacao.apagar(it) },
                             aoVoltar = { nav.popBackStack() },
                         )
                     }
@@ -291,47 +279,29 @@ private fun AppDaPessoa(auth: AuthRepository, conta: Conta) {
                     composable(Ecra.Perguntas.rota) {
                         EcraPerguntas(
                             perguntas = conteudos.perguntas,
-                            escolhidas = escolhidas,
-                            aoAlternar = { id ->
-                                val novas = if (id in escolhidas) escolhidas - id else escolhidas + id
-                                escolhidas = novas
-                                prefs.guardarPerguntas(novas)
-                            },
-                            aoLimpar = {
-                                escolhidas = emptySet()
-                                prefs.guardarPerguntas(emptySet())
-                            },
+                            escolhidas = estado.escolhidas,
+                            aoAlternar = { id -> sessao.alternarPergunta(id) },
+                            aoLimpar = { sessao.limparPerguntas() },
                             aoVoltar = { nav.popBackStack() },
                         )
                     }
 
                     composable(Ecra.Conta.rota) {
-                        EcraConta(auth, conta) { nav.popBackStack() }
+                        EcraConta(sessao.auth, conta) { nav.popBackStack() }
                     }
+
                     composable(Ecra.Definicoes.rota) {
                         EcraDefinicoes(
-                            convidado = convidado,
+                            convidado = estado.convidado,
                             aoAbrirConta = { nav.navigate(Ecra.Conta.rota) },
-                            escala = escala,
-                            aoMudarEscala = {
-                                escala = it
-                                prefs.escalaTexto = it
-                            },
-                            idioma = idioma,
-                            aoMudarIdioma = {
-                                idioma = it
-                                prefs.idioma = it
-                            },
-                            nome = nome,
-                            aoMudarNome = {
-                                nomeLocal = it
-                                prefs.nome = it
-                            },
-                            nascimento = nascimento,
-                            aoMudarNascimento = {
-                                nascimentoLocal = it
-                                prefs.nascimento = it
-                            },
+                            escala = estado.escala,
+                            aoMudarEscala = { sessao.guardarEscala(it) },
+                            idioma = estado.idioma,
+                            aoMudarIdioma = { sessao.guardarIdioma(it) },
+                            nome = estado.nome,
+                            aoMudarNome = { sessao.guardarNome(it) },
+                            nascimento = estado.nascimento,
+                            aoMudarNascimento = { sessao.guardarNascimento(it) },
                         )
                     }
                 }
@@ -414,8 +384,7 @@ private fun ItemBarra(
                 fontWeight = if (selecionado) FontWeight.Bold else FontWeight.SemiBold,
                 textAlign = TextAlign.Center,
             ),
-            modifier = Modifier
-                .padding(top = 4.dp, start = 2.dp, end = 2.dp),
+            modifier = Modifier.padding(top = 4.dp, start = 2.dp, end = 2.dp),
         )
     }
 }
