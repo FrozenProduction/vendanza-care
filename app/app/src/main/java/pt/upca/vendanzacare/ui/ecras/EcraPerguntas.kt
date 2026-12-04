@@ -23,7 +23,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
+import androidx.compose.material3.OutlinedTextField
+import pt.upca.vendanzacare.dominio.Perguntar
+import pt.upca.vendanzacare.ui.componentes.BotaoOuvir
+import pt.upca.vendanzacare.ui.componentes.ListaParaConsulta
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -46,13 +50,7 @@ import pt.upca.vendanzacare.ui.tema.Papel
 import pt.upca.vendanzacare.ui.tema.TextoSecundario
 import pt.upca.vendanzacare.ui.tema.TomLilas
 
-/**
- * The "lista de perguntas pronta a escolher" from the brief. The person ticks what worries them and hands the
- * list over as text — no account, no print driver, no PDF library.
- *
- * The whole row is the tap target (not just the 20 dp box), and the share button sits in a bar pinned to the
- * bottom as soon as one question is ticked, so it never scrolls out of reach.
- */
+/** Local consultation list and retrieval over questions approved by ULSBE. */
 @Composable
 fun EcraPerguntas(
     perguntas: List<Pergunta>,
@@ -61,20 +59,14 @@ fun EcraPerguntas(
     aoLimpar: () -> Unit,
     aoVoltar: () -> Unit,
 ) {
-    val contexto = LocalContext.current
     val t = LocalTextos.current
     val grupos = perguntas.groupBy { it.tema }
 
-    fun partilhar() {
-        val texto = perguntas.filter { it.id in escolhidas }
-            .joinToString(separator = "\n", prefix = "${t.perguntasProfissionais}:\n\n") { "• ${it.texto}" }
-        if (texto.isBlank()) return
-        val intent = Intent(Intent.ACTION_SEND).apply {
-            type = "text/plain"
-            putExtra(Intent.EXTRA_TEXT, texto)
-        }
-        runCatching { contexto.startActivity(Intent.createChooser(intent, t.partilhar)) }
-    }
+    var consulta by remember { mutableStateOf("") }
+    var resposta by remember { mutableStateOf("") }
+    var mostrarLista by remember { mutableStateOf(false) }
+    val selecionadas = perguntas.filter { it.id in escolhidas }.joinToString("\n") { it.texto }
+    if (mostrarLista) ListaParaConsulta(t.perguntasProfissionais, selecionadas) { mostrarLista = false }
 
     Column(Modifier.fillMaxSize()) {
         Cabecalho(titulo = t.perguntasProfissionais, aoVoltar = aoVoltar)
@@ -88,6 +80,18 @@ fun EcraPerguntas(
         ) {
             item {
                 Text(t.perguntasIntro, style = MaterialTheme.typography.bodyLarge, color = TextoSecundario)
+            }
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    BotaoOuvir((listOf(t.perguntasIntro, resposta) + perguntas.map { it.texto }).joinToString(". "), "perguntas")
+                    OutlinedTextField(consulta, { consulta = it; resposta = "" }, Modifier.fillMaxWidth(),
+                        label = { Text("Escreva a sua pergunta") })
+                    BotaoPrincipal("Procurar", { resposta = Perguntar.procurar(consulta, perguntas) }, ativo = consulta.isNotBlank())
+                    if (resposta.isNotBlank()) {
+                        Text(resposta)
+                        BotaoOuvir(resposta, "resposta")
+                    }
+                }
             }
             for ((tema, lista) in grupos) {
                 item(key = "tema-$tema") { TituloSeccao(tema, Modifier.padding(top = 10.dp)) }
@@ -104,20 +108,20 @@ fun EcraPerguntas(
                     }
                 }
             }
-        }
 
-        if (escolhidas.isNotEmpty()) {
-            Surface(color = Papel) {
-                Column {
-                    HorizontalDivider(color = Linha)
-                    Column(Modifier.padding(start = MARGEM, end = MARGEM, top = 12.dp, bottom = 12.dp)) {
-                        BotaoPrincipal(
-                            texto = t.contagemPerguntas(escolhidas.size),
-                            aoTocar = { partilhar() },
-                            icone = Icones.Partilhar,
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        BotaoContorno(t.limparLista, aoLimpar, icone = Icones.Fechar, cor = TextoSecundario)
+            if (escolhidas.isNotEmpty()) item {
+                Surface(color = Papel) {
+                    Column {
+                        HorizontalDivider(color = Linha)
+                        Column(Modifier.padding(start = MARGEM, end = MARGEM, top = 12.dp, bottom = 12.dp)) {
+                            BotaoPrincipal(
+                                texto = t.contagemPerguntas(escolhidas.size),
+                                aoTocar = { mostrarLista = true },
+                                icone = Icones.Partilhar,
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            BotaoContorno(t.limparLista, aoLimpar, icone = Icones.Fechar, cor = TextoSecundario)
+                        }
                     }
                 }
             }

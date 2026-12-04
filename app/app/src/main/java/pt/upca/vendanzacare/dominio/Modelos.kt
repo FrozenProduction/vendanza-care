@@ -18,6 +18,11 @@ data class Modulo(
     val seccoes: List<Seccao>,
     /** Optional extra action rendered at the end of the module — currently only "perguntas". */
     val accao: String? = null,
+    val video: VideoGuia? = null,
+)
+
+data class VideoGuia(
+    val ficheiro: String?, val url: String?, val duracaoSegundos: Int?, val legendas: String?,
 )
 
 /** A question the person can take to an appointment. */
@@ -25,6 +30,8 @@ data class Pergunta(
     val id: String,
     val texto: String,
     val tema: String,
+    val validadaULSBE: Boolean = false,
+    val resposta: String? = null,
 )
 
 /**
@@ -41,6 +48,9 @@ data class Medicamento(
     val horas: List<Int> = emptyList(),
     val nota: String = "",
     val foto: String? = null,
+    val principioAtivo: String = "",
+    val dosagem: String = "",
+    val forma: String = "",
 )
 
 /** Two list entries that contain the same active ingredient; `principio` is normalised (see [Dicionario.legivel]). */

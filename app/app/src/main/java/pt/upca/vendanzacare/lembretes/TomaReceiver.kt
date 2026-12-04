@@ -18,14 +18,16 @@ import pt.upca.vendanzacare.dominio.Regras
 class TomaReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
+        val uid = intent.getStringExtra(Lembretes.EXTRA_UID) ?: return
+        if (uid != Lembretes.ativo(context)) return
         val id = intent.getStringExtra(Lembretes.EXTRA_ID) ?: return
         val hora = intent.getIntExtra(Lembretes.EXTRA_HORA, -1)
-        if (hora < 0) return
+        if (pt.upca.vendanzacare.dados.MedicacaoStore(context, uid).listar().none { it.id == id && hora in it.horas }) return
         val dia = intent.getStringExtra(Lembretes.EXTRA_DIA) ?: RegistoTomas.dia()
 
         when (intent.action) {
             ACAO_TOMEI -> runCatching {
-                RegistoTomas(context).marcar(dia, listOf(Regras.chaveToma(id, hora)), tomada = true)
+                RegistoTomas(context, uid).marcar(dia, listOf(Regras.chaveToma(id, hora)), tomada = true)
             }
             ACAO_ADIAR -> runCatching { Lembretes.adiar(context, intent, dia) }
             else -> return

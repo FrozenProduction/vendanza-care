@@ -1,5 +1,8 @@
 package pt.upca.vendanzacare.lembretes
 
+import android.app.PendingIntent
+import pt.upca.vendanzacare.dominio.PoliticaAlarmes
+import pt.upca.vendanzacare.dados.auth.AuthRepository
 import android.app.AlarmManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -18,11 +21,9 @@ import java.util.Calendar
  *
  * Each alarm fires once, so the chain is kept alive in three places (architecture.md §10):
  *  - when the app opens and after every edit;
- *  - in [AlarmeReceiver], right after each dose notification — this is what makes tomorrow ring;
+ *  - in [AlarmeReceiver], for the next occurrence of the dose just delivered;
  *  - in [ArranqueReceiver], after reboot, update, or a clock / time-zone change.
  *
- * Deliberate ceiling: `setAndAllowWhileIdle` is inexact — under Doze the notification can arrive a few minutes
- * late. Exact alarms need SCHEDULE_EXACT_ALARM, which Play restricts. Upgrade path: that permission.
  */
 object Lembretes {
 
@@ -53,40 +54,56 @@ object Lembretes {
         gestor.createNotificationChannel(canal)
     }
 
-    /** Cancels everything armed last time and arms the current list. Safe to call on every launch. */
-    fun reagendar(context: Context, medicamentos: List<Medicamento>) {
+    fun ativo(context: Context) = AuthRepository.obter(context).conta.value.uid
+
+    /** Replace daily alarms on edits. Snoozes survive edits only while the same dose still exists. */
+    fun reagendar(context: Context, userId: String, medicamentos: List<Medicamento>) {
+        if (ativo(context) != userId) return
         criarCanal(context)
         val gestor = context.getSystemService(AlarmManager::class.java) ?: return
-        val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-
-        for (codigo in prefs.getStringSet(CHAVE, emptySet()).orEmpty()) {
-            val antigo = codigo.toIntOrNull() ?: continue
-            val pendente = pendente(context, antigo, intentVazio(context))
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val mudou = prefs.getString("uid", null) != userId
+        val novos = mutableSetOf<String>()
+        val adiaveis = mutableSetOf<String>()
+        for (m in medicamentos) for (hora in m.horas) {
+            novos += pedidoId(userId, m.id, hora).toString()
+            adiaveis += pedidoAdiado(userId, m.id, hora).toString()
+        }
+        val adiados = prefs.getStringSet("adiados", emptySet()).orEmpty()
+        val manter = if (mudou) emptySet() else adiados.intersect(adiaveis)
+        val antigos = prefs.getStringSet(CHAVE, emptySet()).orEmpty()
+        for (codigo in antigos + (adiados - manter)) {
+            val pedido = codigo.toIntOrNull() ?: continue
+            val pendente = pendente(context, pedido, Intent(context, AlarmeReceiver::class.java))
             gestor.cancel(pendente)
             pendente.cancel()
         }
-
-        val novos = mutableSetOf<String>()
-        val agora = System.currentTimeMillis()
-        for (m in medicamentos) {
-            for (hora in m.horas) {
-                val codigo = pedidoId(m.id, hora)
-                val pendente = pendente(context, codigo, intentCom(context, m, hora))
-                val disparo = Calendar.getInstance().apply {
-                    set(Calendar.HOUR_OF_DAY, hora / 60)
-                    set(Calendar.MINUTE, hora % 60)
-                    set(Calendar.SECOND, 0)
-                    set(Calendar.MILLISECOND, 0)
-                }
-                if (disparo.timeInMillis <= agora) disparo.add(Calendar.DAY_OF_YEAR, 1)
-                gestor.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, disparo.timeInMillis, pendente)
-                novos += codigo.toString()
-            }
-        }
-        prefs.edit().putStringSet(CHAVE, novos).apply()
+        if (mudou) NotificationManagerCompat.from(context).cancelAll()
+        prefs.edit().putString("uid", userId).putStringSet(CHAVE, novos).putStringSet("adiados", manter).apply()
+        for (m in medicamentos) for (hora in m.horas) armar(context, userId, m.id, hora)
     }
 
-    private fun pedidoId(idMedicamento: String, hora: Int): Int = "$idMedicamento-$hora".hashCode()
+    private fun pedidoId(uid: String, id: String, hora: Int) = "diario-$uid-$id-$hora".hashCode()
+    private fun pedidoAdiado(uid: String, id: String, hora: Int) = "adiar-$uid-$id-$hora".hashCode()
+
+    fun armar(context: Context, uid: String, id: String, hora: Int) {
+        val intent = Intent(context, AlarmeReceiver::class.java).apply {
+            putExtra(EXTRA_UID, uid)
+            putExtra(EXTRA_ID, id)
+            putExtra(EXTRA_HORA, hora)
+        }
+        programar(context, PoliticaAlarmes.proximo(Calendar.getInstance(), hora),
+            pendente(context, pedidoId(uid, id, hora), intent))
+    }
+
+    @android.annotation.SuppressLint("ScheduleExactAlarm")
+    private fun programar(context: Context, quando: Long, pendente: PendingIntent) {
+        val gestor = context.getSystemService(AlarmManager::class.java) ?: return
+        PoliticaAlarmes.programar(Build.VERSION.SDK_INT,
+            { Build.VERSION.SDK_INT < 31 || gestor.canScheduleExactAlarms() },
+            { gestor.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, quando, pendente) },
+            { gestor.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, quando, pendente) })
+    }
 
     /** One notification per (medicine, time), so "Já tomei" closes exactly the one it was pressed on. */
     fun idNotificacao(idMedicamento: String, hora: Int): Int = "aviso-$idMedicamento-$hora".hashCode()
@@ -101,7 +118,7 @@ object Lembretes {
      * daily alarm for that dose is untouched, and re-snoozing just moves this one.
      */
     fun adiar(context: Context, original: Intent, dia: String, minutos: Int = ADIAR_MINUTOS) {
-        val gestor = context.getSystemService(AlarmManager::class.java) ?: return
+        val uid = original.getStringExtra(EXTRA_UID) ?: return
         val id = original.getStringExtra(EXTRA_ID) ?: return
         val hora = original.getIntExtra(EXTRA_HORA, -1)
         val intent = Intent(context, AlarmeReceiver::class.java).apply {
@@ -109,24 +126,12 @@ object Lembretes {
             action = null
             putExtra(EXTRA_DIA, dia)
         }
-        val pendente = pendente(context, "adiar-$id-$hora".hashCode(), intent)
-        gestor.setAndAllowWhileIdle(
-            AlarmManager.RTC_WAKEUP,
-            System.currentTimeMillis() + minutos * 60_000L,
-            pendente,
-        )
+        val codigo = pedidoAdiado(uid, id, hora)
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val adiados = prefs.getStringSet("adiados", emptySet()).orEmpty() + codigo.toString()
+        prefs.edit().putStringSet("adiados", adiados).apply()
+        programar(context, System.currentTimeMillis() + minutos * 60_000L, pendente(context, codigo, intent))
     }
-
-    private fun intentVazio(context: Context) = Intent(context, AlarmeReceiver::class.java)
-
-    private fun intentCom(context: Context, m: Medicamento, hora: Int) =
-        Intent(context, AlarmeReceiver::class.java).apply {
-            putExtra(EXTRA_ID, m.id)
-            putExtra(EXTRA_NOME, m.nome)
-            putExtra(EXTRA_DOSE, m.dose)
-            putExtra(EXTRA_NOTA, m.nota)
-            putExtra(EXTRA_HORA, hora)
-        }
 
     private fun pendente(context: Context, codigo: Int, intent: Intent) =
         android.app.PendingIntent.getBroadcast(
@@ -137,9 +142,7 @@ object Lembretes {
         )
 
     const val EXTRA_ID = "id"
-    const val EXTRA_NOME = "nome"
-    const val EXTRA_DOSE = "dose"
-    const val EXTRA_NOTA = "nota"
+    const val EXTRA_UID = "uid"
     const val EXTRA_HORA = "hora"
     /** Set only on a snoozed alarm: the day the dose belongs to, which may no longer be today. */
     const val EXTRA_DIA = "dia"

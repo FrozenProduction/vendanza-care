@@ -65,3 +65,6 @@ val Tipografia = Typography(
     labelMedium = estilo(15, 19, FontWeight.SemiBold, 0.01),
     labelSmall = estilo(14, 18, FontWeight.Bold, 0.04),
 )
+
+/** Escala de leitura de 200% disponível nas definições. */
+const val ESCALA_MAXIMA = 2.0f

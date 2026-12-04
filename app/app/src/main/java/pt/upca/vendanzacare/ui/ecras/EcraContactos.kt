@@ -1,5 +1,6 @@
 package pt.upca.vendanzacare.ui.ecras
 
+import androidx.compose.foundation.layout.sizeIn
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
@@ -47,6 +48,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import pt.upca.vendanzacare.dominio.Contacto
 import pt.upca.vendanzacare.dominio.Regras
+import pt.upca.vendanzacare.ui.componentes.BotaoOuvir
 import pt.upca.vendanzacare.ui.LocalTextos
 import pt.upca.vendanzacare.ui.componentes.BotaoPrincipal
 import pt.upca.vendanzacare.ui.componentes.BotaoRedondo
@@ -99,7 +101,7 @@ fun EcraContactos(
 
     val escolher = rememberLauncherForActivityResult(EscolherTelefone()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
-        val lido = lerTelefone(contexto, uri)
+        val lido = pt.upca.vendanzacare.dados.ContactosStore.lerTelefone(contexto, uri)
         if (lido == null) {
             semAgenda = true
         } else {
@@ -117,6 +119,7 @@ fun EcraContactos(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item { Text(t.contactosIntro, style = MaterialTheme.typography.bodyLarge, color = TextoSecundario) }
+            item { BotaoOuvir(t.contactosIntro + ". 112. SNS 24, 808 24 24 24. Centro Antivenenos, 800 250 250. " + contactos.joinToString(". ") { it.nome + ", " + it.numero }, "contactos") }
 
             item { TituloSeccao(t.numerosNacionais, Modifier.padding(top = 8.dp)) }
             item {
@@ -230,7 +233,7 @@ private fun LinhaContacto(
                     shape = CircleShape,
                     color = if (cor == Papel) tom.fundo else Papel,
                     contentColor = tom.tinta,
-                    modifier = Modifier.heightIn(min = 44.dp),
+                    modifier = Modifier.heightIn(min = 56.dp),
                 ) {
                     Icon(
                         Icones.Telefone,
@@ -316,14 +319,14 @@ private fun DialogoContacto(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 if (!novo) {
-                    TextButton(onClick = aoApagar) {
+                    TextButton(modifier = Modifier.sizeIn(minWidth = 56.dp, minHeight = 56.dp), onClick = aoApagar) {
                         Text(t.apagarContacto, color = EmergenciaTexto, style = MaterialTheme.typography.labelLarge)
                     }
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = {
+            TextButton(modifier = Modifier.sizeIn(minWidth = 56.dp, minHeight = 56.dp), onClick = {
                 if (Regras.numeroValido(numero)) {
                     aoGuardar(inicial.copy(nome = nome.trim().ifBlank { numero.trim() }, numero = numero.trim()))
                 } else {
@@ -332,7 +335,7 @@ private fun DialogoContacto(
             }) { Text(t.guardar, style = MaterialTheme.typography.labelLarge) }
         },
         dismissButton = {
-            TextButton(onClick = aoFechar) { Text(t.cancelar, style = MaterialTheme.typography.labelLarge) }
+            TextButton(modifier = Modifier.sizeIn(minWidth = 56.dp, minHeight = 56.dp), onClick = aoFechar) { Text(t.cancelar, style = MaterialTheme.typography.labelLarge) }
         },
     )
 }
@@ -345,16 +348,3 @@ private class EscolherTelefone : ActivityResultContract<Unit, Uri?>() {
     override fun parseResult(resultCode: Int, intent: Intent?): Uri? =
         intent?.data.takeIf { resultCode == Activity.RESULT_OK }
 }
-
-/** Name and number of the picked row; null if the picker handed back something unreadable. */
-private fun lerTelefone(contexto: Context, uri: Uri): Pair<String, String>? = runCatching {
-    val colunas = arrayOf(
-        ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
-        ContactsContract.CommonDataKinds.Phone.NUMBER,
-    )
-    contexto.contentResolver.query(uri, colunas, null, null, null)?.use { c ->
-        if (!c.moveToFirst()) return@use null
-        val numero = c.getString(1).orEmpty()
-        if (numero.isBlank()) null else c.getString(0).orEmpty() to numero
-    }
-}.getOrNull()

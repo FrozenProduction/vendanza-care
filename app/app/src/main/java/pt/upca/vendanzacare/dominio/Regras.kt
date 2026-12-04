@@ -222,12 +222,13 @@ object Regras {
         return resultado
     }
 
-    /** The list as plain text, for ACTION_SEND to a professional. */
+    /** The list to show or read to a professional on this device. */
     fun textoDaLista(medicamentos: List<Medicamento>, cabecalho: String = "A minha medicação"): String {
         if (medicamentos.isEmpty()) return ""
         val sb = StringBuilder(cabecalho.trim()).append("\n\n")
         for (m in medicamentos.sortedBy { normalizar(it.nome) }) {
             sb.append("• ").append(m.nome)
+            for (campo in listOf(m.principioAtivo, m.dosagem, m.forma).filter(String::isNotBlank)) sb.append(" — ").append(campo)
             if (m.dose.isNotBlank()) sb.append(" — ").append(m.dose)
             if (m.horas.isNotEmpty()) sb.append(" — ").append(m.horas.joinToString(", ") { horaCurta(it) })
             if (m.nota.isNotBlank()) sb.append(" — ").append(m.nota)

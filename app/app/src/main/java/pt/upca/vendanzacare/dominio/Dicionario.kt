@@ -72,24 +72,28 @@ object Dicionario {
         "Nolotil" to listOf("metamizol"),
     )
 
-    /** "benuron" → ["paracetamol"]; keys and values both normalised (lower case, no accents, no hyphens). */
-    private val MARCAS: Map<String, List<String>> =
-        SEMENTE.entries.associate { (marca, principios) -> chave(marca) to principios.map(Regras::normalizar) }
+    class Catalogo(val entradas: Map<String, List<String>>) {
+        val marcas = entradas.entries.associate { (m, p) -> chave(m) to p.map(Regras::normalizar) }
+        val legiveis = entradas.values.flatten().associateBy(Regras::normalizar)
+    }
 
-    /** Normalised ingredient → the spelling a person should read ("acido acetilsalicilico" → "ácido …"). */
-    private val LEGIVEL: Map<String, String> =
-        SEMENTE.values.flatten().associateBy(Regras::normalizar)
+    @Volatile var catalogo = Catalogo(SEMENTE)
+        private set
+
+    fun carregar(entradas: Map<String, List<String>>) {
+        catalogo = Catalogo(entradas)
+    }
 
     /** Brand lookup on already-normalised words joined together: "ben u ron" and "ben-u-ron" both work. */
     fun marca(palavrasNormalizadas: List<String>): List<String>? {
         for (n in minOf(3, palavrasNormalizadas.size) downTo 1) {
-            MARCAS[chave(palavrasNormalizadas.take(n).joinToString(""))]?.let { return it }
+            catalogo.marcas[chave(palavrasNormalizadas.take(n).joinToString(""))]?.let { return it }
         }
         return null
     }
 
     /** The accented form for display, or the input unchanged when the table does not know it. */
-    fun legivel(principioNormalizado: String): String = LEGIVEL[principioNormalizado] ?: principioNormalizado
+    fun legivel(principioNormalizado: String): String = catalogo.legiveis[principioNormalizado] ?: principioNormalizado
 
     private fun chave(texto: String): String = Regras.normalizar(texto).filter { it.isLetterOrDigit() }
 }

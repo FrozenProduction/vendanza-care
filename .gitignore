@@ -48,3 +48,6 @@ env/
 .env.*
 *.local
 secrets.*
+
+google-services.json
+ai/videos/output/

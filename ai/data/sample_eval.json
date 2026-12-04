@@ -1,0 +1,190 @@
+[
+  {
+    "id": "cx01",
+    "tipo": "caixa",
+    "linhas": [
+      {
+        "texto": "Ben-u-ron 500 mg comprimidos",
+        "confianca": 0.99
+      }
+    ],
+    "esperado": {
+      "marca": "Ben-u-ron",
+      "principio": "paracetamol",
+      "dosagem": "500 mg",
+      "forma": "comprimidos"
+    }
+  },
+  {
+    "id": "cx02",
+    "tipo": "caixa",
+    "linhas": [
+      {
+        "texto": "Brufem 400 mg comprimidos",
+        "confianca": 0.99
+      }
+    ],
+    "esperado": {
+      "marca": "Brufen",
+      "principio": "ibuprofeno",
+      "dosagem": "400 mg",
+      "forma": "comprimidos"
+    }
+  },
+  {
+    "id": "cx03",
+    "tipo": "caixa",
+    "linhas": [
+      {
+        "texto": "Metformina",
+        "confianca": 0.99
+      },
+      {
+        "texto": "850 mg comprimidos",
+        "confianca": 0.99
+      }
+    ],
+    "esperado": {
+      "marca": "",
+      "principio": "metformina",
+      "dosagem": "850 mg",
+      "forma": "comprimidos"
+    }
+  },
+  {
+    "id": "cx04",
+    "tipo": "caixa",
+    "linhas": [
+      {
+        "texto": "Panadol 500 mg comprimidos",
+        "confianca": 0.51
+      }
+    ],
+    "esperado": {
+      "marca": "",
+      "principio": "",
+      "dosagem": "",
+      "forma": ""
+    }
+  },
+  {
+    "id": "cx05",
+    "tipo": "caixa",
+    "linhas": [
+      {
+        "texto": "Eutirox 25 µg comprimidos",
+        "confianca": 0.99
+      }
+    ],
+    "esperado": {
+      "marca": "Eutirox",
+      "principio": "levotiroxina",
+      "dosagem": "25 mcg",
+      "forma": "comprimidos"
+    }
+  },
+  {
+    "id": "g01",
+    "tipo": "guia",
+    "linhas": [
+      {
+        "texto": "Guia de tratamento",
+        "confianca": 0.99
+      },
+      {
+        "texto": "Omeprazol 20 mg cápsulas",
+        "confianca": 0.99
+      },
+      {
+        "texto": "Tomar uma cápsula de manhã",
+        "confianca": 0.99
+      }
+    ],
+    "esperado": {
+      "marca": "",
+      "principio": "omeprazol",
+      "dosagem": "20 mg",
+      "forma": "cápsulas"
+    }
+  },
+  {
+    "id": "g02",
+    "tipo": "guia",
+    "linhas": [
+      {
+        "texto": "Guia de tratamento",
+        "confianca": 0.99
+      },
+      {
+        "texto": "Glucophage 1 g comprimidos",
+        "confianca": 0.99
+      },
+      {
+        "texto": "Tomar 500 mg ao jantar",
+        "confianca": 0.99
+      }
+    ],
+    "esperado": {
+      "marca": "Glucophage",
+      "principio": "metformina",
+      "dosagem": "1 g",
+      "forma": "comprimidos"
+    }
+  },
+  {
+    "id": "g03",
+    "tipo": "guia",
+    "linhas": [
+      {
+        "texto": "Brufen 400 mg",
+        "confianca": 0.99
+      },
+      {
+        "texto": "Panadol 500 mg",
+        "confianca": 0.99
+      }
+    ],
+    "esperado": {
+      "marca": "",
+      "principio": "",
+      "dosagem": "",
+      "forma": ""
+    }
+  },
+  {
+    "id": "g04",
+    "tipo": "guia",
+    "linhas": [
+      {
+        "texto": "Guia de tratamento",
+        "confianca": 0.99
+      },
+      {
+        "texto": "Posologia: tomar 5 ml à noite",
+        "confianca": 0.99
+      }
+    ],
+    "esperado": {
+      "marca": "",
+      "principio": "",
+      "dosagem": "",
+      "forma": ""
+    }
+  },
+  {
+    "id": "g05",
+    "tipo": "guia",
+    "linhas": [
+      {
+        "texto": "Paracetamol 40 mg/ml solução oral",
+        "confianca": 0.99
+      }
+    ],
+    "esperado": {
+      "marca": "",
+      "principio": "paracetamol",
+      "dosagem": "",
+      "forma": "solução oral"
+    }
+  }
+]

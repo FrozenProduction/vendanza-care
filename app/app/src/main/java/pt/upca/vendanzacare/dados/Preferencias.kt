@@ -2,20 +2,14 @@ package pt.upca.vendanzacare.dados
 
 import android.content.Context
 
-/**
- * Local preferences: text size, language, and the person's own name and date of birth.
- *
- * The name and birthdate live here because they make the app useful at an appointment — "this is Maria, born
- * 12/03/1948, and this is her list" — and **only** here: no server, no cloud backup, no analytics. That keeps
- * the client's v1 rule intact: nobody collects personal data, the phone just remembers it.
- */
-class Preferencias(context: Context) {
+/** Private settings for the current UID. The guest can keep a local consultation header. */
+class Preferencias(context: Context, userId: String) {
 
-    private val prefs = context.applicationContext.getSharedPreferences("vendanzacare_prefs", Context.MODE_PRIVATE)
+    private val prefs = EspacoLocal.preferencias(context, "vendanzacare_prefs", userId)
 
     var escalaTexto: Float
         get() = prefs.getFloat(CHAVE_ESCALA, 1f)
-        set(valor) = prefs.edit().putFloat(CHAVE_ESCALA, valor).apply()
+        set(valor) = prefs.edit().putFloat(CHAVE_ESCALA, valor.coerceIn(1f, 2f)).apply()
 
     /** "pt" or "en". Only the interface follows it — see [pt.upca.vendanzacare.ui.Textos]. */
     var idioma: String

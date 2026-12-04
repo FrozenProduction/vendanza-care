@@ -50,16 +50,11 @@ class Leitor(context: Context) {
                 if (estado != TextToSpeech.SUCCESS || tts == null) {
                     disponivel = false
                 } else {
-                    val pt = tts.setLanguage(Locale.forLanguageTag("pt-PT"))
-                    val falhouPt = pt == TextToSpeech.LANG_MISSING_DATA || pt == TextToSpeech.LANG_NOT_SUPPORTED
-                    disponivel = if (falhouPt) {
-                        // no European Portuguese voice installed: read with the system voice rather than stay silent
-                        val sistema = tts.setLanguage(Locale.getDefault())
-                        sistema != TextToSpeech.LANG_MISSING_DATA &&
-                            sistema != TextToSpeech.LANG_NOT_SUPPORTED
-                    } else {
-                        true
-                    }
+                    val local = tts.voices.orEmpty().filter {
+                        !it.isNetworkConnectionRequired && "notInstalled" !in it.features.orEmpty() &&
+                            it.locale.language == "pt"
+                    }.sortedByDescending { it.locale.country == "PT" }.firstOrNull()
+                    disponivel = local != null && tts.setVoice(local) == TextToSpeech.SUCCESS
                     tts.setSpeechRate(0.92f)
                     tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                         override fun onStart(id: String?) = Unit
@@ -80,7 +75,7 @@ class Leitor(context: Context) {
 
     /** @param chave identifies the button that asked, so only that one shows "Parar". */
     fun falar(texto: String, chave: String = texto) {
-        if (texto.isBlank()) return
+        if (texto.isBlank() || !disponivel) return
         val tts = motor
         aFalar = chave
         if (tts == null || !iniciado) {

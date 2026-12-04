@@ -9,7 +9,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
  * Placeholders use `%d` and are filled with `String.format`, so a translator cannot silently drop a number.
  *
  * **What is translated:** the interface. **What is not:** the 12 modules' health text — that is content,
- * supplied and validated by ULSBE in European Portuguese, and inventing an English version of clinical
+ * awaiting validation by ULSBE in European Portuguese, and inventing an English version of clinical
  * instructions nobody reviewed is not a translation, it is a new unvalidated document. In English mode the
  * interface switches and the modules stay in PT, which is what a Portuguese hospital app would ship anyway.
  */
@@ -247,10 +247,10 @@ val TextosPT = Textos(
     ajudaAgoraTexto = "Em caso de perigo de vida, ligue 112.",
     ligar112 = "Ligar 112",
     ligarSns24 = "Ligar SNS 24 (808 24 24 24)",
-    partilhar = "Partilhar",
-    partilharLista = "Partilhar a lista",
-    partilharPerguntas = "Partilhar %d perguntas",
-    partilharUmaPergunta = "Partilhar 1 pergunta",
+    partilhar = "Mostrar",
+    partilharLista = "Mostrar a lista",
+    partilharPerguntas = "Mostrar %d perguntas",
+    partilharUmaPergunta = "Mostrar 1 pergunta",
     outrosContactos = "Outros contactos",
 
     contactosUrgencia = "Contactos de urgência",
@@ -371,12 +371,10 @@ val TextosPT = Textos(
     portugues = "Português",
     ingles = "English",
     sobre = "Sobre esta aplicação",
-    sobreTexto = "Conteúdo educativo escrito pela equipa do projeto a partir das indicações da ULS " +
-        "Barcelos/Esposende, e ainda em revisão por ela. Não substitui o conselho de um profissional de saúde." +
-        "\n\nEsta aplicação não faz diagnósticos, não acede ao processo clínico e não recolhe dados pessoais " +
-        "nem de saúde para nenhum servidor. O nome, a data de nascimento e a lista de medicação ficam " +
-        "guardados só neste telemóvel. Não existem compras, publicidade nem ferramentas de rastreio." +
-        "\n\nProjeto 50+10 · Grupo 14",
+    sobreTexto = "Os guias são protótipos e aguardam validação pela ULSBE. " +
+        "A sua lista de medicação, as fotografias, as tomas, os contactos e as perguntas ficam neste telemóvel. " +
+        "Se criar conta, o Firebase guarda os dados de acesso e o perfil com o nome, a data de nascimento, o e-mail e a data de criação. " +
+        "O leitor de texto pode enviar métricas técnicas de funcionamento. A fotografia e o texto lido ficam no aparelho.\n\nProjeto 50+10 · Grupo 14",
     versao = "Versão %s",
 )
 
@@ -418,10 +416,10 @@ val TextosEN = Textos(
     ajudaAgoraTexto = "If life is in danger, call 112.",
     ligar112 = "Call 112",
     ligarSns24 = "Call SNS 24 (808 24 24 24)",
-    partilhar = "Share",
-    partilharLista = "Share the list",
-    partilharPerguntas = "Share %d questions",
-    partilharUmaPergunta = "Share 1 question",
+    partilhar = "Show",
+    partilharLista = "Show the list",
+    partilharPerguntas = "Show %d questions",
+    partilharUmaPergunta = "Show 1 question",
     outrosContactos = "Other contacts",
 
     contactosUrgencia = "Emergency contacts",
@@ -542,12 +540,9 @@ val TextosEN = Textos(
     portugues = "Português",
     ingles = "English",
     sobre = "About this app",
-    sobreTexto = "Educational content written by the project team from the guidance of ULS " +
-        "Barcelos/Esposende, and still under review by them. It does not replace advice from a health " +
-        "professional.\n\nThis app does not diagnose, has no access to the clinical record and sends no " +
-        "personal or health data to any server. Your name, date of birth and medication list stay on this " +
-        "phone only. There are no purchases, no advertising and no tracking tools." +
-        "\n\nProjeto 50+10 · Group 14",
+    sobreTexto = "Prototype guides await ULSBE validation. Medicines, photos, dose logs, contacts and questions stay on this phone. " +
+        "If you create an account, Firebase stores login details and a profile with your name, birth date, email and creation date. " +
+        "The text reader may send technical usage metrics. Images and recognised text stay on this phone.\n\nProjeto 50+10 · Group 14",
     versao = "Version %s",
 )
 

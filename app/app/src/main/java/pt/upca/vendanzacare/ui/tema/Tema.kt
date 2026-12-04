@@ -1,6 +1,8 @@
 package pt.upca.vendanzacare.ui.tema
 
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
+import pt.upca.vendanzacare.ui.componentes.ALVO
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.lightColorScheme
@@ -52,13 +54,13 @@ private val Formas = Shapes(
  * 360 dp phone one warning box fills the screen. At system 1.3× with the app at 1.6× the total was 2.08× and
  * the medication list disappeared below the warning.
  */
-const val ESCALA_MAXIMA = 2f
+
 
 /** From this combined scale on, two-column layouts fall back to one column (see `textoGrande()`). */
 const val ESCALA_UMA_COLUNA = 1.3f
 
 /**
- * @param escala multiplier applied **on top of** the system font scale (1.0 / 1.3 / 1.6, chosen in
+ * @param escala multiplier applied **on top of** the system font scale (1.0 / 1.3 / 1.6 / 2.0, chosen in
  * Definições); the product is capped at [ESCALA_MAXIMA].
  */
 @Composable
@@ -66,6 +68,7 @@ fun TemaVendanzaCare(escala: Float = 1f, conteudo: @Composable () -> Unit) {
     val densidade = LocalDensity.current
     val total = (densidade.fontScale * escala).coerceAtMost(maxOf(ESCALA_MAXIMA, densidade.fontScale))
     CompositionLocalProvider(
+        LocalMinimumInteractiveComponentSize provides ALVO,
         LocalDensity provides Density(densidade.density, total),
     ) {
         MaterialTheme(colorScheme = EsquemaClaro, typography = Tipografia, shapes = Formas, content = conteudo)

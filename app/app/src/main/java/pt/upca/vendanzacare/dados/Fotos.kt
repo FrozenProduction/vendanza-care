@@ -23,22 +23,23 @@ import java.util.concurrent.TimeUnit
  * Normalising = rotate by EXIF (camera JPEGs are stored sideways and BitmapFactory ignores the tag), shrink
  * to [LADO] px on the long side, JPEG 85. A 12 MP shot becomes ~150 KB.
  *
- * Nothing here reads the photo's content. Recognising the medicine from the box is planned for the IA UC
- * (architecture.md §12.10); this class is where that would plug in, on the device.
+ * The OCR reader processes the private copy after import.
  */
-object Fotos {
+class Fotos(private val userId: String) {
 
-    private const val PASTA = "fotos"
-    private const val LADO = 1280
-    private const val QUALIDADE = 85
+    private val LADO = 1280
+    private val QUALIDADE = 85
 
     private fun autoridade(contexto: Context) = "${contexto.packageName}.fotos"
 
-    private fun pasta(contexto: Context) = File(contexto.filesDir, PASTA).apply { mkdirs() }
+    private fun pasta(contexto: Context) = EspacoLocal.pastaFotos(contexto, userId)
+
+    private fun rascunhos(contexto: Context) =
+        File(File(contexto.cacheDir, "fotos"), userId).apply { mkdirs() }
 
     /** An empty private file for the camera app to write into, as a content:// URI it is allowed to open. */
     fun novoDestino(contexto: Context): Uri {
-        val ficheiro = File(pasta(contexto), "captura-${UUID.randomUUID()}.jpg")
+        val ficheiro = File(rascunhos(contexto), "captura-${UUID.randomUUID()}.jpg")
         return FileProvider.getUriForFile(contexto, autoridade(contexto), ficheiro)
     }
 
@@ -49,6 +50,7 @@ object Fotos {
      */
     fun importar(contexto: Context, origem: Uri): String? = runCatching {
         val resolver = contexto.contentResolver
+        if (origem.authority == autoridade(contexto) && ficheiroDe(contexto, origem.toString()) == null) return null
         val limites = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         resolver.openInputStream(origem)?.use { BitmapFactory.decodeStream(it, null, limites) }
         if (limites.outWidth <= 0) return null
@@ -67,14 +69,23 @@ object Fotos {
         }
         val pronto = Bitmap.createBitmap(bruto, 0, 0, bruto.width, bruto.height, matriz, true)
 
-        val destino = File(pasta(contexto), "foto-${UUID.randomUUID()}.jpg")
+        val destino = File(rascunhos(contexto), "foto-${UUID.randomUUID()}.jpg")
         destino.outputStream().use { pronto.compress(Bitmap.CompressFormat.JPEG, QUALIDADE, it) }
         if (pronto !== bruto) pronto.recycle()
         bruto.recycle()
 
-        apagarSeNossa(contexto, origem.toString())
+        if (ficheiroDe(contexto, origem.toString())?.parentFile == rascunhos(contexto)) apagarSeNossa(contexto, origem.toString())
         FileProvider.getUriForFile(contexto, autoridade(contexto), destino).toString()
     }.getOrNull()
+
+    /** Promote a private draft only after the person confirms the complete form. */
+    fun confirmar(contexto: Context, foto: String): String? {
+        val atual = ficheiroDe(contexto, foto) ?: return null
+        if (atual.parentFile == pasta(contexto)) return foto
+        val definitivo = File(pasta(contexto), atual.name)
+        if (!atual.renameTo(definitivo)) return null
+        return FileProvider.getUriForFile(contexto, autoridade(contexto), definitivo).toString()
+    }
 
     /** Deletes a photo this class created. Anything else (an old gallery URI) is left alone. */
     fun apagarSeNossa(contexto: Context, foto: String?) {
@@ -89,6 +100,7 @@ object Fotos {
     fun limpar(contexto: Context, emUso: Collection<String?>) {
         val usados = emUso.mapNotNull { ficheiroDe(contexto, it)?.name }.toSet()
         val limite = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(1)
+        rascunhos(contexto).listFiles()?.filter { it.lastModified() < limite }?.forEach { it.delete() }
         pasta(contexto).listFiles()?.forEach { f ->
             if (f.name !in usados && f.lastModified() < limite) f.delete()
         }
@@ -97,6 +109,12 @@ object Fotos {
     /** A small bitmap of [foto] for the reminder notification; null when there is none. */
     fun miniatura(contexto: Context, foto: String?, lado: Int = 256): Bitmap? {
         if (foto.isNullOrBlank()) return null
+        if (ficheiroDe(contexto, foto) == null) {
+            // Some pre-FileProvider lists contain a gallery URI with a persisted read grant.
+            val uri = Uri.parse(foto)
+            if (userId != EspacoLocal.CONVIDADO || uri.scheme != "content" || uri.authority == autoridade(contexto) ||
+                contexto.contentResolver.persistedUriPermissions.none { it.isReadPermission && it.uri == uri }) return null
+        }
         return runCatching {
             val uri = Uri.parse(foto)
             val resolver = contexto.contentResolver
@@ -115,7 +133,10 @@ object Fotos {
         val uri = Uri.parse(foto)
         if (uri.authority != autoridade(contexto)) return null
         val nome = uri.lastPathSegment ?: return null
-        return File(pasta(contexto), nome).takeIf { it.exists() }
+        if (File(nome).name != nome) return null
+        return listOf(pasta(contexto), rascunhos(contexto)).map { File(it, nome) }.firstOrNull {
+            it.isFile && FileProvider.getUriForFile(contexto, autoridade(contexto), it) == uri
+        }
     }
 
     private fun rotacao(exif: ExifInterface): Int = when (

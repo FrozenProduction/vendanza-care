@@ -1,9 +1,10 @@
 {
-  "versao": 1,
+  "versao": 2,
   "nota": "Conteudo educativo escrito pela equipa a partir das indicacoes da ULSBE (26/10/2026). Em revisao pela ULSBE. Uma ideia por frase; nada de termos tecnicos sem explicacao.",
   "modulos": [
     {
       "id": "identificacao",
+      "video": { "ficheiro": "identificacao.mp4", "url": null, "duracaoSegundos": null, "legendas": "identificacao.vtt" },
       "titulo": "Saber quem é",
       "resumo": "A pulseira protege-o. Confirme sempre o seu nome.",
       "icone": "pessoa",

@@ -1,8 +1,7 @@
 package pt.upca.vendanzacare.ui.componentes
 
-import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
+import androidx.compose.runtime.staticCompositionLocalOf
+import pt.upca.vendanzacare.dados.Fotos
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -17,12 +16,13 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.core.net.toUri
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /** Longest side the app ever needs: the 160 dp preview in the form at xxxhdpi is ~640 px. */
 private const val LADO_MAXIMO = 640
+
+val LocalFotos = staticCompositionLocalOf<Fotos> { error("Fotos não fornecidas") }
 
 /**
  * The packaging photo, loaded from the private `content://` URI the medication entry stores — a copy inside the
@@ -41,8 +41,9 @@ fun FotoDaEmbalagem(
     if (uri.isNullOrBlank()) return
     val contexto = LocalContext.current
 
-    val imagem by produceState<ImageBitmap?>(initialValue = null, uri) {
-        value = withContext(Dispatchers.IO) { runCatching { ler(contexto, uri) }.getOrNull()?.asImageBitmap() }
+    val fotos = LocalFotos.current
+    val imagem by produceState<ImageBitmap?>(initialValue = null, fotos, uri) {
+        value = withContext(Dispatchers.IO) { fotos.miniatura(contexto, uri, LADO_MAXIMO)?.asImageBitmap() }
     }
 
     imagem?.let {
@@ -53,14 +54,4 @@ fun FotoDaEmbalagem(
             modifier = modifier.clip(forma),
         )
     }
-}
-
-private fun ler(contexto: Context, uri: String): Bitmap? {
-    val resolver = contexto.contentResolver
-    val limites = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    resolver.openInputStream(uri.toUri())?.use { BitmapFactory.decodeStream(it, null, limites) }
-    var amostra = 1
-    while (maxOf(limites.outWidth, limites.outHeight) / (amostra * 2) >= LADO_MAXIMO) amostra *= 2
-    val opcoes = BitmapFactory.Options().apply { inSampleSize = amostra }
-    return resolver.openInputStream(uri.toUri())?.use { BitmapFactory.decodeStream(it, null, opcoes) }
 }

@@ -1,5 +1,6 @@
 package pt.upca.vendanzacare.ui.ecras
 
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -72,8 +73,7 @@ import java.util.TimeZone
  * Definições replaced Ajuda. The emergency contacts did not move here — they are already on Início, one tap
  * from anywhere the person lands, and duplicating the red band in two tabs makes neither of them special.
  *
- * Everything on this screen is stored locally: name and date of birth exist so the app can greet the person
- * and print a proper header on the medication list they hand to a professional.
+ * Guests edit their local details here. Signed-in users open the account screen to update their profile.
  *
  * Choices are radio rows inside a card, each showing what it does ("Aa" at that size), instead of the old
  * stack of full-width buttons where the selected one was told apart only by fill.
@@ -81,6 +81,8 @@ import java.util.TimeZone
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EcraDefinicoes(
+    convidado: Boolean,
+    aoAbrirConta: () -> Unit,
     escala: Float,
     aoMudarEscala: (Float) -> Unit,
     idioma: String,
@@ -109,9 +111,11 @@ fun EcraDefinicoes(
     ) {
         TituloEcra(t.definicoes, lateral = 0.dp)
 
+        pt.upca.vendanzacare.ui.componentes.BotaoOuvir(listOf(t.definicoes, t.perfil, nome, Regras.dataCurta(nascimento), t.tamanhoTexto, t.idiomaTitulo, t.sobreTexto).joinToString(". "), "definicoes")
+        pt.upca.vendanzacare.ui.componentes.BotaoSecundario(if (convidado) "Conta · entrar ou criar" else "A minha conta", aoAbrirConta)
         // ---- perfil -------------------------------------------------------
         TituloSeccao(t.perfil)
-        Cartao {
+        if (convidado) Cartao {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Avatar(nome)
                 Spacer(Modifier.width(16.dp))
@@ -172,6 +176,7 @@ fun EcraDefinicoes(
             Triple(1f, t.normal, MaterialTheme.typography.bodyMedium),
             Triple(1.3f, t.grande, MaterialTheme.typography.titleLarge),
             Triple(1.6f, t.muitoGrande, MaterialTheme.typography.headlineMedium),
+            Triple(pt.upca.vendanzacare.ui.tema.ESCALA_MAXIMA, "200%", MaterialTheme.typography.titleLarge),
         )
         GrupoEscolha {
             for ((valor, rotulo, amostra) in tamanhos) {
@@ -216,19 +221,20 @@ fun EcraDefinicoes(
 
     if (calendarioAberto) {
         val estado = rememberDatePickerState(
+            initialDisplayMode = if (pt.upca.vendanzacare.ui.tema.textoGrande()) androidx.compose.material3.DisplayMode.Input else androidx.compose.material3.DisplayMode.Picker,
             initialSelectedDateMillis = nascimento.let { isoParaMillis(it) },
-            yearRange = 1910..2026,
+            yearRange = 1900..java.util.Calendar.getInstance().get(java.util.Calendar.YEAR),
         )
         DatePickerDialog(
             onDismissRequest = { calendarioAberto = false },
             confirmButton = {
-                TextButton(onClick = {
+                TextButton(modifier = Modifier.sizeIn(minWidth = 56.dp, minHeight = 56.dp), onClick = {
                     estado.selectedDateMillis?.let { aoMudarNascimento(millisParaIso(it)) }
                     calendarioAberto = false
                 }) { Text(t.guardar) }
             },
             dismissButton = {
-                TextButton(onClick = { calendarioAberto = false }) { Text(t.cancelar) }
+                TextButton(modifier = Modifier.sizeIn(minWidth = 56.dp, minHeight = 56.dp), onClick = { calendarioAberto = false }) { Text(t.cancelar) }
             },
         ) {
             DatePicker(state = estado)

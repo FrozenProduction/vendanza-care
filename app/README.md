@@ -1,6 +1,6 @@
 # app — a aplicação Android (PDM)
 
-Kotlin com Jetpack Compose, um módulo (`:app`), sem rede. O projeto Gradle está dentro de `app/` porque a
+Kotlin com Jetpack Compose, um módulo (`:app`), com conta opcional. O projeto Gradle está dentro de `app/` porque a
 raiz do repositório é um monorepo de três UC.
 
 A arquitetura e as decisões estão em `../architecture.md`. Vale a pena ler antes de mexer.
@@ -16,9 +16,11 @@ A arquitetura e as decisões estão em `../architecture.md`. Vale a pena ler ant
 | `compileSdk` / `targetSdk` | 37 |
 | Versões | AGP 9.4.1, Kotlin 2.2.10, Gradle 9.6.0, Compose BOM 2026.02.01 |
 
-Para correr num telemóvel, escolher a variante release em Build Variants. O build de debug não tem R8 e é
-a causa habitual de a app parecer lenta; o release fica em 2 MB e instala-se por cima do debug, porque usa
-a mesma chave.
+## Configurar uma conta de teste
+
+O build público arranca como convidado. Para ativar contas, registar a aplicação Android com o identificador `pt.upca.vendanzacare` num projeto Firebase, ativar o fornecedor E-mail/Palavra-passe em Authentication e criar a base Firestore. Publicar o conteúdo de [firestore.rules](../docs/firestore.rules) no separador Regras da base antes do primeiro registo.
+
+Descarregar o ficheiro de configuração dessa aplicação para `app/google-services.json`, ao lado do Gradle do módulo. A partir da raiz do repositório, o caminho completo é `app/app/google-services.json`. O [exemplo](app/google-services.json.example) só ilustra a estrutura. Compilar de novo. O Gradle aplica o plugin Google Services quando encontra o ficheiro real, que está excluído do Git. A cache persistente do Firestore conserva o perfil do próprio UID e o Firebase Auth recupera a sessão após reiniciar sem internet.
 
 ## Construir sem o Android Studio
 
@@ -46,33 +48,8 @@ máquina, é local e não entra no repositório; o Android Studio cria o seu ao 
 | `ui/ecras/` | um ficheiro por ecrã |
 | `ui/componentes/` | as peças visuais partilhadas: botões, cartões, faixa do 112, botão Ouvir, ícones |
 
-## Regras
+## Dados e acessibilidade
 
-- Sem rede. A app não faz um único pedido HTTP e não recolhe dados pessoais. Se um requisito parecer pedir
-  rede, a decisão toma-se primeiro em `architecture.md`.
-- Texto de saúde é conteúdo, não código. Só entra em `conteudo.json`, com o revisor da ULSBE nomeado no
-  commit.
-- Nada de `sp` literal nos ecrãs. Usar `MaterialTheme.typography`, porque é disso que depende o controlo
-  de tamanho de texto nas Definições.
-- Alvos de toque com 48 dp no mínimo; a ação principal de um ecrã com 56 dp.
-- Não commitar `local.properties`, `build/`, `.gradle/` nem keystores. O repositório é público: sem
-  números de aluno, sem contactos do hospital, sem dados de doentes.
+Os dados clínicos ficam no espaço local por utilizador. A fotografia ainda por confirmar fica na cache privada e a confirmada em `files/fotos/<uid>/`. As regras de extração excluem cópias de segurança. As tomas marcadas guardam-se 14 dias. A app mostra listas e perguntas no próprio telefone durante a consulta.
 
-## Dados e privacidade
-
-A lista de medicação fica em `SharedPreferences` e não sai do telemóvel: `allowBackup=false` e as regras de
-extração em `res/xml/regras_extracao.xml` impedem a cópia para a nuvem. As fotografias das caixas ficam em
-`files/fotos/`, dentro do espaço privado da app, e nunca vão para a galeria. A câmara usada é a do próprio
-telemóvel, por isso a app não pede permissão de câmara, e nada analisa a fotografia.
-
-As tomas marcadas guardam-se 14 dias, na mesma lógica: são uma ajuda para responder a "já tomei isto?",
-não um registo clínico.
-
-## Testes
-
-```bash
-./gradlew testDebugUnitTest
-```
-
-Correm no mesmo build do APK e cobrem `Regras.kt` (as três decisões que podem magoar alguém e a chave de
-uma toma), a estrutura dos dois ficheiros de conteúdo e o registo de tomas.
+O formulário permite corrigir e ouvir o texto reconhecido antes de guardar. Os ecrãs usam alvos de pelo menos 56 dp e oferecem uma escala até 200%. Os protótipos de conteúdo aguardam validação pela ULSBE. Consulte a [arquitetura](../architecture.md) e a [avaliação da IA](../ai/README.md).

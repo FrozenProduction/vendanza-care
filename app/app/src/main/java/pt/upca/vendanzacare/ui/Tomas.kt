@@ -39,9 +39,9 @@ class Tomas internal constructor(private val contexto: Context, private val regi
 }
 
 @Composable
-fun rememberTomas(): Tomas {
+fun rememberTomas(userId: String): Tomas {
     val contexto = LocalContext.current.applicationContext
-    val registo = remember { RegistoTomas(contexto) }
+    val registo = remember { RegistoTomas(contexto, userId) }
     val tomas = remember { Tomas(contexto, registo) }
     DisposableEffect(registo) {
         val parar = registo.observar { tomas.mudou() }

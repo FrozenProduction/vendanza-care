@@ -1,5 +1,6 @@
 package pt.upca.vendanzacare.ui.ecras
 
+import androidx.compose.foundation.layout.sizeIn
 import android.content.ActivityNotFoundException
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -53,6 +54,11 @@ import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import pt.upca.vendanzacare.ia.LeitorCaixaOcr
+import pt.upca.vendanzacare.dominio.ExtratorMedicamento
+import pt.upca.vendanzacare.dominio.Dicionario
+import pt.upca.vendanzacare.ui.LocalLeitor
+import pt.upca.vendanzacare.ui.componentes.BotaoOuvir
 import pt.upca.vendanzacare.dados.Fotos
 import pt.upca.vendanzacare.dominio.Medicamento
 import pt.upca.vendanzacare.dominio.Regras
@@ -85,14 +91,11 @@ import pt.upca.vendanzacare.ui.tema.textoGrande
  * hit with a tremor). The free-text field this replaced accepted "8h30", "0830" and "14.30", and still produced
  * errors people could not fix by themselves.
  *
- * The **box photo comes first**: the person photographs the box with the phone's own camera, then copies the name
- * and dose printed on it into the fields below — the photo stays on screen while they type. Nothing reads the
- * photo; it is only kept (privately, see `dados/Fotos.kt`) and shown on the card and in the reminder. That is
- * the "ler o medicamento" step without any recognition, which is planned separately (architecture.md §12.10).
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun EcraMedicamento(
+    userId: String,
     medicamento: Medicamento?,
     aoGuardar: (Medicamento) -> Unit,
     aoApagar: (String) -> Unit,
@@ -100,9 +103,15 @@ fun EcraMedicamento(
 ) {
     val contexto = LocalContext.current
     val t = LocalTextos.current
+    val fotos = remember(userId) { Fotos(userId) }
+    val leitor = LocalLeitor.current
     val chave = medicamento?.id ?: "novo"
 
     var nome by rememberSaveable(chave) { mutableStateOf(medicamento?.nome.orEmpty()) }
+    var principio by rememberSaveable(chave) { mutableStateOf(medicamento?.principioAtivo.orEmpty()) }
+    var dosagem by rememberSaveable(chave) { mutableStateOf(medicamento?.dosagem.orEmpty()) }
+    var forma by rememberSaveable(chave) { mutableStateOf(medicamento?.forma.orEmpty()) }
+    var confirmarLeitura by remember { mutableStateOf(false) }
     var dose by rememberSaveable(chave) { mutableStateOf(medicamento?.dose.orEmpty()) }
     // minutes of the day as "480,1200": a String survives rotation in a Bundle without a custom Saver
     var horasGuardadas by rememberSaveable(chave) { mutableStateOf(medicamento?.horas.orEmpty().joinToString(",")) }
@@ -127,8 +136,25 @@ fun EcraMedicamento(
     fun guardarFoto(origem: Uri) {
         aPreparar = true
         escopo.launch {
-            val nova = withContext(Dispatchers.IO) { Fotos.importar(contexto, origem) }
-            if (nova != null) foto = nova else erro = t.fotoFalhou
+            val nova = withContext(Dispatchers.IO) { fotos.importar(contexto, origem) }
+            if (nova == null) {
+                erro = t.fotoFalhou
+            } else {
+                foto = nova
+                val leitura = withContext(Dispatchers.Default) {
+                    val linhas = withContext(Dispatchers.IO) {
+                        runCatching { LeitorCaixaOcr.ler(contexto, nova.toUri()) }.getOrDefault(emptyList())
+                    }
+                    ExtratorMedicamento(Dicionario.catalogo.entradas).extrair(linhas)
+                }
+                principio = leitura.principio.texto
+                nome = leitura.marca.texto.ifBlank { principio }
+                dosagem = leitura.dosagem.texto
+                forma = leitura.forma.texto
+                erro = if (nome.isBlank()) "Não consegui identificar um único medicamento. Preencha os campos ou fotografe só um medicamento."
+                    else "Confira o nome, a dosagem impressa e a forma na embalagem ou na guia."
+                leitor.falar(listOf(nome, principio, dosagem, forma, erro).filter(String::isNotBlank).joinToString(". "), "leitura-caixa")
+            }
             aPreparar = false
         }
     }
@@ -136,15 +162,15 @@ fun EcraMedicamento(
     val camara = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { tirada ->
         val destino = captura.toUri()
         captura = ""
-        if (tirada) guardarFoto(destino) else Fotos.apagarSeNossa(contexto, destino.toString())
+        if (tirada) guardarFoto(destino) else fotos.apagarSeNossa(contexto, destino.toString())
     }
     fun tirarFotografia() {
-        val destino = Fotos.novoDestino(contexto)
+        val destino = fotos.novoDestino(contexto)
         captura = destino.toString()
         try {
             camara.launch(destino)
         } catch (e: ActivityNotFoundException) {
-            Fotos.apagarSeNossa(contexto, captura)
+            fotos.apagarSeNossa(contexto, captura)
             captura = ""
             erro = t.semCamara
         }
@@ -155,6 +181,21 @@ fun EcraMedicamento(
     }
     fun escolherDaGaleria() {
         galeria.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+    }
+
+    fun guardarConfirmado() {
+        val definitiva = when (foto) {
+            "" -> null
+            medicamento?.foto -> foto
+            else -> fotos.confirmar(contexto, foto) ?: run {
+                erro = "Não foi possível guardar a fotografia. Tente novamente."
+                return
+            }
+        }
+        aoGuardar(Medicamento(id = medicamento?.id ?: UUID.randomUUID().toString(),
+            nome = nome.trim(), dose = dose.trim(), horas = horas, nota = nota.trim(),
+            foto = definitiva, principioAtivo = principio.trim(), dosagem = dosagem.trim(), forma = forma.trim()))
+        aoVoltar()
     }
 
     val momentos = listOf(8 * 60 to t.manha, 13 * 60 to t.almoco, 20 * 60 to t.jantar, 22 * 60 to t.deitar)
@@ -171,7 +212,9 @@ fun EcraMedicamento(
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             // ---- a caixa ------------------------------------------------------
-            TituloSeccao(t.fotografia)
+            BotaoOuvir(listOf(t.oQueDizACaixa, nome, principio, dosagem, forma, t.dose, dose, nota,
+                horas.joinToString { Regras.horaCurta(it) }, erro).joinToString(". "), "medicamento")
+            TituloSeccao("Fotografia da caixa ou da guia de tratamento")
             SeccaoFotografia(
                 foto = foto,
                 aPreparar = aPreparar,
@@ -185,6 +228,9 @@ fun EcraMedicamento(
             Cartao {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Campo(nome, { nome = it; erro = "" }, t.nome, t.nomeAjuda, palavras = true)
+                    Campo(principio, { principio = it }, "Princípio ativo", "Confira o nome que está impresso.")
+                    Campo(dosagem, { dosagem = it }, "Dosagem impressa", "Copie a quantidade e a unidade da embalagem.")
+                    Campo(forma, { forma = it }, "Forma", "Por exemplo, comprimidos.")
                     Campo(dose, { dose = it }, t.dose, t.doseAjuda)
                     Campo(nota, { nota = it }, t.nota, t.notaAjuda)
                 }
@@ -225,24 +271,15 @@ fun EcraMedicamento(
             }
 
             BotaoPrincipal(
-                texto = t.guardar,
+                ativo = !aPreparar,
+                texto = "Rever e guardar",
                 icone = Icones.Visto,
                 aoTocar = {
                     val nomeLimpo = nome.trim()
                     if (nomeLimpo.length < 2) {
                         erro = t.erroNome
                     } else {
-                        aoGuardar(
-                            Medicamento(
-                                id = medicamento?.id ?: UUID.randomUUID().toString(),
-                                nome = nomeLimpo,
-                                dose = dose.trim(),
-                                horas = horas,
-                                nota = nota.trim(),
-                                foto = foto.ifBlank { null },
-                            ),
-                        )
-                        aoVoltar()
+                        confirmarLeitura = true
                     }
                 },
                 modifier = Modifier
@@ -261,21 +298,43 @@ fun EcraMedicamento(
         }
     }
 
+    if (confirmarLeitura) {
+        val resumo = listOf("Nome" to nome, "Princípio ativo" to principio, "Dosagem impressa" to dosagem,
+            "Forma" to forma, t.dose to dose, t.nota to nota,
+            t.horas to horas.joinToString { Regras.horaCurta(it) })
+            .filter { it.second.isNotBlank() }.joinToString("\n") { (rotulo, valor) -> "$rotulo: $valor" }
+        AlertDialog(onDismissRequest = { confirmarLeitura = false },
+            title = { Text("Confirma estes dados?") },
+            text = { Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(resumo)
+                BotaoOuvir(resumo, "confirmar-medicamento")
+            } },
+            confirmButton = { BotaoPrincipal("Confirmar e guardar", { confirmarLeitura = false; guardarConfirmado() }) },
+            dismissButton = { BotaoSecundario("Corrigir", { confirmarLeitura = false }) })
+    }
     if (escolherHora) {
+        val grande = textoGrande()
+        var escrita by rememberSaveable { mutableStateOf("08:00") }
         val estado = rememberTimePickerState(initialHour = 8, initialMinute = 0, is24Hour = true)
         AlertDialog(
             onDismissRequest = { escolherHora = false },
             containerColor = Papel,
             title = { Text(t.escolherHora, style = MaterialTheme.typography.titleLarge) },
-            text = { Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { TimeInput(state = estado) } },
+            text = {
+                if (grande) OutlinedTextField(escrita, { escrita = it }, Modifier.fillMaxWidth(),
+                    label = { Text("Hora e minutos") }, supportingText = { Text("Por exemplo, 08:30") })
+                else Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { TimeInput(state = estado) }
+            },
             confirmButton = {
-                TextButton(onClick = {
-                    mudarHoras(horas + (estado.hour * 60 + estado.minute))
+                TextButton(modifier = Modifier.sizeIn(minWidth = 56.dp, minHeight = 56.dp), onClick = {
+                    val minutos = if (grande) Regras.minutosDoDia(escrita) else estado.hour * 60 + estado.minute
+                    if (minutos == null) return@TextButton
+                    mudarHoras(horas + minutos)
                     escolherHora = false
-                }) { Text(t.ok, style = MaterialTheme.typography.labelLarge) }
+                }, enabled = !grande || Regras.minutosDoDia(escrita) != null) { Text(t.ok, style = MaterialTheme.typography.labelLarge) }
             },
             dismissButton = {
-                TextButton(onClick = { escolherHora = false }) { Text(t.cancelar, style = MaterialTheme.typography.labelLarge) }
+                TextButton(modifier = Modifier.sizeIn(minWidth = 56.dp, minHeight = 56.dp), onClick = { escolherHora = false }) { Text(t.cancelar, style = MaterialTheme.typography.labelLarge) }
             },
         )
     }
@@ -288,14 +347,14 @@ fun EcraMedicamento(
             title = { Text(t.apagarTituloDe(medicamento.nome), style = MaterialTheme.typography.titleLarge) },
             text = { Text(t.apagarTexto, style = MaterialTheme.typography.bodyMedium) },
             confirmButton = {
-                TextButton(onClick = {
+                TextButton(modifier = Modifier.sizeIn(minWidth = 56.dp, minHeight = 56.dp), onClick = {
                     confirmarApagar = false
                     aoApagar(medicamento.id)
                     aoVoltar()
                 }) { Text(t.apagar, color = EmergenciaTexto, style = MaterialTheme.typography.labelLarge) }
             },
             dismissButton = {
-                TextButton(onClick = { confirmarApagar = false }) { Text(t.cancelar, style = MaterialTheme.typography.labelLarge) }
+                TextButton(modifier = Modifier.sizeIn(minWidth = 56.dp, minHeight = 56.dp), onClick = { confirmarApagar = false }) { Text(t.cancelar, style = MaterialTheme.typography.labelLarge) }
             },
         )
     }

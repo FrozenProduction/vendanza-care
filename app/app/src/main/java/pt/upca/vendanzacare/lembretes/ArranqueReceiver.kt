@@ -15,16 +15,9 @@ import pt.upca.vendanzacare.dados.MedicacaoStore
 class ArranqueReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action !in ACOES) return
-        runCatching { Lembretes.reagendar(context, MedicacaoStore(context).listar()) }
-    }
-
-    private companion object {
-        val ACOES = setOf(
-            Intent.ACTION_BOOT_COMPLETED,
-            Intent.ACTION_MY_PACKAGE_REPLACED,
-            Intent.ACTION_TIME_CHANGED,
-            Intent.ACTION_TIMEZONE_CHANGED,
-        )
+        pt.upca.vendanzacare.dominio.PoliticaAlarmes.aoEventoDeSistema(intent.action) {
+            val uid = Lembretes.ativo(context)
+            Lembretes.reagendar(context, uid, MedicacaoStore(context, uid).listar())
+        }
     }
 }

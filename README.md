@@ -12,7 +12,7 @@ O mesmo produto responde a três unidades curriculares, com a mesma equipa de qu
 |---|---|
 | Projeto Aplicado (PA) | requisitos com a ULSBE, arquitetura, coordenação, relatório e pitch |
 | Programação de Dispositivos Móveis (PDM) | a aplicação Android, em `app/` |
-| Inteligência Artificial (IA) | o serviço de IA, em `ai/` |
+| Inteligência Artificial (IA) | OCR no telemóvel, dicionário e avaliação em [ai/](ai/README.md) |
 
 ## O problema
 
@@ -32,16 +32,16 @@ a de literacia, e é complementar.
 - Lista de medicação guardada só no aparelho, com fotografia da caixa, horas de toma e aviso quando dois
   medicamentos partilham o mesmo princípio ativo.
 - Lembretes de toma, com "Já tomei" e "Daqui a 10 min" na própria notificação.
-- Perguntas para levar à consulta, escolhidas de uma lista e partilhadas como texto.
+- Perguntas para levar à consulta, escolhidas de uma lista e apresentadas no próprio telemóvel.
 - Contactos de urgência num toque: 112, SNS 24, Centro de Informação Antivenenos e os números da própria
   pessoa.
-- Texto até ao dobro do tamanho, interface em português e inglês, e nenhum pedido de rede.
+- Texto até ao dobro do tamanho, interface em português e inglês, e conta Firebase opcional para o perfil.
 
 ## Estrutura
 
 ```
 app/               aplicação Android (PDM), Kotlin e Compose, offline
-ai/                serviço de IA (IA), âmbito definido pela proposta do PA
+ai/                avaliação do OCR, conversão do dicionário e produção de vídeos
 docs/              os documentos que escrevemos
 architecture.md    como a app está montada e porquê
 ```

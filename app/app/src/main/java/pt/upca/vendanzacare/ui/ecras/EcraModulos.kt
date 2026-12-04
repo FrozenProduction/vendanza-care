@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import pt.upca.vendanzacare.dominio.Modulo
+import pt.upca.vendanzacare.ui.componentes.BotaoOuvir
 import pt.upca.vendanzacare.ui.LocalTextos
 import pt.upca.vendanzacare.ui.componentes.Cartao
 import pt.upca.vendanzacare.ui.componentes.IconeEmCirculo
@@ -60,6 +61,7 @@ fun EcraModulos(modulos: List<Modulo>, aoAbrir: (String) -> Unit) {
                 lateral = 0.dp, // the grid already pads the sides
             )
         }
+        item(span = { GridItemSpan(maxLineSpan) }) { BotaoOuvir(t.guiasIntro + ". " + modulos.joinToString(". ") { it.titulo }, "guias") }
         if (modulos.isEmpty()) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 TextoVazio(titulo = t.conteudoIndisponivel, detalhe = t.conteudoIndisponivelTexto)

@@ -3,4 +3,5 @@
      The camera app gets a one-off write grant to a single file in it; nothing else is reachable. -->
 <paths>
     <files-path name="fotos" path="fotos/" />
+    <cache-path name="rascunhos" path="fotos/" />
 </paths>

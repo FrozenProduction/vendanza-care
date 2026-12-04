@@ -13,9 +13,9 @@ import java.util.Locale
  * SharedPreferences, nothing leaves the phone. Only the last [DIAS_GUARDADOS] days are kept: this is a
  * "did I already take it?" aid, not a clinical adherence record, and it should not grow into one silently.
  */
-class RegistoTomas(context: Context) {
+class RegistoTomas(context: Context, userId: String) {
 
-    private val prefs = context.applicationContext.getSharedPreferences(FICHEIRO, Context.MODE_PRIVATE)
+    private val prefs = EspacoLocal.preferencias(context, "vendanzacare_tomas", userId)
 
     fun tomadas(dia: String): Set<String> = HashSet(prefs.getStringSet(dia, emptySet()).orEmpty())
 
@@ -42,7 +42,6 @@ class RegistoTomas(context: Context) {
     }
 
     companion object {
-        private const val FICHEIRO = "vendanzacare_tomas"
         private const val DIAS_GUARDADOS = 14
 
         /** Today, or [deslocamento] days from it, as `yyyy-MM-dd` in the phone's own time zone (as the alarms are). */

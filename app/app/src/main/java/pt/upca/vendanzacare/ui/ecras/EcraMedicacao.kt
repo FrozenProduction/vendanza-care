@@ -46,6 +46,8 @@ import pt.upca.vendanzacare.dominio.Dicionario
 import pt.upca.vendanzacare.dominio.Medicamento
 import pt.upca.vendanzacare.dominio.Regras
 import pt.upca.vendanzacare.dominio.Sobreposicao
+import pt.upca.vendanzacare.ui.componentes.BotaoOuvir
+import pt.upca.vendanzacare.ui.componentes.ListaParaConsulta
 import pt.upca.vendanzacare.ui.LocalTextos
 import pt.upca.vendanzacare.ui.componentes.BotaoPrincipal
 import pt.upca.vendanzacare.ui.componentes.BotaoRedondo
@@ -115,27 +117,15 @@ fun EcraMedicacao(
             .groupBy({ it.first }, { it.second })
     }
 
-    fun partilhar() {
-        val cabecalho = buildString {
-            append(t.aMinhaMedicacao)
-            if (nome.isNotBlank()) {
-                append("\n").append(nome.trim())
-                if (nascimento.isNotBlank()) append(" · ").append(Regras.dataCurta(nascimento))
-            }
-        }
-        val texto = Regras.textoDaLista(medicamentos, cabecalho = cabecalho)
-        if (texto.isBlank()) return
-        val intent = Intent(Intent.ACTION_SEND).apply {
-            type = "text/plain"
-            putExtra(Intent.EXTRA_TEXT, texto)
-        }
-        runCatching { contexto.startActivity(Intent.createChooser(intent, t.partilharLista)) }
-    }
+    var mostrarLista by remember { mutableStateOf(false) }
+    val texto = Regras.textoDaLista(medicamentos, listOf(t.aMinhaMedicacao, nome, Regras.dataCurta(nascimento))
+        .filter(String::isNotBlank).joinToString(" · "))
+    if (mostrarLista) ListaParaConsulta(t.aMinhaMedicacao, texto) { mostrarLista = false }
 
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = MARGEM, end = MARGEM, bottom = 112.dp),
+            contentPadding = PaddingValues(start = MARGEM, end = MARGEM, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
@@ -146,14 +136,16 @@ fun EcraMedicacao(
                     acao = if (medicamentos.isEmpty()) null else {
                         {
                             if (textoGrande()) {
-                                BotaoRedondo(Icones.Partilhar, t.partilharLista, ::partilhar, fundo = TomAzul.fundo, tinta = AzulVendanza)
+                                BotaoRedondo(Icones.Partilhar, t.partilharLista, { mostrarLista = true }, fundo = TomAzul.fundo, tinta = AzulVendanza)
                             } else {
-                                BotaoSecundario(t.partilhar, ::partilhar, modifier = Modifier, icone = Icones.Partilhar)
+                                BotaoSecundario(t.partilhar, { mostrarLista = true }, modifier = Modifier, icone = Icones.Partilhar)
                             }
                         }
                     },
                 )
             }
+
+            item { BotaoOuvir(texto.ifBlank { t.listaVaziaTexto }, "medicacao") }
 
             if (medicamentos.isNotEmpty() && !avisosLigados) {
                 item {
@@ -188,24 +180,11 @@ fun EcraMedicacao(
                 )
             }
 
+            if (medicamentos.isNotEmpty()) item { BotaoPrincipal(t.adicionarMedicamento, aoAdicionar, icone = Icones.Mais) }
             item { NotaPrivacidade(t.listaSoTelemovel, Modifier.padding(top = 8.dp)) }
         }
 
-        if (medicamentos.isNotEmpty()) {
-            ExtendedFloatingActionButton(
-                onClick = aoAdicionar,
-                icon = { Icon(Icones.Mais, contentDescription = null) },
-                text = { Text(t.adicionarMedicamento, style = MaterialTheme.typography.labelLarge) },
-                shape = CircleShape,
-                containerColor = AzulVendanza,
-                contentColor = Color.White,
-                elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 3.dp),
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(MARGEM)
-                    .heightIn(min = 60.dp),
-            )
-        }
+
     }
 }
 
@@ -224,6 +203,7 @@ private fun CartaoMedicamento(medicamento: Medicamento, repeticoes: List<Repetic
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(medicamento.nome, style = MaterialTheme.typography.titleMedium, color = AzulNoite)
+                listOf(medicamento.principioAtivo, medicamento.dosagem, medicamento.forma).filter(String::isNotBlank).forEach { Text(it) }
                 if (medicamento.dose.isNotBlank()) {
                     Text(medicamento.dose, style = MaterialTheme.typography.bodyMedium, color = TextoSecundario)
                 }

@@ -79,6 +79,8 @@ fun EcraModulo(modulo: Modulo?, aoVoltar: () -> Unit, aoAbrirPerguntas: () -> Un
     ) {
         item { Capa(modulo, tom, aoVoltar) }
 
+        modulo.video?.let { video -> item { VideoDoGuia(video) } }
+
         itemsIndexed(modulo.seccoes) { i, seccao ->
             SeccaoView(
                 numero = i + 1,

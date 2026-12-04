@@ -347,7 +347,7 @@ fun BotaoGrande(
     }
 }
 
-/** Round icon-only button, 52 dp. Always has a spoken label. */
+/** Round icon-only button, 56 dp. Always has a spoken label. */
 @Composable
 fun BotaoRedondo(
     icone: ImageVector,
@@ -363,7 +363,7 @@ fun BotaoRedondo(
         color = fundo,
         contentColor = tinta,
         border = if (fundo == Papel) BorderStroke(1.dp, Linha) else null,
-        modifier = modifier.size(52.dp),
+        modifier = modifier.size(ALVO),
     ) {
         Box(contentAlignment = Alignment.Center) {
             Icon(icone, contentDescription = descricao, modifier = Modifier.size(24.dp))
@@ -429,7 +429,6 @@ fun Cabecalho(titulo: String, aoVoltar: () -> Unit, modifier: Modifier = Modifie
             text = titulo,
             style = MaterialTheme.typography.titleLarge,
             color = AzulNoite,
-            maxLines = 3,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier
                 .weight(1f)
@@ -563,7 +562,7 @@ fun CaixaDestaque(
                     TextButton(
                         onClick = acao.second,
                         contentPadding = PaddingValues(horizontal = 0.dp, vertical = 8.dp),
-                        modifier = Modifier.heightIn(min = 48.dp),
+                        modifier = Modifier.heightIn(min = ALVO),
                     ) {
                         Text(acao.first, style = MaterialTheme.typography.labelLarge, color = AvisoTexto)
                     }
@@ -593,7 +592,7 @@ fun ChipHora(hora: Int, modifier: Modifier = Modifier, tom: Tom = TomAzul, aoRem
             modifier = Modifier.padding(vertical = 7.dp),
         )
         if (aoRemover != null) {
-            Surface(onClick = aoRemover, shape = CircleShape, color = Color.Transparent, modifier = Modifier.size(44.dp)) {
+            Surface(onClick = aoRemover, shape = CircleShape, color = Color.Transparent, modifier = Modifier.size(ALVO)) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         Icones.Fechar,

@@ -21,7 +21,15 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.key
+import pt.upca.vendanzacare.dados.auth.AuthRepository
+import pt.upca.vendanzacare.dados.auth.Conta
+import pt.upca.vendanzacare.dados.EspacoLocal
+import pt.upca.vendanzacare.ui.ecras.EcraConta
+import pt.upca.vendanzacare.ui.tema.textoGrande
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -71,6 +79,7 @@ import pt.upca.vendanzacare.ui.ecras.EcraMedicamento
 import pt.upca.vendanzacare.ui.ecras.EcraModulo
 import pt.upca.vendanzacare.ui.ecras.EcraModulos
 import pt.upca.vendanzacare.ui.ecras.EcraPerguntas
+import pt.upca.vendanzacare.ui.componentes.LocalFotos
 import pt.upca.vendanzacare.ui.componentes.Icones
 import pt.upca.vendanzacare.ui.tema.AzulVendanza
 import pt.upca.vendanzacare.ui.tema.Linha
@@ -85,6 +94,7 @@ import pt.upca.vendanzacare.ui.tema.TomAzul
  * before the objects exist and crash with `ExceptionInInitializerError` on first navigation.
  */
 sealed class Ecra(val rota: String) {
+    data object Conta : Ecra("conta")
     data object Inicio : Ecra("inicio")
     data object Guias : Ecra("guias")
     data object Medicacao : Ecra("medicacao")
@@ -116,26 +126,39 @@ private const val NOVO = "novo"
 @Composable
 fun AppVendanzaCare() {
     val contexto = LocalContext.current
+    val auth = remember { AuthRepository.obter(contexto) }
+    val conta by auth.conta.collectAsState()
+    key(conta.uid) { AppDaPessoa(auth, conta) }
+}
+
+@Composable
+private fun AppDaPessoa(auth: AuthRepository, conta: Conta) {
+    val contexto = LocalContext.current
+    val uid = conta.uid
+    val fotos = remember(uid) { Fotos(uid) }
+    val convidado = uid == EspacoLocal.CONVIDADO
     val leitor = rememberLeitor()
-    val prefs = remember { Preferencias(contexto) }
-    val store = remember { MedicacaoStore(contexto) }
-    val agenda = remember { ContactosStore(contexto) }
-    val tomas = rememberTomas()
+    val prefs = remember { Preferencias(contexto, uid) }
+    val store = remember { MedicacaoStore(contexto, uid) }
+    val agenda = remember { ContactosStore(contexto, uid) }
+    val tomas = rememberTomas(uid)
     val conteudos = remember { Conteudo.ler(contexto) }
 
     var escala by remember { mutableStateOf(prefs.escalaTexto) }
     var idioma by remember { mutableStateOf(prefs.idioma) }
-    var nome by remember { mutableStateOf(prefs.nome) }
-    var nascimento by remember { mutableStateOf(prefs.nascimento) }
+    var nomeLocal by remember { mutableStateOf(prefs.nome) }
+    var nascimentoLocal by remember { mutableStateOf(prefs.nascimento) }
+    val nome = if (convidado) nomeLocal else conta.nomeUtilizador
+    val nascimento = if (convidado) nascimentoLocal else conta.dataNascimento
     var medicamentos by remember { mutableStateOf(store.listar()) }
     var escolhidas by remember { mutableStateOf(prefs.perguntasEscolhidas()) }
     var contactos by remember { mutableStateOf(agenda.listar()) }
 
     // re-armed on every launch and after every edit; ArranqueReceiver covers reboots (architecture.md §10)
     LaunchedEffect(medicamentos) {
-        Lembretes.reagendar(contexto, medicamentos)
+        Lembretes.reagendar(contexto, uid, medicamentos)
         // photos of deleted medicines, replaced photos and captures never saved (dados/Fotos.kt)
-        withContext(Dispatchers.IO) { Fotos.limpar(contexto, medicamentos.map { it.foto }) }
+        withContext(Dispatchers.IO) { fotos.limpar(contexto, medicamentos.map { it.foto }) }
     }
 
     val pedirNotificacoes = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
@@ -176,6 +199,7 @@ fun AppVendanzaCare() {
     TemaVendanzaCare(escala = escala) {
         CompositionLocalProvider(
             LocalLeitor provides leitor,
+            LocalFotos provides fotos,
             LocalTextos provides textos,
         ) {
             Scaffold(
@@ -256,6 +280,7 @@ fun AppVendanzaCare() {
                     composable(Ecra.Medicamento.rota) { argumentos ->
                         val id = argumentos.arguments?.getString(ARG_ID).orEmpty()
                         EcraMedicamento(
+                            userId = uid,
                             medicamento = if (id == NOVO) null else medicamentos.firstOrNull { it.id == id },
                             aoGuardar = { guardarMedicamento(it) },
                             aoApagar = { apagarMedicamento(it) },
@@ -280,8 +305,13 @@ fun AppVendanzaCare() {
                         )
                     }
 
+                    composable(Ecra.Conta.rota) {
+                        EcraConta(auth, conta) { nav.popBackStack() }
+                    }
                     composable(Ecra.Definicoes.rota) {
                         EcraDefinicoes(
+                            convidado = convidado,
+                            aoAbrirConta = { nav.navigate(Ecra.Conta.rota) },
                             escala = escala,
                             aoMudarEscala = {
                                 escala = it
@@ -294,12 +324,12 @@ fun AppVendanzaCare() {
                             },
                             nome = nome,
                             aoMudarNome = {
-                                nome = it
+                                nomeLocal = it
                                 prefs.nome = it
                             },
                             nascimento = nascimento,
                             aoMudarNascimento = {
-                                nascimento = it
+                                nascimentoLocal = it
                                 prefs.nascimento = it
                             },
                         )
@@ -315,8 +345,7 @@ fun AppVendanzaCare() {
  * say "Guias" to someone who has never used an app like this, and the usability literature on older adults
  * is consistent that unlabeled icons are the first thing they fail on.
  *
- * Labels never wrap: from large text sizes on they shrink step by step (down to 12 sp) to fit their quarter
- * of the width. TalkBack reads the full word either way, and the icon stays the same size.
+ * Large labels use two rows on a narrow phone so all four destinations stay visible.
  */
 @Composable
 private fun BarraInferior(rota: String, textos: Textos, aoMudar: (String) -> Unit) {
@@ -326,39 +355,31 @@ private fun BarraInferior(rota: String, textos: Textos, aoMudar: (String) -> Uni
         Triple(Ecra.Medicacao.rota, Icones.Comprimido, textos.medicacao),
         Triple(Ecra.Definicoes.rota, Icones.Ajustes, textos.definicoes),
     )
-    // All four labels must be the same size, so the bar caps its own text scale at 1.15× instead of letting
-    // each label shrink on its own (at "Muito grande" that gave "Início" big and "Definições" small).
-    // The cap only touches these four words; the icons carry the meaning and TalkBack reads the full label.
-    val densidade = LocalDensity.current
+    val grande = textoGrande()
     Surface(color = Papel) {
-        CompositionLocalProvider(
-            LocalDensity provides Density(densidade.density, densidade.fontScale.coerceAtMost(ESCALA_BARRA)),
-        ) {
-            Column {
-                HorizontalDivider(color = Linha)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .navigationBarsPadding()
-                        .selectableGroup()
-                        .padding(horizontal = 6.dp, vertical = 8.dp),
-                ) {
-                    for ((destino, icone, rotulo) in itens) {
-                        ItemBarra(
-                            selecionado = rota == destino,
-                            icone = icone,
-                            rotulo = rotulo,
-                            aoTocar = { aoMudar(destino) },
-                            modifier = Modifier.weight(1f),
-                        )
+        Column {
+            HorizontalDivider(color = Linha)
+            BoxWithConstraints(Modifier.fillMaxWidth().navigationBarsPadding()) {
+                val colunas = if (grande && maxWidth < 600.dp) 2 else itens.size
+                Column(Modifier.fillMaxWidth().selectableGroup().padding(horizontal = 6.dp, vertical = 4.dp)) {
+                    for (linha in itens.chunked(colunas)) {
+                        Row(Modifier.fillMaxWidth()) {
+                            for ((destino, icone, rotulo) in linha) {
+                                ItemBarra(
+                                    selecionado = rota == destino,
+                                    icone = icone,
+                                    rotulo = rotulo,
+                                    aoTocar = { aoMudar(destino) },
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        }
                     }
                 }
             }
         }
     }
 }
-
-private const val ESCALA_BARRA = 1.15f
 
 @Composable
 private fun ItemBarra(
@@ -372,6 +393,7 @@ private fun ItemBarra(
     val fundo by animateColorAsState(if (selecionado) TomAzul.fundo else Color.Transparent, label = "fundo")
     Column(
         modifier = modifier
+            .heightIn(min = 56.dp)
             .clip(MaterialTheme.shapes.medium)
             .selectable(selected = selecionado, onClick = aoTocar, role = Role.Tab)
             .padding(vertical = 4.dp),
@@ -387,20 +409,12 @@ private fun ItemBarra(
         }
         BasicText(
             text = rotulo,
-            maxLines = 1,
             style = MaterialTheme.typography.labelMedium.copy(
                 color = cor,
                 fontWeight = if (selecionado) FontWeight.Bold else FontWeight.SemiBold,
                 textAlign = TextAlign.Center,
             ),
-            // sizes are in sp, already multiplied by the font scale: dividing the floor by it keeps the
-            // smallest step at ~11 dp on screen whatever the text-size setting
-            autoSize = TextAutoSize.StepBased(
-                minFontSize = (11f / LocalDensity.current.fontScale).sp,
-                maxFontSize = MaterialTheme.typography.labelMedium.fontSize,
-            ),
             modifier = Modifier
-                .fillMaxWidth()
                 .padding(top = 4.dp, start = 2.dp, end = 2.dp),
         )
     }

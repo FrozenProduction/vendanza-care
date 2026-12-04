@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import pt.upca.vendanzacare.dados.RegistoTomas
 import pt.upca.vendanzacare.dominio.Medicamento
 import pt.upca.vendanzacare.dominio.Regras
+import pt.upca.vendanzacare.ui.componentes.BotaoOuvir
 import pt.upca.vendanzacare.ui.LocalTextos
 import pt.upca.vendanzacare.ui.Tomas
 import pt.upca.vendanzacare.ui.componentes.ALVO
@@ -110,6 +111,7 @@ fun EcraInicio(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item { BarraDaMarca() }
+            item { BotaoOuvir(listOf(saudacao, nome, quando, Regras.textoDaLista(medicamentos, t.tomasDeHoje), t.ajudaAgoraTexto).joinToString(". "), "inicio") }
 
         item {
             Column(Modifier.padding(top = 2.dp, bottom = 2.dp)) {
