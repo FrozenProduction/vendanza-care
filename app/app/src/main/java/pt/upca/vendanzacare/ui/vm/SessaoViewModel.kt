@@ -24,7 +24,7 @@ import pt.upca.vendanzacare.dominio.repositorios.PreferenciasRepositorio
  */
 @HiltViewModel
 class SessaoViewModel @Inject constructor(
-    val auth: AuthRepository,
+    private val auth: AuthRepository,
     private val preferencias: PreferenciasRepositorio,
 ) : ViewModel() {
 

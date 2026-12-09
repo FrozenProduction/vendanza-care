@@ -35,12 +35,12 @@ O 112, o SNS 24 e os contactos abrem o marcador do sistema. O utilizador decide 
 
 | Pacote ou pasta | Responsabilidade |
 |---|---|
-| `dominio/` | Kotlin/JVM puro, sem Android, androidx, Firebase, Room ou Hilt. Modelos, regras, `Calendario`, política de alarmes, pesquisa por tokens, extração de campos e `EstadoUi`. As interfaces de repositório vivem em `dominio/repositorios/` |
-| `dados/` | Implementações das origens de dados. `dados/bd/` tem entidades, DAO e a base Room; `dados/repositorios/` liga Room e SharedPreferences às interfaces do domínio. Inclui assets, fotografias, `EspacoLocal` e a migração do formato anterior |
+| `dominio/` | Kotlin/JVM puro, sem Android, androidx, Firebase, Room ou Hilt. Modelos, regras, `Calendario`, política de alarmes, pesquisa por tokens, extração de campos, `ResultWrapper` e `EstadoUi`. As interfaces de repositório (`MedicamentoRepositorio`, `TomaRepositorio`, `ContactoRepositorio`, `PreferenciasRepositorio`, `ConteudoRepositorio`) vivem em `dominio/repositorios/` |
+| `dados/` | Implementações das origens de dados. `dados/bd/` tem entidades, DAO, `VendanzaDatabase` e migração (`ArranqueDados`, encapsulada nos repositórios Room); `dados/repositorios/` liga Room, SharedPreferences e Assets (`AssetsConteudoRepositorio`) às interfaces do domínio |
 | `dados/auth/` | `AuthRepository`, implementações Firebase e convidado, perfil e sessão observável |
 | `ia/` Android | Reconhecimento latino ML Kit v2 sobre uma fotografia local. Entrega linhas com texto, confiança e retângulo |
-| `di/` | Módulos Dagger Hilt: base de dados e DAO, repositórios, `AuthRepository` e o leitor OCR com o dicionário |
-| `ui/vm/` | ViewModels `@HiltViewModel` com `StateFlow<EstadoUi>` (carregamento, sucesso, erro). Nenhum ecrã lê dados diretamente |
+| `AppModule.kt` | Módulo único Dagger Hilt (`@Module @InstallIn(SingletonComponent::class)`): base de dados e DAOs, todos os repositórios, `AuthRepository` e o leitor OCR com o dicionário |
+| `ui/vm/` | ViewModels `@HiltViewModel` (`SessaoViewModel`, `ContaViewModel`, `MedicacaoViewModel`, `ContactosViewModel`, `GuiasViewModel`, `LeitorViewModel`) com `StateFlow` + `ResultWrapper` / `EstadoUi`. Nenhum ecrã lê dados ou chama `AuthRepository` diretamente |
 | `lembretes/` | AlarmManager, identidade dos pedidos e notificações, receção de eventos do sistema |
 | `ui/` | Compose, navegação, TTS local, apresentação dos dados e confirmação explícita. Recolhe o estado com `collectAsStateWithLifecycle` |
 | `ai/` | Conversão INFOMED, avaliação de previsões e produção audiovisual dos guias |

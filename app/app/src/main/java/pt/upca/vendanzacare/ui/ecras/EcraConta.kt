@@ -20,13 +20,13 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import pt.upca.vendanzacare.dados.EspacoLocal
-import pt.upca.vendanzacare.dados.auth.AuthRepository
-import pt.upca.vendanzacare.dados.auth.Conta
 import pt.upca.vendanzacare.dominio.Regras
+import pt.upca.vendanzacare.dominio.ResultWrapper
 import pt.upca.vendanzacare.ui.LocalTextos
 import pt.upca.vendanzacare.ui.componentes.*
 import pt.upca.vendanzacare.ui.tema.AvisoFundo
@@ -39,20 +39,41 @@ import pt.upca.vendanzacare.ui.tema.TextoSecundario
 import pt.upca.vendanzacare.ui.tema.Tom
 import pt.upca.vendanzacare.ui.tema.TomAzul
 import pt.upca.vendanzacare.ui.tema.TomVerde
+import pt.upca.vendanzacare.ui.vm.ContaViewModel
 
 @Composable
-fun EcraConta(repo: AuthRepository, conta: Conta, aoVoltar: () -> Unit) {
+fun EcraConta(
+    aoVoltar: () -> Unit,
+    viewModel: ContaViewModel = hiltViewModel(),
+) {
     val t = LocalTextos.current
-    val convidado = conta.uid == EspacoLocal.CONVIDADO
+    val conta by viewModel.conta.collectAsStateWithLifecycle()
+    val resultado by viewModel.resultado.collectAsStateWithLifecycle()
+    val convidado = viewModel.eConvidado(conta)
+
     var registo by rememberSaveable { mutableStateOf(false) }
     var email by rememberSaveable { mutableStateOf("") }
     var senha by remember { mutableStateOf("") }
     var nome by rememberSaveable(conta.nomeUtilizador) { mutableStateOf(conta.nomeUtilizador) }
     var data by rememberSaveable(conta.dataNascimento) { mutableStateOf(Regras.dataCurta(conta.dataNascimento)) }
-    var aviso by remember { mutableStateOf("") }
-    var sucesso by remember { mutableStateOf(false) }
+    var avisoValidacao by remember { mutableStateOf("") }
     var mostrarSenha by remember { mutableStateOf(false) }
-    var ocupado by remember { mutableStateOf(false) }
+
+    val ocupado = resultado is ResultWrapper.Loading
+    val sucesso = resultado is ResultWrapper.Success
+    val aviso = when {
+        avisoValidacao.isNotBlank() -> avisoValidacao
+        resultado is ResultWrapper.Success -> t.guardado
+        resultado is ResultWrapper.Error -> t.mensagemConta(resultado?.message.orEmpty())
+        else -> ""
+    }
+
+    LaunchedEffect(resultado) {
+        if (resultado is ResultWrapper.Success) {
+            senha = ""
+        }
+    }
+
     val titulo = if (!convidado) t.contaTitulo else if (registo) t.criar else t.entrar
     val instrucao = if (convidado) t.instrucaoConta else t.instrucaoPerfil
     val avisoConta = t.mensagemConta(conta.aviso)
@@ -73,7 +94,7 @@ fun EcraConta(repo: AuthRepository, conta: Conta, aoVoltar: () -> Unit) {
                     Modifier.padding(18.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    if (repo.permiteLogin) {
+                    if (viewModel.permiteLogin) {
                         if (convidado) {
                             OutlinedTextField(email, { email = it }, Modifier.fillMaxWidth(),
                                 textStyle = MaterialTheme.typography.bodyLarge,
@@ -109,44 +130,38 @@ fun EcraConta(repo: AuthRepository, conta: Conta, aoVoltar: () -> Unit) {
                         if (ocupado) CircularProgressIndicator(modifier = Modifier.size(32.dp))
                         BotaoPrincipal(if (convidado) titulo else t.guardarPerfil, {
                             val iso = dataIso(data)
-                            sucesso = false
-                            aviso = when {
+                            viewModel.limparResultado()
+                            avisoValidacao = when {
                                 convidado && !Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches() -> t.erroEmail
                                 convidado && (senha.isEmpty() || (registo && senha.length < 6)) -> t.erroSenha
                                 (registo || !convidado) && nome.isBlank() -> t.erroPerfilNome
                                 (registo || !convidado) && iso == null -> t.erroData
                                 else -> ""
                             }
-                            if (aviso.isEmpty()) {
-                                ocupado = true
-                                val fim: (String?) -> Unit = { erro ->
-                                    ocupado = false
-                                    sucesso = erro == null
-                                    aviso = if (erro == null) t.guardado else t.mensagemConta(erro)
-                                    if (sucesso) senha = ""
-                                }
+                            if (avisoValidacao.isEmpty()) {
                                 when {
-                                    !convidado -> repo.guardarPerfil(nome, iso!!, fim)
-                                    registo -> repo.registar(email, senha, nome, iso!!, fim)
-                                    else -> repo.entrar(email, senha, fim)
+                                    !convidado -> viewModel.guardarPerfil(nome, iso!!)
+                                    registo -> viewModel.registar(email, senha, nome, iso!!)
+                                    else -> viewModel.entrar(email, senha)
                                 }
                             }
                         }, ativo = !ocupado)
                         if (convidado && !ocupado) Ligacao(if (registo) t.jaTenhoConta else t.criar, {
                             registo = !registo
-                            aviso = ""
+                            avisoValidacao = ""
+                            viewModel.limparResultado()
                             senha = ""
                             mostrarSenha = false
                         }, Icones.Pessoa)
                     }
-                    val alerta = if (repo.permiteLogin) avisoConta else t.contasIndisponiveis
+                    val alerta = if (viewModel.permiteLogin) avisoConta else t.contasIndisponiveis
                     if (alerta.isNotBlank()) Mensagem(alerta, Tom(AvisoFundo, AvisoTexto), Icones.Informacao)
                 }
             }
             if (convidado) {
                 Box(Modifier.padding(top = 4.dp)) { Ligacao(t.continuarConvidado, aoVoltar, Icones.Pessoa) }
             } else {
-                BotaoContorno(t.sair, repo::sair, cor = EmergenciaTexto)
+                BotaoContorno(t.sair, viewModel::sair, cor = EmergenciaTexto)
             }
         }
     }

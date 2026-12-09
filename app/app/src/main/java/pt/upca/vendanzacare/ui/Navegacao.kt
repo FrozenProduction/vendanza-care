@@ -61,7 +61,6 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import pt.upca.vendanzacare.dados.Conteudo
 import pt.upca.vendanzacare.dados.Fotos
 import pt.upca.vendanzacare.dominio.EstadoUi
 import pt.upca.vendanzacare.dominio.Medicamento
@@ -85,6 +84,7 @@ import pt.upca.vendanzacare.ui.tema.TemaVendanzaCare
 import pt.upca.vendanzacare.ui.tema.TextoSecundario
 import pt.upca.vendanzacare.ui.tema.TomAzul
 import pt.upca.vendanzacare.ui.vm.ContactosViewModel
+import pt.upca.vendanzacare.ui.vm.GuiasViewModel
 import pt.upca.vendanzacare.ui.vm.MedicacaoViewModel
 import pt.upca.vendanzacare.ui.vm.SessaoViewModel
 
@@ -134,11 +134,10 @@ private const val NOVO = "novo"
 fun AppVendanzaCare() {
     val sessao: SessaoViewModel = hiltViewModel()
     val estado by sessao.estado.collectAsStateWithLifecycle()
-    val conta by sessao.conta.collectAsStateWithLifecycle()
 
     // A different person is a different tree: every remembered local state, every ViewModel-scoped list, resets.
     key(estado.uid) {
-        AppDaPessoa(sessao, estado, conta)
+        AppDaPessoa(sessao, estado)
     }
 }
 
@@ -146,18 +145,18 @@ fun AppVendanzaCare() {
 private fun AppDaPessoa(
     sessao: SessaoViewModel,
     estado: SessaoViewModel.EstadoSessao,
-    conta: pt.upca.vendanzacare.dados.auth.Conta,
 ) {
     val contexto = LocalContext.current
     val uid = estado.uid
     val fotos = remember(uid) { Fotos(uid) }
     val leitor = rememberLeitor()
-    val conteudos = remember { Conteudo.ler(contexto) }
 
     val medicacao: MedicacaoViewModel = hiltViewModel()
     val contactosVm: ContactosViewModel = hiltViewModel()
+    val guiasVm: GuiasViewModel = hiltViewModel()
     val medicacaoEstado by medicacao.estado.collectAsStateWithLifecycle()
     val contactosEstado by contactosVm.estado.collectAsStateWithLifecycle()
+    val guiasEstado by guiasVm.estado.collectAsStateWithLifecycle()
 
     val dados = (medicacaoEstado as? EstadoUi.Sucesso)?.dados?.takeIf { it.uid == uid }
     val medicamentos = dados?.lista.orEmpty()
@@ -275,7 +274,7 @@ private fun AppDaPessoa(
 
                     composable(Ecra.Guias.rota) {
                         EcraModulos(
-                            modulos = conteudos.modulos,
+                            modulos = guiasEstado.modulos,
                             aoAbrir = { nav.navigate(Ecra.Modulo.caminho(it)) },
                         )
                     }
@@ -283,7 +282,7 @@ private fun AppDaPessoa(
                     composable(Ecra.Modulo.rota) { argumentos ->
                         val id = argumentos.arguments?.getString(ARG_ID).orEmpty()
                         EcraModulo(
-                            modulo = conteudos.modulo(id),
+                            modulo = guiasVm.modulo(id),
                             aoVoltar = { nav.popBackStack() },
                             aoAbrirPerguntas = { nav.navigate(Ecra.Perguntas.rota) },
                         )
@@ -313,7 +312,7 @@ private fun AppDaPessoa(
 
                     composable(Ecra.Perguntas.rota) {
                         EcraPerguntas(
-                            perguntas = conteudos.perguntas,
+                            perguntas = guiasEstado.perguntas,
                             escolhidas = estado.escolhidas,
                             aoAlternar = { id -> sessao.alternarPergunta(id) },
                             aoLimpar = { sessao.limparPerguntas() },
@@ -322,7 +321,7 @@ private fun AppDaPessoa(
                     }
 
                     composable(Ecra.Conta.rota) {
-                        EcraConta(sessao.auth, conta) { nav.popBackStack() }
+                        EcraConta(aoVoltar = { nav.popBackStack() })
                     }
 
                     composable(Ecra.Definicoes.rota) {

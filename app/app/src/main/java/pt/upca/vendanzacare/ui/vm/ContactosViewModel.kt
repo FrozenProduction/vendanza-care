@@ -13,7 +13,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import pt.upca.vendanzacare.dados.auth.AuthRepository
-import pt.upca.vendanzacare.dados.bd.ArranqueDados
 import pt.upca.vendanzacare.dominio.Contacto
 import pt.upca.vendanzacare.dominio.EstadoUi
 import pt.upca.vendanzacare.dominio.repositorios.ContactoRepositorio
@@ -28,7 +27,6 @@ import pt.upca.vendanzacare.ui.TextosPT
 @HiltViewModel
 class ContactosViewModel @Inject constructor(
     private val contactos: ContactoRepositorio,
-    private val arranque: ArranqueDados,
     private val auth: AuthRepository,
 ) : ViewModel() {
 
@@ -42,7 +40,6 @@ class ContactosViewModel @Inject constructor(
         viewModelScope.launch {
             auth.conta.map { it.uid }.distinctUntilChanged().collectLatest { uid ->
                 _estado.value = EstadoUi.Carregando
-                runCatching { arranque.garantirMigracao(uid) }
                 contactos.observar(uid)
                     .catch { _estado.value = EstadoUi.Erro(TextosPT.falhaLerContactos) }
                     .collect { _estado.value = EstadoUi.Sucesso(it) }

@@ -12,7 +12,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import pt.upca.vendanzacare.di.IaModulo.LeitorOcr
+import pt.upca.vendanzacare.AppModule.LeitorOcr
 import pt.upca.vendanzacare.dominio.DicionarioMarcas
 import pt.upca.vendanzacare.dominio.EstadoUi
 import pt.upca.vendanzacare.dominio.Extracao

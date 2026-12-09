@@ -3,6 +3,8 @@ package pt.upca.vendanzacare.dominio.repositorios
 import kotlinx.coroutines.flow.Flow
 import pt.upca.vendanzacare.dominio.Contacto
 import pt.upca.vendanzacare.dominio.Medicamento
+import pt.upca.vendanzacare.dominio.Modulo
+import pt.upca.vendanzacare.dominio.Pergunta
 
 /**
  * The medicine list, as the presentation layer sees it.
@@ -76,4 +78,11 @@ interface PreferenciasRepositorio {
 
     fun perguntasEscolhidas(userId: String): Set<String>
     fun guardarPerguntasEscolhidas(userId: String, ids: Set<String>)
+}
+
+/** Bundled educational guides and consultation questions, hidden behind a pure domain contract. */
+interface ConteudoRepositorio {
+    fun modulos(): List<Modulo>
+    fun modulo(id: String): Modulo?
+    fun perguntas(): List<Pergunta>
 }

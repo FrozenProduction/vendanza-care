@@ -14,7 +14,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import pt.upca.vendanzacare.dados.auth.AuthRepository
-import pt.upca.vendanzacare.dados.bd.ArranqueDados
 import pt.upca.vendanzacare.dominio.Calendario
 import pt.upca.vendanzacare.dominio.EstadoUi
 import pt.upca.vendanzacare.dominio.Medicamento
@@ -35,7 +34,6 @@ import pt.upca.vendanzacare.ui.TextosPT
 class MedicacaoViewModel @Inject constructor(
     private val medicamentos: MedicamentoRepositorio,
     private val tomas: TomaRepositorio,
-    private val arranque: ArranqueDados,
     private val auth: AuthRepository,
 ) : ViewModel() {
 
@@ -59,7 +57,6 @@ class MedicacaoViewModel @Inject constructor(
         viewModelScope.launch {
             auth.conta.map { it.uid }.distinctUntilChanged().collectLatest { uid ->
                 _estado.value = EstadoUi.Carregando
-                runCatching { arranque.garantirMigracao(uid) }
                 val dia = Calendario.dia()
                 combine(medicamentos.observar(uid), tomas.observar(uid, dia)) { lista, tomadas ->
                     Estado(lista, tomadas, Regras.sobreponiveis(lista), dia, uid)
