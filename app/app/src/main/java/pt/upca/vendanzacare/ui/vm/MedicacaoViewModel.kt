@@ -3,13 +3,17 @@ package pt.upca.vendanzacare.ui.vm
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import pt.upca.vendanzacare.dados.auth.AuthRepository
-import pt.upca.vendanzacare.dados.auth.Conta
 import pt.upca.vendanzacare.dados.bd.ArranqueDados
 import pt.upca.vendanzacare.dominio.Calendario
 import pt.upca.vendanzacare.dominio.EstadoUi
@@ -18,7 +22,7 @@ import pt.upca.vendanzacare.dominio.Regras
 import pt.upca.vendanzacare.dominio.Sobreposicao
 import pt.upca.vendanzacare.dominio.repositorios.MedicamentoRepositorio
 import pt.upca.vendanzacare.dominio.repositorios.TomaRepositorio
-import javax.inject.Inject
+import pt.upca.vendanzacare.ui.TextosPT
 
 /**
  * The medicine list and today's doses, as one screen's state.
@@ -32,7 +36,7 @@ class MedicacaoViewModel @Inject constructor(
     private val medicamentos: MedicamentoRepositorio,
     private val tomas: TomaRepositorio,
     private val arranque: ArranqueDados,
-    auth: AuthRepository,
+    private val auth: AuthRepository,
 ) : ViewModel() {
 
     /** Everything the medication, home and detail screens read. */
@@ -42,6 +46,7 @@ class MedicacaoViewModel @Inject constructor(
         val tomadas: Set<String> = emptySet(),
         val sobreposicoes: List<Sobreposicao> = emptyList(),
         val dia: String = Calendario.dia(),
+        val uid: String = "",
     )
 
     private val _estado = MutableStateFlow<EstadoUi<Estado>>(EstadoUi.Carregando)
@@ -50,73 +55,43 @@ class MedicacaoViewModel @Inject constructor(
     private val _erro = MutableStateFlow<String?>(null)
     val erro: StateFlow<String?> = _erro.asStateFlow()
 
-    private var uid: String = auth.conta.value.uid
-
     init {
-        observar()
         viewModelScope.launch {
-            auth.conta.collect { conta ->
-                if (conta.uid == uid) return@collect
-                uid = conta.uid
-                observar()
+            auth.conta.map { it.uid }.distinctUntilChanged().collectLatest { uid ->
+                _estado.value = EstadoUi.Carregando
+                runCatching { arranque.garantirMigracao(uid) }
+                val dia = Calendario.dia()
+                combine(medicamentos.observar(uid), tomas.observar(uid, dia)) { lista, tomadas ->
+                    Estado(lista, tomadas, Regras.sobreponiveis(lista), dia, uid)
+                }.catch { _estado.value = EstadoUi.Erro(TextosPT.falhaLerMed) }
+                    .collect { _estado.value = EstadoUi.Sucesso(it) }
             }
-        }
-    }
-
-    private fun observar() {
-        val usuario = uid
-        val dia = Calendario.dia()
-        viewModelScope.launch {
-            // Before the first read: import anything the app stored before Room. Idempotent and cheap after
-            // the first run, and it is what stops an update from showing an empty list (dados/bd/ArranqueDados).
-            runCatching { arranque.garantirMigracao(usuario) }
-            medicamentos.observar(usuario)
-                .catch { e ->
-                    _estado.value = EstadoUi.Erro(e.message ?: "Não foi possível ler a medicação.")
-                }
-                .collect { lista ->
-                    val movimento = _estado.value
-                    _estado.value = EstadoUi.Sucesso(
-                        Estado(
-                            lista = lista,
-                            tomadas = (movimento as? EstadoUi.Sucesso)?.dados?.tomadas.orEmpty(),
-                            // pure rule from dominio/: two entries sharing an active ingredient
-                            sobreposicoes = Regras.sobreponiveis(lista),
-                            dia = dia,
-                        ),
-                    )
-                }
-        }
-        viewModelScope.launch {
-            tomas.observar(usuario, dia)
-                .catch { /* a failed read leaves yesterday's ticks; the list still renders */ }
-                .collect { marcadas ->
-                    val atual = (_estado.value as? EstadoUi.Sucesso)?.dados ?: return@collect
-                    _estado.value = EstadoUi.Sucesso(atual.copy(tomadas = marcadas))
-                }
         }
     }
 
     /** Marks or unmarks one dose, for a "Já tomei" tap on the home screen. */
     fun marcarToma(dia: String, ids: List<String>, hora: Int, tomada: Boolean) {
+        val uid = auth.conta.value.uid
         viewModelScope.launch {
             runCatching { tomas.marcar(uid, dia, ids.map { Regras.chaveToma(it, hora) }, tomada) }
-                .onFailure { _erro.value = "Não foi possível guardar a toma." }
+                .onFailure { _erro.value = TextosPT.falhaToma }
         }
     }
 
     /** Saves a medicine. The list republishes from Room; nothing is copied back by hand. */
     fun guardar(medicamento: Medicamento) {
+        val uid = auth.conta.value.uid
         viewModelScope.launch {
             runCatching { medicamentos.guardar(uid, medicamento) }
-                .onFailure { _erro.value = "Não foi possível guardar o medicamento." }
+                .onFailure { _erro.value = TextosPT.falhaGuardarMed }
         }
     }
 
     fun apagar(id: String) {
+        val uid = auth.conta.value.uid
         viewModelScope.launch {
             runCatching { medicamentos.apagar(uid, id) }
-                .onFailure { _erro.value = "Não foi possível apagar o medicamento." }
+                .onFailure { _erro.value = TextosPT.falhaApagarMed }
         }
     }
 

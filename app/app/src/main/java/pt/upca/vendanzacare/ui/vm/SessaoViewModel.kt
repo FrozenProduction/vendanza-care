@@ -3,6 +3,7 @@ package pt.upca.vendanzacare.ui.vm
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -12,7 +13,6 @@ import pt.upca.vendanzacare.dados.EspacoLocal
 import pt.upca.vendanzacare.dados.auth.AuthRepository
 import pt.upca.vendanzacare.dados.auth.Conta
 import pt.upca.vendanzacare.dominio.repositorios.PreferenciasRepositorio
-import javax.inject.Inject
 
 /**
  * Who is using the phone, and the handful of settings that follow from it.
@@ -38,6 +38,7 @@ class SessaoViewModel @Inject constructor(
         val idioma: String,
         val permiteLogin: Boolean,
         val aviso: String,
+        val email: String = "",
         val escolhidas: Set<String> = emptySet(),
     )
 
@@ -100,6 +101,7 @@ class SessaoViewModel @Inject constructor(
             idioma = preferencias.idioma(conta.uid),
             permiteLogin = auth.permiteLogin,
             aviso = conta.aviso,
+            email = conta.email,
             escolhidas = preferencias.perguntasEscolhidas(conta.uid),
         )
     }

@@ -10,10 +10,12 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -23,10 +25,13 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -40,12 +45,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
@@ -77,7 +84,6 @@ import pt.upca.vendanzacare.ui.tema.Papel
 import pt.upca.vendanzacare.ui.tema.TemaVendanzaCare
 import pt.upca.vendanzacare.ui.tema.TextoSecundario
 import pt.upca.vendanzacare.ui.tema.TomAzul
-import pt.upca.vendanzacare.ui.tema.textoGrande
 import pt.upca.vendanzacare.ui.vm.ContactosViewModel
 import pt.upca.vendanzacare.ui.vm.MedicacaoViewModel
 import pt.upca.vendanzacare.ui.vm.SessaoViewModel
@@ -153,12 +159,13 @@ private fun AppDaPessoa(
     val medicacaoEstado by medicacao.estado.collectAsStateWithLifecycle()
     val contactosEstado by contactosVm.estado.collectAsStateWithLifecycle()
 
-    val dados = (medicacaoEstado as? EstadoUi.Sucesso)?.dados
+    val dados = (medicacaoEstado as? EstadoUi.Sucesso)?.dados?.takeIf { it.uid == uid }
     val medicamentos = dados?.lista.orEmpty()
     val textos = textosDe(estado.idioma)
 
     // Re-armed whenever the list changes, and once on launch. ArranqueReceiver covers reboots (architecture.md §10).
-    LaunchedEffect(medicamentos) {
+    LaunchedEffect(dados != null, medicamentos) {
+        if (dados == null) return@LaunchedEffect
         Lembretes.reagendar(contexto, uid, medicamentos)
         // photos of deleted medicines, replaced photos and captures never saved (dados/Fotos.kt)
         withContext(Dispatchers.IO) { fotos.limpar(contexto, medicamentos.map { it.foto }) }
@@ -175,9 +182,30 @@ private fun AppDaPessoa(
         }
     }
 
+    val mensagens = remember { SnackbarHostState() }
+    val erro by medicacao.erro.collectAsStateWithLifecycle()
+    val aviso by contactosVm.aviso.collectAsStateWithLifecycle()
+    LaunchedEffect(erro) {
+        erro?.let {
+            mensagens.showSnackbar(when (it) {
+                TextosPT.falhaToma -> textos.falhaToma
+                TextosPT.falhaApagarMed -> textos.falhaApagarMed
+                else -> textos.falhaGuardarMed
+            })
+            medicacao.limparErro()
+        }
+    }
+    LaunchedEffect(aviso) {
+        aviso?.let {
+            mensagens.showSnackbar(if (it == TextosPT.falhaApagarContacto) textos.falhaApagarContacto else textos.falhaGuardarContacto)
+            contactosVm.limparAviso()
+        }
+    }
     val nav = rememberNavController()
     val entrada by nav.currentBackStackEntryAsState()
     val rota = entrada?.destination?.route
+
+    LaunchedEffect(rota) { leitor.parar() }
 
     fun mudarSeparador(destino: String) {
         nav.navigate(destino) {
@@ -195,6 +223,7 @@ private fun AppDaPessoa(
         ) {
             Scaffold(
                 containerColor = MaterialTheme.colorScheme.background,
+                snackbarHost = { SnackbarHost(mensagens) },
                 bottomBar = {
                     if (rota != null && rota in Ecra.base) {
                         BarraInferior(rota = rota, textos = textos, aoMudar = { mudarSeparador(it) })
@@ -203,6 +232,12 @@ private fun AppDaPessoa(
             ) { margens ->
                 // Navigation's default is a 700 ms cross-fade on every change, which reads as "the app is slow".
                 // Tabs swap with a quick fade; screens opened on top fade in fast and let the old one go faster.
+                if (medicacaoEstado is EstadoUi.Carregando || (medicacaoEstado is EstadoUi.Sucesso && dados == null)) {
+                    Box(Modifier.fillMaxSize().padding(margens), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
+                    }
+                    return@Scaffold
+                }
                 NavHost(
                     navController = nav,
                     startDestination = Ecra.Inicio.rota,
@@ -216,9 +251,7 @@ private fun AppDaPessoa(
                         EcraInicio(
                             medicamentos = medicamentos,
                             nome = estado.nome,
-                            aoAbrirModulos = { mudarSeparador(Ecra.Guias.rota) },
                             aoAbrirMedicacao = { mudarSeparador(Ecra.Medicacao.rota) },
-                            numeroTemas = conteudos.modulos.size,
                             aoAbrirPerguntas = { nav.navigate(Ecra.Perguntas.rota) },
                             aoAdicionarMedicamento = { nav.navigate(Ecra.Medicamento.caminho(NOVO)) },
                             aoAbrirContactos = { nav.navigate(Ecra.Contactos.rota) },
@@ -295,6 +328,7 @@ private fun AppDaPessoa(
                     composable(Ecra.Definicoes.rota) {
                         EcraDefinicoes(
                             convidado = estado.convidado,
+                            email = estado.email,
                             aoAbrirConta = { nav.navigate(Ecra.Conta.rota) },
                             escala = estado.escala,
                             aoMudarEscala = { sessao.guardarEscala(it) },
@@ -327,17 +361,18 @@ private fun BarraInferior(rota: String, textos: Textos, aoMudar: (String) -> Uni
         Triple(Ecra.Medicacao.rota, Icones.Comprimido, textos.medicacao),
         Triple(Ecra.Definicoes.rota, Icones.Ajustes, textos.definicoes),
     )
-    val grande = textoGrande()
+    val escala = LocalDensity.current.fontScale
     Surface(color = Papel) {
         Column {
             HorizontalDivider(color = Linha)
             BoxWithConstraints(Modifier.fillMaxWidth().navigationBarsPadding()) {
-                val colunas = if (grande && maxWidth < 600.dp) 2 else itens.size
+                val colunas = if (escala >= 1.6f || maxWidth < 300.dp) 2 else itens.size
                 Column(Modifier.fillMaxWidth().selectableGroup().padding(horizontal = 6.dp, vertical = 4.dp)) {
                     for (linha in itens.chunked(colunas)) {
                         Row(Modifier.fillMaxWidth()) {
                             for ((destino, icone, rotulo) in linha) {
                                 ItemBarra(
+                                    compacto = colunas == 2,
                                     selecionado = rota == destino,
                                     icone = icone,
                                     rotulo = rotulo,
@@ -355,6 +390,7 @@ private fun BarraInferior(rota: String, textos: Textos, aoMudar: (String) -> Uni
 
 @Composable
 private fun ItemBarra(
+    compacto: Boolean,
     selecionado: Boolean,
     icone: ImageVector,
     rotulo: String,
@@ -363,30 +399,26 @@ private fun ItemBarra(
 ) {
     val cor = if (selecionado) AzulVendanza else TextoSecundario
     val fundo by animateColorAsState(if (selecionado) TomAzul.fundo else Color.Transparent, label = "fundo")
-    Column(
-        modifier = modifier
-            .heightIn(min = 56.dp)
-            .clip(MaterialTheme.shapes.medium)
-            .selectable(selected = selecionado, onClick = aoTocar, role = Role.Tab)
-            .padding(vertical = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(width = 60.dp, height = 34.dp)
-                .background(fundo, CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(icone, contentDescription = null, tint = cor, modifier = Modifier.size(24.dp))
+    val alvo = modifier.heightIn(min = 56.dp).clip(MaterialTheme.shapes.medium)
+        .selectable(selected = selecionado, onClick = aoTocar, role = Role.Tab)
+    val legenda: @Composable () -> Unit = {
+        BasicText(rotulo, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.labelMedium.copy(color = cor, textAlign = TextAlign.Center,
+                fontWeight = if (selecionado) FontWeight.Bold else FontWeight.SemiBold))
+    }
+    if (compacto) {
+        Row(alvo.background(fundo).padding(horizontal = 4.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically) {
+            Icon(icone, null, tint = cor, modifier = Modifier.size(20.dp))
+            legenda()
         }
-        BasicText(
-            text = rotulo,
-            style = MaterialTheme.typography.labelMedium.copy(
-                color = cor,
-                fontWeight = if (selecionado) FontWeight.Bold else FontWeight.SemiBold,
-                textAlign = TextAlign.Center,
-            ),
-            modifier = Modifier.padding(top = 4.dp, start = 2.dp, end = 2.dp),
-        )
+    } else {
+        Column(alvo.padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.size(56.dp, 30.dp).background(fundo, CircleShape), contentAlignment = Alignment.Center) {
+                Icon(icone, null, tint = cor, modifier = Modifier.size(24.dp))
+            }
+            legenda()
+        }
     }
 }

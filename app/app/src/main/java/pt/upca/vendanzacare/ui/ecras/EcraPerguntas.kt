@@ -1,6 +1,5 @@
 package pt.upca.vendanzacare.ui.ecras
 
-import android.content.Intent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -21,36 +20,48 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.runtime.*
-import androidx.compose.material3.OutlinedTextField
-import pt.upca.vendanzacare.dominio.Perguntar
-import pt.upca.vendanzacare.ui.componentes.BotaoOuvir
-import pt.upca.vendanzacare.ui.componentes.ListaParaConsulta
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import pt.upca.vendanzacare.dominio.Pergunta
+import pt.upca.vendanzacare.dominio.Perguntar
 import pt.upca.vendanzacare.ui.LocalTextos
-import pt.upca.vendanzacare.ui.componentes.BotaoContorno
+import pt.upca.vendanzacare.ui.componentes.BotaoOuvirCompacto
 import pt.upca.vendanzacare.ui.componentes.BotaoPrincipal
+import pt.upca.vendanzacare.ui.componentes.BotaoSecundario
 import pt.upca.vendanzacare.ui.componentes.Cabecalho
-import pt.upca.vendanzacare.ui.componentes.Cartao
+import pt.upca.vendanzacare.ui.componentes.FolhaAgrupada
 import pt.upca.vendanzacare.ui.componentes.Icones
+import pt.upca.vendanzacare.ui.componentes.ListaParaConsulta
 import pt.upca.vendanzacare.ui.componentes.MARGEM
 import pt.upca.vendanzacare.ui.componentes.TituloSeccao
+import pt.upca.vendanzacare.ui.componentes.barraLateral
 import pt.upca.vendanzacare.ui.tema.AzulNoite
+import pt.upca.vendanzacare.ui.tema.AzulVendanza
 import pt.upca.vendanzacare.ui.tema.Linha
 import pt.upca.vendanzacare.ui.tema.Papel
 import pt.upca.vendanzacare.ui.tema.TextoSecundario
-import pt.upca.vendanzacare.ui.tema.TomLilas
+import pt.upca.vendanzacare.ui.tema.TomAzul
 
-/** Local consultation list and retrieval over questions approved by ULSBE. */
+/**
+ * Local consultation list and retrieval over questions approved by ULSBE.
+ *
+ * The search block is a tinted band inside a sheet — an input, not a document — and each topic is one
+ * grouped sheet of full-bleed checkable rows. A chosen row keeps the tint and gains a 4 dp blue bar, so the
+ * state is visible without relying on colour alone.
+ */
 @Composable
 fun EcraPerguntas(
     perguntas: List<Pergunta>,
@@ -65,40 +76,87 @@ fun EcraPerguntas(
     var consulta by remember { mutableStateOf("") }
     var resposta by remember { mutableStateOf("") }
     var mostrarLista by remember { mutableStateOf(false) }
-    val selecionadas = perguntas.filter { it.id in escolhidas }.joinToString("\n") { it.texto }
+    val selecionadas = perguntas.filter { it.id in escolhidas }.map { it.texto to "" }
     if (mostrarLista) ListaParaConsulta(t.perguntasProfissionais, selecionadas) { mostrarLista = false }
 
     Column(Modifier.fillMaxSize()) {
-        Cabecalho(titulo = t.perguntasProfissionais, aoVoltar = aoVoltar)
-
         LazyColumn(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f),
-            contentPadding = PaddingValues(start = MARGEM, end = MARGEM, top = 4.dp, bottom = 24.dp),
+            contentPadding = PaddingValues(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item {
-                Text(t.perguntasIntro, style = MaterialTheme.typography.bodyLarge, color = TextoSecundario)
+                Cabecalho(t.perguntas, aoVoltar) {
+                    BotaoOuvirCompacto((listOf(t.perguntasIntro, resposta) + perguntas.map { it.texto }).joinToString(". "), "perguntas")
+                }
             }
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    BotaoOuvir((listOf(t.perguntasIntro, resposta) + perguntas.map { it.texto }).joinToString(". "), "perguntas")
-                    OutlinedTextField(consulta, { consulta = it; resposta = "" }, Modifier.fillMaxWidth(),
-                        label = { Text("Escreva a sua pergunta") })
-                    BotaoPrincipal("Procurar", { resposta = Perguntar.procurar(consulta, perguntas) }, ativo = consulta.isNotBlank())
-                    if (resposta.isNotBlank()) {
-                        Text(resposta)
-                        BotaoOuvir(resposta, "resposta")
+                FolhaAgrupada(
+                    modifier = Modifier.padding(horizontal = MARGEM),
+                    cor = TomAzul.fundo,
+                    borda = AzulVendanza.copy(alpha = 0.25f),
+                ) {
+                    Column(Modifier.padding(18.dp)) {
+                        TituloSeccao(t.pesquisarResposta)
+                        Spacer(Modifier.height(12.dp))
+                        OutlinedTextField(
+                            consulta,
+                            { consulta = it; resposta = "" },
+                            Modifier.fillMaxWidth(),
+                            textStyle = MaterialTheme.typography.bodyLarge,
+                            label = { Text(t.perguntaCampo, style = MaterialTheme.typography.bodyMedium) },
+                            // white field on the tinted band: the input has to read as an input, not as a hole
+                            colors = OutlinedTextFieldDefaults.colors(
+                                unfocusedContainerColor = Papel,
+                                focusedContainerColor = Papel,
+                            ),
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        BotaoSecundario(
+                            t.procurar,
+                            {
+                                val resultado = Perguntar.procurar(consulta, perguntas)
+                                resposta = if (resultado == Perguntar.SEM_RESPOSTA) t.semResposta else resultado
+                            },
+                            modifier = Modifier,
+                            ativo = consulta.isNotBlank(),
+                        )
+                        if (resposta.isNotBlank()) {
+                            Spacer(Modifier.height(12.dp))
+                            Surface(
+                                color = Papel,
+                                shape = MaterialTheme.shapes.small,
+                                border = BorderStroke(1.dp, AzulVendanza.copy(alpha = 0.25f)),
+                            ) {
+                                Column(
+                                    Modifier.fillMaxWidth().padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Text(t.respostaTitulo, style = MaterialTheme.typography.titleSmall, color = TomAzul.tinta)
+                                    Text(resposta, style = MaterialTheme.typography.bodyLarge)
+                                    BotaoOuvirCompacto(resposta, "resposta")
+                                }
+                            }
+                        }
                     }
                 }
             }
+            item {
+                Column(Modifier.padding(start = MARGEM, end = MARGEM, top = 8.dp)) {
+                    TituloSeccao(t.consultaTitulo)
+                    Text(t.perguntasIntro, style = MaterialTheme.typography.bodyMedium, color = TextoSecundario)
+                }
+            }
             for ((tema, lista) in grupos) {
-                item(key = "tema-$tema") { TituloSeccao(tema, Modifier.padding(top = 10.dp)) }
+                item(key = "tema-$tema") {
+                    Text(tema, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(horizontal = MARGEM))
+                }
                 item(key = "lista-$tema") {
-                    Cartao(preenchimento = PaddingValues(6.dp)) {
+                    FolhaAgrupada(Modifier.padding(horizontal = MARGEM)) {
                         lista.forEachIndexed { i, pergunta ->
-                            if (i > 0) HorizontalDivider(color = Linha, modifier = Modifier.padding(horizontal = 14.dp))
+                            if (i > 0) HorizontalDivider(color = Linha)
                             LinhaPergunta(
                                 texto = pergunta.texto,
                                 escolhida = pergunta.id in escolhidas,
@@ -108,19 +166,19 @@ fun EcraPerguntas(
                     }
                 }
             }
-
-            if (escolhidas.isNotEmpty()) item {
-                Surface(color = Papel) {
-                    Column {
-                        HorizontalDivider(color = Linha)
-                        Column(Modifier.padding(start = MARGEM, end = MARGEM, top = 12.dp, bottom = 12.dp)) {
-                            BotaoPrincipal(
-                                texto = t.contagemPerguntas(escolhidas.size),
-                                aoTocar = { mostrarLista = true },
-                                icone = Icones.Partilhar,
-                            )
-                            Spacer(Modifier.height(8.dp))
-                            BotaoContorno(t.limparLista, aoLimpar, icone = Icones.Fechar, cor = TextoSecundario)
+        }
+        if (escolhidas.isNotEmpty()) {
+            Surface(color = Papel) {
+                Column {
+                    HorizontalDivider(color = Linha)
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = MARGEM, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        BotaoPrincipal(t.contagemPerguntas(escolhidas.size), { mostrarLista = true }, Modifier.weight(1f))
+                        TextButton(onClick = aoLimpar, modifier = Modifier.heightIn(min = 56.dp)) {
+                            Text(t.limparLista, style = MaterialTheme.typography.labelLarge)
                         }
                     }
                 }
@@ -129,21 +187,25 @@ fun EcraPerguntas(
     }
 }
 
+/**
+ * A checkable question row. No inner rounded box: inside a sheet the highlight runs full width and the blue
+ * bar marks the left edge, which is the same language as the settings and agenda rows.
+ */
 @Composable
 private fun LinhaPergunta(texto: String, escolhida: Boolean, aoAlternar: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(MaterialTheme.shapes.medium)
-            .background(if (escolhida) TomLilas.fundo else Color.Transparent)
+            .then(if (escolhida) Modifier.background(TomAzul.fundo) else Modifier)
+            .then(if (escolhida) Modifier.barraLateral(AzulVendanza, 4.dp) else Modifier)
             .toggleable(value = escolhida, role = Role.Checkbox, onValueChange = { aoAlternar() })
             .heightIn(min = 60.dp)
-            .padding(horizontal = 12.dp, vertical = 12.dp),
+            .padding(start = if (escolhida) 14.dp else 18.dp, end = 18.dp, top = 12.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Surface(
             shape = MaterialTheme.shapes.extraSmall,
-            color = if (escolhida) TomLilas.tinta else Papel,
+            color = if (escolhida) TomAzul.tinta else Papel,
             border = if (escolhida) null else BorderStroke(2.dp, TextoSecundario),
             modifier = Modifier.size(28.dp),
         ) {

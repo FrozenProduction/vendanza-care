@@ -9,10 +9,8 @@ import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.graphics.vector.group
 import androidx.compose.ui.unit.dp
 import pt.upca.vendanzacare.ui.tema.Tom
-import pt.upca.vendanzacare.ui.tema.TomAmbar
 import pt.upca.vendanzacare.ui.tema.TomAzul
-import pt.upca.vendanzacare.ui.tema.TomCoral
-import pt.upca.vendanzacare.ui.tema.TomLilas
+import pt.upca.vendanzacare.ui.tema.TomOcre
 import pt.upca.vendanzacare.ui.tema.TomTurquesa
 import pt.upca.vendanzacare.ui.tema.TomVerde
 
@@ -40,6 +38,8 @@ object Icones {
         )
     }
     val Voltar by lazy { icone("M15 5l-7 7 7 7") }
+    val Olho by lazy { icone("M2 12c4-8 16-8 20 0-4 8-16 8-20 0z", "M9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0z") }
+    val OlhoFechado by lazy { icone("M3 9c4 7 14 7 18 0", "M6 13l-2 3", "M12 15v3", "M18 13l2 3") }
     val Seguinte by lazy { icone("M9.5 5.5 16 12l-6.5 6.5") }
     val Partilhar by lazy {
         icone("M12 3.5v11", "M7.5 8 12 3.5 16.5 8", "M5 12.5v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6")
@@ -53,6 +53,7 @@ object Icones {
         icone("M4 9.5h3.5L12 5.5v13l-4.5-4H4z", "M15.5 9a4 4 0 0 1 0 6", "M18.5 6.5a7.5 7.5 0 0 1 0 11")
     }
     val Parar by lazy { icone(cheio = "M7 6h10a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1z") }
+    val Menos by lazy { icone("M5 12h14") }
     val Mais by lazy { icone("M12 5v14", "M5 12h14") }
     val Visto by lazy { icone("M5 12.5l4.5 4.5L19 7.5") }
     val Fechar by lazy { icone("M6.5 6.5l11 11", "M17.5 6.5l-11 11") }
@@ -165,6 +166,10 @@ object Icones {
 /**
  * Module icon + colour. The key comes from `conteudo.json`, so a new module only needs code when it needs a
  * new picture. Unknown key → information icon in blue, never a crash.
+ *
+ * Four semantic families instead of one colour for everything: hospital/identity, communication/protection,
+ * prevention/daily care, medication/safety. The list is ordered the way the content file orders the guides,
+ * so the tint cycles violet-free through the list in `conteudo.json` and no two neighbours share a colour.
  */
 fun iconeDoModulo(chave: String): ImageVector = when (chave) {
     "pessoa" -> Icones.Pessoa
@@ -182,14 +187,11 @@ fun iconeDoModulo(chave: String): ImageVector = when (chave) {
     else -> Icones.Informacao
 }
 
-/** Chosen so neighbours in the two-column grid never share a colour. */
 fun tomDoModulo(chave: String): Tom = when (chave) {
-    "pessoa", "cirurgia", "vacina" -> TomAzul
-    "falar", "caixa" -> TomTurquesa
-    "direitos", "queda" -> TomLilas
-    "maos", "escudo" -> TomVerde
-    "medicacao", "crianca" -> TomCoral
-    "erro" -> TomAmbar
+    "pessoa", "direitos", "cirurgia" -> TomAzul
+    "falar", "maos", "escudo" -> TomTurquesa
+    "vacina", "crianca", "queda" -> TomVerde
+    "medicacao", "caixa", "erro" -> TomOcre
     else -> TomAzul
 }
 

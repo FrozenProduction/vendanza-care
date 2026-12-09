@@ -83,6 +83,10 @@ Os números de aluno e os contactos do docente ficam fora do repositório.
 - 2026-12-04: conta Firebase e Firestore verificados num Xiaomi com Android 15; perfil criado com os quatro
   campos previstos e continuidade offline sem falhas. Vídeo do guia de identificação gerado com `edge-tts` e
   a voz `pt-PT-RaquelNeural`.
+- 2026-12-08: revisão visual e de ritmo editorial nos nove ecrãs (folhas agrupadas com divisórias finas,
+  silhuetas distintas nos quatro separadores, cabeçalho azul-noite em Guias com quatro tons temáticos e
+  barras laterais de cor, faixa de emergência 112 destacada a vermelho e validação a 100% e 200% de escala),
+  testada em dispositivo físico Xiaomi (Android 15).
 - Blocos 50+10: 14 a 19 de dezembro de 2026 e 5 a 9 de janeiro de 2027. Defesa na semana pedagógica
   complementar.
 

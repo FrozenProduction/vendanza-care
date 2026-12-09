@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,17 +18,15 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FloatingActionButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -37,7 +36,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
@@ -46,30 +45,33 @@ import pt.upca.vendanzacare.dominio.Dicionario
 import pt.upca.vendanzacare.dominio.Medicamento
 import pt.upca.vendanzacare.dominio.Regras
 import pt.upca.vendanzacare.dominio.Sobreposicao
-import pt.upca.vendanzacare.ui.componentes.BotaoOuvir
-import pt.upca.vendanzacare.ui.componentes.ListaParaConsulta
 import pt.upca.vendanzacare.ui.LocalTextos
+import pt.upca.vendanzacare.ui.componentes.BotaoOuvirCompacto
 import pt.upca.vendanzacare.ui.componentes.BotaoPrincipal
-import pt.upca.vendanzacare.ui.componentes.BotaoRedondo
 import pt.upca.vendanzacare.ui.componentes.BotaoSecundario
 import pt.upca.vendanzacare.ui.componentes.CaixaDestaque
-import pt.upca.vendanzacare.ui.componentes.Cartao
 import pt.upca.vendanzacare.ui.componentes.ChipHora
+import pt.upca.vendanzacare.ui.componentes.FolhaAgrupada
 import pt.upca.vendanzacare.ui.componentes.FotoDaEmbalagem
-import pt.upca.vendanzacare.ui.componentes.IconeEmCirculo
+import pt.upca.vendanzacare.ui.componentes.IconeEmQuadrado
 import pt.upca.vendanzacare.ui.componentes.Icones
+import pt.upca.vendanzacare.ui.componentes.ListaParaConsulta
 import pt.upca.vendanzacare.ui.componentes.MARGEM
 import pt.upca.vendanzacare.ui.componentes.NotaPrivacidade
 import pt.upca.vendanzacare.ui.componentes.TextoVazio
 import pt.upca.vendanzacare.ui.componentes.TituloEcra
-import pt.upca.vendanzacare.ui.tema.AvisoFundo
+import pt.upca.vendanzacare.ui.componentes.barraLateral
+import pt.upca.vendanzacare.ui.tema.AvisoBorda
 import pt.upca.vendanzacare.ui.tema.AvisoTexto
 import pt.upca.vendanzacare.ui.tema.AzulNoite
 import pt.upca.vendanzacare.ui.tema.AzulVendanza
+import pt.upca.vendanzacare.ui.tema.Linha
+import pt.upca.vendanzacare.ui.tema.Papel
 import pt.upca.vendanzacare.ui.tema.TextoSecundario
-import pt.upca.vendanzacare.ui.tema.TomAzul
+import pt.upca.vendanzacare.ui.tema.Tom
+import pt.upca.vendanzacare.ui.tema.TomTurquesa
+import pt.upca.vendanzacare.ui.tema.TurquesaCuidado
 import pt.upca.vendanzacare.ui.tema.textoGrande
-import pt.upca.vendanzacare.ui.tema.tomDe
 
 /**
  * A medicine's warning line: the other entry it overlaps with, and the ingredient they share.
@@ -80,14 +82,7 @@ private data class Repeticao(val outro: String, val principio: String) {
     val nomeJaDiz: Boolean get() = Regras.normalizar(outro).startsWith(principio)
 }
 
-/**
- * The list Ana and D. Maria take to every appointment. Tapping a card edits it; "Partilhar" hands the list to a
- * professional as text (no account, no server, no export file left behind).
- *
- * The duplicate-ingredient warning lives **on the cards it concerns** ("Igual a Ben-u-ron: os dois têm
- * paracetamol"), with a one-sentence banner on top. The old design put every pair in one paragraph above the
- * list; at large text that paragraph filled the screen and hid the medicines it was talking about.
- */
+/** A local consultation list with the shared ingredient identified on each affected medicine. */
 @Composable
 fun EcraMedicacao(
     medicamentos: List<Medicamento>,
@@ -118,159 +113,185 @@ fun EcraMedicacao(
     }
 
     var mostrarLista by remember { mutableStateOf(false) }
-    val texto = Regras.textoDaLista(medicamentos, listOf(t.aMinhaMedicacao, nome, Regras.dataCurta(nascimento))
-        .filter(String::isNotBlank).joinToString(" · "))
-    if (mostrarLista) ListaParaConsulta(t.aMinhaMedicacao, texto) { mostrarLista = false }
+    val identidade = listOf(nome, Regras.dataCurta(nascimento)).filter(String::isNotBlank).joinToString(" · ")
+    val linhas = medicamentos.map { m ->
+        m.nome to listOf(
+            listOf(m.principioAtivo, m.dosagem, m.forma).filter(String::isNotBlank).joinToString(" · "),
+            m.dose, m.horas.joinToString(" · ") { Regras.horaCurta(it) }.ifBlank { t.semHoras }, m.nota,
+        ).filter(String::isNotBlank).joinToString("\n")
+    }
+    val texto = (listOf(t.aMinhaMedicacao, identidade) + linhas.flatMap { listOf(it.first, it.second) }).joinToString(". ")
+    if (mostrarLista) ListaParaConsulta(t.aMinhaMedicacao, linhas, identidade) { mostrarLista = false }
 
-    Box(Modifier.fillMaxSize()) {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = MARGEM, end = MARGEM, bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            item {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(0.dp),
+    ) {
+        // white clinical band, closed by a 2 dp blue rule: the list starts on a clean edge, and the two
+        // actions live inside the band instead of floating loose on the sand background
+        item {
+            Column(Modifier.fillMaxWidth().background(Papel)) {
                 TituloEcra(
                     titulo = t.aMinhaMedicacao,
-                    subtitulo = if (medicamentos.isEmpty()) null else t.contagemMedicamentos(medicamentos.size),
-                    lateral = 0.dp,
-                    acao = if (medicamentos.isEmpty()) null else {
-                        {
-                            if (textoGrande()) {
-                                BotaoRedondo(Icones.Partilhar, t.partilharLista, { mostrarLista = true }, fundo = TomAzul.fundo, tinta = AzulVendanza)
-                            } else {
-                                BotaoSecundario(t.partilhar, { mostrarLista = true }, modifier = Modifier, icone = Icones.Partilhar)
-                            }
-                        }
-                    },
+                    subtitulo = t.contagemMedicamentos(medicamentos.size),
+                    lateral = MARGEM,
+                ) { BotaoOuvirCompacto(texto, "medicacao") }
+                Spacer(Modifier.height(12.dp))
+                BotaoPrincipal(
+                    t.adicionarMedicamento,
+                    aoAdicionar,
+                    icone = Icones.Mais,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = MARGEM),
                 )
-            }
-
-            item { BotaoOuvir(texto.ifBlank { t.listaVaziaTexto }, "medicacao") }
-
-            if (medicamentos.isNotEmpty() && !avisosLigados) {
-                item {
-                    CaixaDestaque(
-                        texto = t.lembretesDesligados,
-                        icone = Icones.Sino,
-                        acao = t.ligarNotificacoes to { abrirDefinicoesDeNotificacoes(contexto) },
+                if (medicamentos.isNotEmpty()) {
+                    Spacer(Modifier.height(10.dp))
+                    BotaoSecundario(
+                        t.partilharLista,
+                        { mostrarLista = true },
+                        icone = Icones.Partilhar,
+                        tom = TomTurquesa,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = MARGEM),
                     )
                 }
+                Spacer(Modifier.height(16.dp))
+                Box(Modifier.fillMaxWidth().height(2.dp).background(AzulVendanza))
             }
-
-            if (sobreponiveis.isNotEmpty()) {
-                item { CaixaDestaque(titulo = t.duplicacaoTitulo, texto = t.sobreponiveisConselho) }
-            }
-
-            if (medicamentos.isEmpty()) {
-                item {
-                    TextoVazio(
-                        titulo = t.listaVaziaTitulo,
-                        detalhe = t.listaVaziaTexto,
-                        icone = Icones.Comprimido,
-                        acao = { BotaoPrincipal(t.adicionarMedicamento, aoAdicionar, icone = Icones.Mais) },
-                    )
-                }
-            }
-
-            items(medicamentos, key = { it.id }) { medicamento ->
-                CartaoMedicamento(
-                    medicamento = medicamento,
-                    repeticoes = repeticoes[medicamento.id].orEmpty(),
-                    aoAbrir = { aoAbrir(medicamento.id) },
-                )
-            }
-
-            if (medicamentos.isNotEmpty()) item { BotaoPrincipal(t.adicionarMedicamento, aoAdicionar, icone = Icones.Mais) }
-            item { NotaPrivacidade(t.listaSoTelemovel, Modifier.padding(top = 8.dp)) }
         }
 
-
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun CartaoMedicamento(medicamento: Medicamento, repeticoes: List<Repeticao>, aoAbrir: () -> Unit) {
-    val t = LocalTextos.current
-    val tom = tomDe(medicamento.id)
-    Cartao(aoTocar = aoAbrir, preenchimento = PaddingValues(16.dp)) {
-        Row(verticalAlignment = Alignment.Top) {
-            if (medicamento.foto != null) {
-                FotoDaEmbalagem(uri = medicamento.foto, modifier = Modifier.size(60.dp))
-            } else {
-                IconeEmCirculo(Icones.Comprimido, tom, tamanho = 56.dp)
+        if (medicamentos.isNotEmpty() && !avisosLigados) {
+            item {
+                CaixaDestaque(
+                    texto = t.lembretesDesligados,
+                    icone = Icones.Sino,
+                    acao = t.ligarNotificacoes to { abrirDefinicoesDeNotificacoes(contexto) },
+                    modifier = Modifier.padding(start = MARGEM, end = MARGEM, top = 16.dp),
+                )
             }
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                Text(medicamento.nome, style = MaterialTheme.typography.titleMedium, color = AzulNoite)
-                listOf(medicamento.principioAtivo, medicamento.dosagem, medicamento.forma).filter(String::isNotBlank).forEach { Text(it) }
-                if (medicamento.dose.isNotBlank()) {
-                    Text(medicamento.dose, style = MaterialTheme.typography.bodyMedium, color = TextoSecundario)
-                }
+        }
+
+        if (medicamentos.isEmpty()) {
+            item {
+                TextoVazio(
+                    titulo = t.listaVaziaTitulo,
+                    detalhe = t.listaVaziaTexto,
+                    icone = Icones.Comprimido,
+                    modifier = Modifier.padding(horizontal = MARGEM, vertical = 24.dp),
+                )
             }
-            Icon(
-                Icones.Seguinte,
-                contentDescription = null,
-                tint = TextoSecundario,
-                modifier = Modifier.padding(top = 4.dp, start = 4.dp),
+        }
+
+        items(medicamentos, key = { it.id }) { medicamento ->
+            CartaoMedicamento(
+                medicamento = medicamento,
+                repeticoes = repeticoes[medicamento.id].orEmpty(),
+                aoAbrir = { aoAbrir(medicamento.id) },
+                modifier = Modifier.padding(start = MARGEM, end = MARGEM, top = 12.dp),
             )
         }
 
-        Spacer(Modifier.height(12.dp))
-        if (medicamento.horas.isEmpty()) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icones.Sino, contentDescription = null, tint = AvisoTexto, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(t.semHoras, style = MaterialTheme.typography.bodyMedium, color = AvisoTexto)
-            }
-        } else {
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                medicamento.horas.forEach { ChipHora(it, tom = tom) }
-            }
-        }
+        item { NotaPrivacidade(t.listaSoTelemovel, Modifier.padding(top = 16.dp)) }
+    }
+}
 
-        if (medicamento.nota.isNotBlank()) {
-            Spacer(Modifier.height(10.dp))
+/**
+ * One medicine row. The 5 dp left bar is the clinical status of the medicine, readable before any word:
+ * amber when it overlaps with another entry, turquoise when it has times set, grey when it has none.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CartaoMedicamento(
+    medicamento: Medicamento,
+    repeticoes: List<Repeticao>,
+    aoAbrir: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val t = LocalTextos.current
+    val tom = TomTurquesa
+    val estado = when {
+        repeticoes.isNotEmpty() -> AvisoTexto
+        medicamento.horas.isNotEmpty() -> TurquesaCuidado
+        else -> TextoSecundario
+    }
+    Surface(
+        onClick = aoAbrir,
+        color = Papel,
+        shape = MaterialTheme.shapes.large,
+        border = BorderStroke(1.dp, if (repeticoes.isNotEmpty()) AvisoBorda else Linha),
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .barraLateral(estado, 5.dp)
+                .padding(start = 18.dp, end = 16.dp, top = 16.dp, bottom = 16.dp),
+        ) {
             Row(verticalAlignment = Alignment.Top) {
+                if (medicamento.foto != null) {
+                    FotoDaEmbalagem(uri = medicamento.foto, modifier = Modifier.size(60.dp))
+                } else if (!textoGrande()) {
+                    // hidden at 200 %: a 48 dp badge plus the name on a 360 dp phone wraps the name mid-word
+                    IconeEmQuadrado(Icones.Comprimido, tom, tamanho = 48.dp)
+                }
+                if (medicamento.foto != null || !textoGrande()) Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(medicamento.nome, style = MaterialTheme.typography.titleMedium, color = AzulNoite)
+                    val meta = listOf(medicamento.principioAtivo, medicamento.dosagem, medicamento.forma)
+                        .filter(String::isNotBlank).joinToString(" · ")
+                    if (meta.isNotEmpty()) Text(meta, style = MaterialTheme.typography.bodyMedium, color = TextoSecundario)
+                    if (medicamento.dose.isNotBlank()) {
+                        Text(medicamento.dose, style = MaterialTheme.typography.titleSmall, color = AzulNoite)
+                    }
+                }
                 Icon(
-                    Icones.Informacao,
+                    Icones.Seguinte,
                     contentDescription = null,
                     tint = TextoSecundario,
-                    modifier = Modifier
-                        .padding(top = 2.dp)
-                        .size(20.dp),
+                    modifier = Modifier.padding(top = 4.dp, start = 4.dp),
                 )
-                Spacer(Modifier.width(8.dp))
-                Text(medicamento.nota, style = MaterialTheme.typography.bodyMedium, color = TextoSecundario)
             }
-        }
 
-        for (r in repeticoes) {
             Spacer(Modifier.height(12.dp))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(AvisoFundo, MaterialTheme.shapes.small)
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.Top,
-            ) {
-                Icon(
-                    Icones.Alerta,
-                    contentDescription = null,
-                    tint = AvisoTexto,
-                    modifier = Modifier
-                        .padding(top = 2.dp)
-                        .size(20.dp),
-                )
-                Spacer(Modifier.width(10.dp))
-                Text(
-                    if (r.nomeJaDiz) t.igualADe(r.outro) else t.mesmoPrincipioDe(r.outro, Dicionario.legivel(r.principio)),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = AvisoTexto,
-                )
+            HorizontalDivider(color = Linha)
+            Spacer(Modifier.height(12.dp))
+
+            if (medicamento.horas.isEmpty()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icones.Sino, contentDescription = null, tint = AvisoTexto, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(t.semHoras, style = MaterialTheme.typography.bodyMedium, color = AvisoTexto)
+                }
+            } else {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    medicamento.horas.forEach { ChipHora(it, tom = tom) }
+                }
+            }
+
+            if (medicamento.nota.isNotBlank()) {
+                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.Top) {
+                    Icon(
+                        Icones.Informacao,
+                        contentDescription = null,
+                        tint = TextoSecundario,
+                        modifier = Modifier
+                            .padding(top = 2.dp)
+                            .size(20.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(medicamento.nota, style = MaterialTheme.typography.bodyMedium, color = TextoSecundario)
+                }
+            }
+
+            if (repeticoes.isNotEmpty()) {
+                Spacer(Modifier.height(12.dp))
+                val avisos = repeticoes.map { r ->
+                    if (r.nomeJaDiz) t.igualADe(r.outro) else t.mesmoPrincipioDe(r.outro, Dicionario.legivel(r.principio))
+                }
+                CaixaDestaque(titulo = avisos.distinct().joinToString(" "), texto = t.sobreponiveisConselho)
             }
         }
     }

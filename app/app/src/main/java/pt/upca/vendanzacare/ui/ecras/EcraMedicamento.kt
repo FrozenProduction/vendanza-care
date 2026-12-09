@@ -1,18 +1,17 @@
 package pt.upca.vendanzacare.ui.ecras
 
-import androidx.compose.foundation.layout.sizeIn
 import android.content.ActivityNotFoundException
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,24 +19,25 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimeInput
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,41 +46,50 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import pt.upca.vendanzacare.ia.LeitorCaixaOcr
-import pt.upca.vendanzacare.dominio.ExtratorMedicamento
-import pt.upca.vendanzacare.dominio.Dicionario
-import pt.upca.vendanzacare.ui.LocalLeitor
-import pt.upca.vendanzacare.ui.componentes.BotaoOuvir
 import pt.upca.vendanzacare.dados.Fotos
+import pt.upca.vendanzacare.dominio.EstadoUi
 import pt.upca.vendanzacare.dominio.Medicamento
 import pt.upca.vendanzacare.dominio.Regras
+import pt.upca.vendanzacare.ui.LocalLeitor
 import pt.upca.vendanzacare.ui.LocalTextos
 import pt.upca.vendanzacare.ui.componentes.BotaoContorno
 import pt.upca.vendanzacare.ui.componentes.BotaoGrande
+import pt.upca.vendanzacare.ui.componentes.BotaoOuvirCompacto
 import pt.upca.vendanzacare.ui.componentes.BotaoPrincipal
 import pt.upca.vendanzacare.ui.componentes.BotaoSecundario
 import pt.upca.vendanzacare.ui.componentes.Cabecalho
 import pt.upca.vendanzacare.ui.componentes.Cartao
 import pt.upca.vendanzacare.ui.componentes.ChipHora
+import pt.upca.vendanzacare.ui.componentes.Dialogo
+import pt.upca.vendanzacare.ui.componentes.FolhaAgrupada
 import pt.upca.vendanzacare.ui.componentes.FotoDaEmbalagem
 import pt.upca.vendanzacare.ui.componentes.Icones
 import pt.upca.vendanzacare.ui.componentes.MARGEM
+import pt.upca.vendanzacare.ui.componentes.Mensagem
 import pt.upca.vendanzacare.ui.componentes.TituloSeccao
+import pt.upca.vendanzacare.ui.tema.AvisoFundo
+import pt.upca.vendanzacare.ui.tema.AvisoTexto
 import pt.upca.vendanzacare.ui.tema.AzulNoite
 import pt.upca.vendanzacare.ui.tema.AzulVendanza
 import pt.upca.vendanzacare.ui.tema.EmergenciaTexto
 import pt.upca.vendanzacare.ui.tema.Linha
 import pt.upca.vendanzacare.ui.tema.Papel
 import pt.upca.vendanzacare.ui.tema.TextoSecundario
+import pt.upca.vendanzacare.ui.tema.Tom
+import pt.upca.vendanzacare.ui.tema.TomVerde
 import pt.upca.vendanzacare.ui.tema.textoGrande
+import pt.upca.vendanzacare.ui.vm.LeitorViewModel
 
 /**
  * Add / edit one medicine. Only the name is mandatory: someone who does not know the times yet can still keep
@@ -100,11 +109,13 @@ fun EcraMedicamento(
     aoGuardar: (Medicamento) -> Unit,
     aoApagar: (String) -> Unit,
     aoVoltar: () -> Unit,
+    ocr: LeitorViewModel = hiltViewModel(),
 ) {
     val contexto = LocalContext.current
     val t = LocalTextos.current
     val fotos = remember(userId) { Fotos(userId) }
     val leitor = LocalLeitor.current
+    val leitura by ocr.estado.collectAsStateWithLifecycle()
     val chave = medicamento?.id ?: "novo"
 
     var nome by rememberSaveable(chave) { mutableStateOf(medicamento?.nome.orEmpty()) }
@@ -126,6 +137,36 @@ fun EcraMedicamento(
     // camera is open, and the result must still land in the right place when it comes back
     var captura by rememberSaveable(chave) { mutableStateOf("") }
     val escopo = rememberCoroutineScope()
+    var resultadoFoto by rememberSaveable(chave) { mutableStateOf("") }
+    val mensagemFoto = when (resultadoFoto) {
+        "confirmar" -> t.ocrConferir
+        "vazia" -> t.ocrVazio
+        "erro" -> t.ocrFalhou
+        "abrir" -> t.fotoFalhou
+        "camara" -> t.semCamara
+        else -> ""
+    }
+    val ocupado = aPreparar || leitura is EstadoUi.Carregando
+    LaunchedEffect(leitura) {
+        when (val atual = leitura) {
+            is EstadoUi.Sucesso -> {
+                val campos = atual.dados.extracao
+                principio = campos.principio.texto
+                nome = campos.marca.texto.ifBlank { principio }
+                dosagem = campos.dosagem.texto
+                forma = campos.forma.texto
+                resultadoFoto = if (atual.dados.vazia) "vazia" else "confirmar"
+                leitor.falar(listOf(nome, principio, dosagem, forma, if (atual.dados.vazia) t.ocrVazio else t.ocrConferir)
+                    .filter(String::isNotBlank).joinToString(". "), "leitura-caixa")
+                ocr.limpar()
+            }
+            is EstadoUi.Erro -> {
+                resultadoFoto = "erro"
+                ocr.limpar()
+            }
+            else -> Unit
+        }
+    }
 
     val horas = horasGuardadas.split(',').mapNotNull { it.toIntOrNull() }.distinct().sorted()
     fun mudarHoras(novas: List<Int>) {
@@ -134,26 +175,16 @@ fun EcraMedicamento(
 
     /** Copies the picture into the app's folder, straightened and shrunk, off the main thread. */
     fun guardarFoto(origem: Uri) {
+        resultadoFoto = ""
+        ocr.limpar()
         aPreparar = true
         escopo.launch {
             val nova = withContext(Dispatchers.IO) { fotos.importar(contexto, origem) }
             if (nova == null) {
-                erro = t.fotoFalhou
+                resultadoFoto = "abrir"
             } else {
                 foto = nova
-                val leitura = withContext(Dispatchers.Default) {
-                    val linhas = withContext(Dispatchers.IO) {
-                        runCatching { LeitorCaixaOcr.ler(contexto, nova.toUri()) }.getOrDefault(emptyList())
-                    }
-                    ExtratorMedicamento(Dicionario.catalogo.entradas).extrair(linhas)
-                }
-                principio = leitura.principio.texto
-                nome = leitura.marca.texto.ifBlank { principio }
-                dosagem = leitura.dosagem.texto
-                forma = leitura.forma.texto
-                erro = if (nome.isBlank()) "Não consegui identificar um único medicamento. Preencha os campos ou fotografe só um medicamento."
-                    else "Confira o nome, a dosagem impressa e a forma na embalagem ou na guia."
-                leitor.falar(listOf(nome, principio, dosagem, forma, erro).filter(String::isNotBlank).joinToString(". "), "leitura-caixa")
+                ocr.ler(nova.toUri())
             }
             aPreparar = false
         }
@@ -172,7 +203,7 @@ fun EcraMedicamento(
         } catch (e: ActivityNotFoundException) {
             fotos.apagarSeNossa(contexto, captura)
             captura = ""
-            erro = t.semCamara
+            resultadoFoto = "camara"
         }
     }
 
@@ -188,7 +219,7 @@ fun EcraMedicamento(
             "" -> null
             medicamento?.foto -> foto
             else -> fotos.confirmar(contexto, foto) ?: run {
-                erro = "Não foi possível guardar a fotografia. Tente novamente."
+                erro = t.fotoFalhou
                 return
             }
         }
@@ -201,78 +232,75 @@ fun EcraMedicamento(
     val momentos = listOf(8 * 60 to t.manha, 13 * 60 to t.almoco, 20 * 60 to t.jantar, 22 * 60 to t.deitar)
     val outras = horas.filter { h -> momentos.none { it.first == h } }
 
-    Column(Modifier.fillMaxWidth()) {
-        Cabecalho(titulo = if (medicamento == null) t.novoMedicamento else t.editar, aoVoltar = aoVoltar)
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+        Cabecalho(if (medicamento == null) t.novoMedicamento else t.editar, aoVoltar) {
+            BotaoOuvirCompacto(listOf(t.fotoPasso, mensagemFoto, nome, principio, dosagem, forma,
+                t.dose, dose, nota, horas.joinToString { Regras.horaCurta(it) }, erro).joinToString(". "), "medicamento")
+        }
+        Column(Modifier.fillMaxWidth().padding(start = MARGEM, end = MARGEM, bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp)) {
+            Passo(1, t.fotoPasso) {
+                SeccaoFotografia(foto, ocupado, if (aPreparar) t.aGuardarFoto else t.lerFoto,
+                    ::tirarFotografia, ::escolherDaGaleria, { foto = ""; resultadoFoto = ""; ocr.limpar() })
+                if (mensagemFoto.isNotBlank()) {
+                    Spacer(Modifier.height(12.dp))
+                    val sucesso = resultadoFoto == "confirmar"
+                    Mensagem(mensagemFoto, if (sucesso) TomVerde else Tom(AvisoFundo, AvisoTexto),
+                        if (sucesso) Icones.Visto else Icones.Informacao)
+                }
+            }
 
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(start = MARGEM, end = MARGEM, top = 6.dp, bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            // ---- a caixa ------------------------------------------------------
-            BotaoOuvir(listOf(t.oQueDizACaixa, nome, principio, dosagem, forma, t.dose, dose, nota,
-                horas.joinToString { Regras.horaCurta(it) }, erro).joinToString(". "), "medicamento")
-            TituloSeccao("Fotografia da caixa ou da guia de tratamento")
-            SeccaoFotografia(
-                foto = foto,
-                aPreparar = aPreparar,
-                aoTirar = ::tirarFotografia,
-                aoEscolher = ::escolherDaGaleria,
-                aoRemover = { foto = "" },
-            )
-
-            // ---- o quê --------------------------------------------------------
-            TituloSeccao(t.oQueDizACaixa)
-            Cartao {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Passo(2, t.dadosPasso) {
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     Campo(nome, { nome = it; erro = "" }, t.nome, t.nomeAjuda, palavras = true)
-                    Campo(principio, { principio = it }, "Princípio ativo", "Confira o nome que está impresso.")
-                    Campo(dosagem, { dosagem = it }, "Dosagem impressa", "Copie a quantidade e a unidade da embalagem.")
-                    Campo(forma, { forma = it }, "Forma", "Por exemplo, comprimidos.")
                     Campo(dose, { dose = it }, t.dose, t.doseAjuda)
+                    HorizontalDivider(color = Linha)
+                    Campo(principio, { principio = it }, t.principio)
+                    Campo(dosagem, { dosagem = it }, t.dosagem)
+                    Campo(forma, { forma = it }, t.forma)
                     Campo(nota, { nota = it }, t.nota, t.notaAjuda)
                 }
             }
 
-            // ---- quando -------------------------------------------------------
-            TituloSeccao(t.horas)
-            Text(t.horasAjuda, style = MaterialTheme.typography.bodyMedium, color = TextoSecundario)
-            FlowRow(
-                maxItemsInEachRow = if (textoGrande()) 1 else 2,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                for ((hora, rotulo) in momentos) {
-                    val ligado = hora in horas
-                    Momento(
-                        rotulo = rotulo,
-                        hora = hora,
-                        ligado = ligado,
-                        aoTocar = { mudarHoras(if (ligado) horas - hora else horas + hora) },
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            }
-            if (outras.isNotEmpty()) {
+            Passo(3, t.horasPasso) {
+                Text(t.horasAjuda, style = MaterialTheme.typography.bodyMedium, color = TextoSecundario)
+                Spacer(Modifier.height(12.dp))
                 FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    maxItemsInEachRow = if (textoGrande()) 1 else 2,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
-                    for (h in outras) ChipHora(h, aoRemover = { mudarHoras(horas - h) })
+                    for ((hora, rotulo) in momentos) {
+                        val ligado = hora in horas
+                        Momento(
+                            rotulo = rotulo,
+                            hora = hora,
+                            ligado = ligado,
+                            aoTocar = { mudarHoras(if (ligado) horas - hora else horas + hora) },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                 }
+                if (outras.isNotEmpty()) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        for (h in outras) ChipHora(h, aoRemover = { mudarHoras(horas - h) })
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                BotaoSecundario(t.outraHora, { escolherHora = true }, icone = Icones.Relogio)
             }
-            BotaoSecundario(t.outraHora, { escolherHora = true }, icone = Icones.Relogio)
 
             if (erro.isNotEmpty()) {
                 Text(erro, style = MaterialTheme.typography.bodyLarge, color = EmergenciaTexto)
             }
 
             BotaoPrincipal(
-                ativo = !aPreparar,
-                texto = "Rever e guardar",
+                ativo = !ocupado,
+                texto = t.rever,
                 icone = Icones.Visto,
                 aoTocar = {
                     val nomeLimpo = nome.trim()
@@ -299,64 +327,83 @@ fun EcraMedicamento(
     }
 
     if (confirmarLeitura) {
-        val resumo = listOf("Nome" to nome, "Princípio ativo" to principio, "Dosagem impressa" to dosagem,
-            "Forma" to forma, t.dose to dose, t.nota to nota,
-            t.horas to horas.joinToString { Regras.horaCurta(it) })
-            .filter { it.second.isNotBlank() }.joinToString("\n") { (rotulo, valor) -> "$rotulo: $valor" }
-        AlertDialog(onDismissRequest = { confirmarLeitura = false },
-            title = { Text("Confirma estes dados?") },
-            text = { Column(Modifier.verticalScroll(rememberScrollState())) {
-                Text(resumo)
-                BotaoOuvir(resumo, "confirmar-medicamento")
-            } },
-            confirmButton = { BotaoPrincipal("Confirmar e guardar", { confirmarLeitura = false; guardarConfirmado() }) },
-            dismissButton = { BotaoSecundario("Corrigir", { confirmarLeitura = false }) })
+        val campos = listOf(t.nome to nome, t.dose to dose, t.principio to principio, t.dosagem to dosagem,
+            t.forma to forma, t.nota to nota, t.horas to horas.joinToString { Regras.horaCurta(it) }.ifBlank { t.semHoras })
+            .filter { it.second.isNotBlank() }
+        Dialogo(t.confirmarDados, { confirmarLeitura = false }) {
+            BotaoOuvirCompacto(campos.joinToString(". ") { "${it.first}, ${it.second}" }, "confirmar-medicamento")
+            for ((rotulo, valor) in campos) {
+                HorizontalDivider(color = Linha)
+                Column {
+                    Text(rotulo, style = MaterialTheme.typography.labelMedium, color = TextoSecundario)
+                    Text(valor, style = MaterialTheme.typography.bodyLarge)
+                }
+            }
+            BotaoPrincipal(t.confirmarGuardar, { confirmarLeitura = false; guardarConfirmado() })
+            BotaoContorno(t.corrigir, { confirmarLeitura = false })
+        }
     }
     if (escolherHora) {
-        val grande = textoGrande()
         var escrita by rememberSaveable { mutableStateOf("08:00") }
+        val minutos = Regras.minutosDoDia(escrita)
+        val grande = textoGrande()
         val estado = rememberTimePickerState(initialHour = 8, initialMinute = 0, is24Hour = true)
-        AlertDialog(
-            onDismissRequest = { escolherHora = false },
-            containerColor = Papel,
-            title = { Text(t.escolherHora, style = MaterialTheme.typography.titleLarge) },
-            text = {
-                if (grande) OutlinedTextField(escrita, { escrita = it }, Modifier.fillMaxWidth(),
-                    label = { Text("Hora e minutos") }, supportingText = { Text("Por exemplo, 08:30") })
-                else Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { TimeInput(state = estado) }
-            },
-            confirmButton = {
-                TextButton(modifier = Modifier.sizeIn(minWidth = 56.dp, minHeight = 56.dp), onClick = {
-                    val minutos = if (grande) Regras.minutosDoDia(escrita) else estado.hour * 60 + estado.minute
-                    if (minutos == null) return@TextButton
-                    mudarHoras(horas + minutos)
-                    escolherHora = false
-                }, enabled = !grande || Regras.minutosDoDia(escrita) != null) { Text(t.ok, style = MaterialTheme.typography.labelLarge) }
-            },
-            dismissButton = {
-                TextButton(modifier = Modifier.sizeIn(minWidth = 56.dp, minHeight = 56.dp), onClick = { escolherHora = false }) { Text(t.cancelar, style = MaterialTheme.typography.labelLarge) }
-            },
-        )
+        Dialogo(t.escolherHora, { escolherHora = false }) {
+            if (grande) OutlinedTextField(escrita, { escrita = it }, Modifier.fillMaxWidth(),
+                textStyle = MaterialTheme.typography.bodyLarge, singleLine = true,
+                label = { Text(t.horaMinutos, style = MaterialTheme.typography.bodyMedium) },
+                supportingText = { Text(t.horaExemplo, style = MaterialTheme.typography.bodySmall) })
+            else Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { TimeInput(state = estado) }
+            BotaoPrincipal(t.ok, {
+                val hora = if (grande) minutos else estado.hour * 60 + estado.minute
+                hora?.let { mudarHoras(horas + it) }
+                escolherHora = false
+            }, ativo = !grande || minutos != null)
+            BotaoContorno(t.cancelar, { escolherHora = false })
+        }
     }
 
     if (confirmarApagar && medicamento != null) {
-        AlertDialog(
-            onDismissRequest = { confirmarApagar = false },
-            containerColor = Papel,
-            icon = { Icon(Icones.Lixo, contentDescription = null, tint = EmergenciaTexto) },
-            title = { Text(t.apagarTituloDe(medicamento.nome), style = MaterialTheme.typography.titleLarge) },
-            text = { Text(t.apagarTexto, style = MaterialTheme.typography.bodyMedium) },
-            confirmButton = {
-                TextButton(modifier = Modifier.sizeIn(minWidth = 56.dp, minHeight = 56.dp), onClick = {
-                    confirmarApagar = false
-                    aoApagar(medicamento.id)
-                    aoVoltar()
-                }) { Text(t.apagar, color = EmergenciaTexto, style = MaterialTheme.typography.labelLarge) }
-            },
-            dismissButton = {
-                TextButton(modifier = Modifier.sizeIn(minWidth = 56.dp, minHeight = 56.dp), onClick = { confirmarApagar = false }) { Text(t.cancelar, style = MaterialTheme.typography.labelLarge) }
-            },
-        )
+        Dialogo(t.apagarTituloDe(medicamento.nome), { confirmarApagar = false }) {
+            Text(t.apagarTexto, style = MaterialTheme.typography.bodyLarge)
+            BotaoPrincipal(t.apagar, {
+                confirmarApagar = false
+                aoApagar(medicamento.id)
+                aoVoltar()
+            }, fundo = EmergenciaTexto)
+            BotaoContorno(t.cancelar, { confirmarApagar = false })
+        }
+    }
+}
+
+/**
+ * One numbered step of the form: a solid blue disc with a white digit, the step title beside it, and the
+ * content under both. The digit replaces the "1 · " prefix in the text, so the sequence survives at 200 %
+ * and in the screen reader, where a stripped prefix would not.
+ *
+ * At 200 % the disc grows with the text instead of clipping the digit — a fixed 30 dp circle with an
+ * 18 sp numeral overflows its own bounds once the app scale doubles.
+ */
+@Composable
+private fun Passo(numero: Int, titulo: String, conteudo: @Composable () -> Unit) {
+    FolhaAgrupada {
+        Column(Modifier.padding(18.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier
+                        .sizeIn(minWidth = 30.dp, minHeight = 30.dp)
+                        .background(AzulVendanza, CircleShape)
+                        .padding(horizontal = if (textoGrande()) 8.dp else 0.dp, vertical = 2.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("$numero", style = MaterialTheme.typography.labelLarge, color = Color.White)
+                }
+                Spacer(Modifier.width(12.dp))
+                TituloSeccao(titulo)
+            }
+            Spacer(Modifier.height(14.dp))
+            conteudo()
+        }
     }
 }
 
@@ -368,6 +415,7 @@ fun EcraMedicamento(
 private fun SeccaoFotografia(
     foto: String,
     aPreparar: Boolean,
+    progresso: String,
     aoTirar: () -> Unit,
     aoEscolher: () -> Unit,
     aoRemover: () -> Unit,
@@ -375,11 +423,11 @@ private fun SeccaoFotografia(
     val t = LocalTextos.current
     val grande = textoGrande()
     when {
-        aPreparar -> Cartao {
+        aPreparar -> Column {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator(color = AzulVendanza, strokeWidth = 3.dp, modifier = Modifier.size(28.dp))
                 Spacer(Modifier.width(14.dp))
-                Text(t.aGuardarFoto, style = MaterialTheme.typography.bodyLarge, color = AzulNoite)
+                Text(progresso, style = MaterialTheme.typography.bodyLarge, color = AzulNoite)
             }
         }
 
@@ -402,7 +450,7 @@ private fun SeccaoFotografia(
             }
         }
 
-        else -> Cartao(preenchimento = PaddingValues(10.dp)) {
+        else -> Column {
             FotoDaEmbalagem(
                 uri = foto,
                 forma = MaterialTheme.shapes.medium,
@@ -431,12 +479,12 @@ private fun SeccaoFotografia(
 }
 
 @Composable
-private fun Campo(valor: String, aoMudar: (String) -> Unit, rotulo: String, ajuda: String, palavras: Boolean = false) {
+private fun Campo(valor: String, aoMudar: (String) -> Unit, rotulo: String, ajuda: String = "", palavras: Boolean = false) {
     OutlinedTextField(
         value = valor,
         onValueChange = aoMudar,
-        label = { Text(rotulo) },
-        supportingText = { Text(ajuda, style = MaterialTheme.typography.bodySmall) },
+        label = { Text(rotulo, style = MaterialTheme.typography.bodyMedium) },
+        supportingText = if (ajuda.isBlank()) null else ({ Text(ajuda, style = MaterialTheme.typography.bodySmall) }),
         singleLine = true,
         textStyle = MaterialTheme.typography.bodyLarge,
         shape = MaterialTheme.shapes.small,

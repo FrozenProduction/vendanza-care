@@ -60,8 +60,9 @@ dentro. A dependência aponta sempre para o domínio.
 | `res/mipmap-*` | o ícone da app, versão clara |
 | `res/drawable-nodpi/marca_*.png`, `res/drawable-*/ic_stat_marca.png` | a marca dentro da app: logótipo horizontal no Início, vertical em Sobre e o símbolo de uma cor na notificação. São os únicos ficheiros tirados do pacote de marca, que continua fora do repositório |
 | `ui/Textos.kt` | todas as frases da interface, em português e inglês. O conteúdo dos guias não está aqui |
-| `ui/ecras/` | um ficheiro por ecrã |
-| `ui/componentes/` | as peças visuais partilhadas: botões, cartões, faixa do 112, botão Ouvir, ícones |
+| `ui/tema/` | paleta da marca e tokens semânticos (`Cor.kt`), formas editoriais e escala até 200% (`Tema.kt`) e tipografia Atkinson (`Tipo.kt`) |
+| `ui/ecras/` | um ficheiro por ecrã, com silhueta própria nos quatro separadores principais |
+| `ui/componentes/` | as peças visuais partilhadas: botões com relevo, folhas agrupadas (`FolhaAgrupada`), barras laterais de acento, faixa vermelha do 112, alertas âmbar, botão Ouvir e conjunto próprio de ícones |
 
 O `VendanzaApp` é o `@HiltAndroidApp` e a raiz do grafo. A `MainActivity` é `@AndroidEntryPoint`. Só as
 implementações de autenticação e de base de dados conhecem os SDK respetivos.

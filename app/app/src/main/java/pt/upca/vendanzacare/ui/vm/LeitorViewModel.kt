@@ -3,20 +3,22 @@ package pt.upca.vendanzacare.ui.vm
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import pt.upca.vendanzacare.dados.auth.AuthRepository
 import pt.upca.vendanzacare.di.IaModulo.LeitorOcr
 import pt.upca.vendanzacare.dominio.DicionarioMarcas
 import pt.upca.vendanzacare.dominio.EstadoUi
 import pt.upca.vendanzacare.dominio.Extracao
 import pt.upca.vendanzacare.dominio.ExtratorMedicamento
 import pt.upca.vendanzacare.dominio.LinhaOcr
-import javax.inject.Inject
+import pt.upca.vendanzacare.ui.TextosPT
 
 /**
  * Reading a medicine box from a photo.
@@ -33,7 +35,6 @@ import javax.inject.Inject
 class LeitorViewModel @Inject constructor(
     private val leitor: LeitorOcr,
     private val dicionario: DicionarioMarcas,
-    auth: AuthRepository,
 ) : ViewModel() {
 
     /** What the detail form shows after a reading. */
@@ -47,41 +48,38 @@ class LeitorViewModel @Inject constructor(
     private val _estado = MutableStateFlow<EstadoUi<Leitura>?>(null)
     val estado: StateFlow<EstadoUi<Leitura>?> = _estado.asStateFlow()
 
-    private var uid: String = auth.conta.value.uid
-
-    init {
-        viewModelScope.launch {
-            auth.conta.collect { conta -> uid = conta.uid }
-        }
-    }
+    private var trabalho: Job? = null
 
     fun ler(foto: android.net.Uri) {
+        trabalho?.cancel()
         _estado.value = EstadoUi.Carregando
-        viewModelScope.launch {
+        trabalho = viewModelScope.launch {
             val resultado = withContext(Dispatchers.IO) {
                 runCatching {
                     val linhas = leitor.ler(foto)
                     linhas to ExtratorMedicamento(dicionario.entradas).extrair(linhas)
                 }
             }
+            ensureActive()
             _estado.value = resultado.fold(
                 onSuccess = { (linhas, extracao) ->
                     EstadoUi.Sucesso(
                         Leitura(
                             linhas = linhas,
                             extracao = extracao,
-                            vazia = extracao.marca.texto.isBlank(),
+                            vazia = extracao.marca.texto.isBlank() && extracao.principio.texto.isBlank(),
                         ),
                     )
                 },
                 onFailure = {
-                    EstadoUi.Erro("Não foi possível ler a fotografia. Tente outra vez com mais luz.")
+                    EstadoUi.Erro(TextosPT.ocrFalhou)
                 },
             )
         }
     }
 
     fun limpar() {
+        trabalho?.cancel()
         _estado.value = null
     }
 }

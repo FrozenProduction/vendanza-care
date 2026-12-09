@@ -2,7 +2,6 @@ package pt.upca.vendanzacare.ui.tema
 
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
-import pt.upca.vendanzacare.ui.componentes.ALVO
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.lightColorScheme
@@ -12,6 +11,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import pt.upca.vendanzacare.ui.componentes.ALVO
 
 private val EsquemaClaro = lightColorScheme(
     primary = AzulVendanza,
@@ -40,13 +40,16 @@ private val EsquemaClaro = lightColorScheme(
     onErrorContainer = EmergenciaTexto,
 )
 
-/** Generous radii: the soft, rounded shapes are most of what makes the app look friendly rather than clinical. */
+/**
+ * Tight editorial radii: enough curve to stay warm, tight enough that a stack of surfaces reads as a page
+ * layout instead of a pile of floating SaaS cards. Every notch below is 2 dp smaller than it was.
+ */
 private val Formas = Shapes(
-    extraSmall = RoundedCornerShape(10.dp),
-    small = RoundedCornerShape(14.dp),
-    medium = RoundedCornerShape(20.dp),
-    large = RoundedCornerShape(26.dp),
-    extraLarge = RoundedCornerShape(32.dp),
+    extraSmall = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(10.dp),
+    medium = RoundedCornerShape(12.dp),
+    large = RoundedCornerShape(14.dp),
+    extraLarge = RoundedCornerShape(18.dp),
 )
 
 /**

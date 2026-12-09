@@ -32,6 +32,7 @@ val Atkinson = FontFamily(
 /** @param espaco tracking as a fraction of the size (-0.01 = -1 %). */
 private fun estilo(tamanho: Int, linha: Int, peso: FontWeight, espaco: Double = 0.0) = TextStyle(
     fontFamily = Atkinson,
+    fontFeatureSettings = "tnum",
     fontWeight = peso,
     fontSize = tamanho.sp,
     lineHeight = linha.sp,

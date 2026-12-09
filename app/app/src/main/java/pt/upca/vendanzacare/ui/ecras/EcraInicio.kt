@@ -1,5 +1,6 @@
 package pt.upca.vendanzacare.ui.ecras
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -21,9 +22,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -37,20 +38,22 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import pt.upca.vendanzacare.dominio.Medicamento
 import pt.upca.vendanzacare.dominio.Regras
-import pt.upca.vendanzacare.ui.componentes.BotaoOuvir
 import pt.upca.vendanzacare.ui.LocalTextos
 import pt.upca.vendanzacare.ui.componentes.ALVO
-import pt.upca.vendanzacare.ui.componentes.BotaoContorno
 import pt.upca.vendanzacare.ui.componentes.BarraDaMarca
+import pt.upca.vendanzacare.ui.componentes.BotaoOuvirCompacto
 import pt.upca.vendanzacare.ui.componentes.BotaoPrincipal
 import pt.upca.vendanzacare.ui.componentes.Cartao
 import pt.upca.vendanzacare.ui.componentes.Etiqueta
 import pt.upca.vendanzacare.ui.componentes.Faixa112
+import pt.upca.vendanzacare.ui.componentes.FolhaAgrupada
 import pt.upca.vendanzacare.ui.componentes.FotoDaEmbalagem
 import pt.upca.vendanzacare.ui.componentes.IconeEmCirculo
+import pt.upca.vendanzacare.ui.componentes.IconeEmQuadrado
 import pt.upca.vendanzacare.ui.componentes.Icones
 import pt.upca.vendanzacare.ui.componentes.MARGEM
 import pt.upca.vendanzacare.ui.componentes.TituloSeccao
+import pt.upca.vendanzacare.ui.componentes.barraLateral
 import pt.upca.vendanzacare.ui.minutoAgora
 import pt.upca.vendanzacare.ui.tema.AzulNoite
 import pt.upca.vendanzacare.ui.tema.AzulVendanza
@@ -60,27 +63,28 @@ import pt.upca.vendanzacare.ui.tema.Papel
 import pt.upca.vendanzacare.ui.tema.TextoSecundario
 import pt.upca.vendanzacare.ui.tema.Tom
 import pt.upca.vendanzacare.ui.tema.TomAzul
-import pt.upca.vendanzacare.ui.tema.TomLilas
 import pt.upca.vendanzacare.ui.tema.TomTurquesa
 import pt.upca.vendanzacare.ui.tema.TomVerde
+import pt.upca.vendanzacare.ui.tema.TurquesaCuidado
 import pt.upca.vendanzacare.ui.tema.textoGrande
 
 /**
  * The first screen answers one question: what do I do now?
  *
- * Top to bottom: who and when (greeting, date) → the dose to take, as the one coloured card → the emergency band →
- * the rest of today → two doors the tab bar does not have (Guias is also a tab, but it is the app's core
- * content and earns a door; Perguntas has no tab).
+ * The dose card leads into today's schedule, urgent contacts and consultation questions.
  *
  * The coloured card asks "Já tomei?" for a dose that is due and not yet marked (up to [Regras.JANELA_EM_FALTA]
  * minutes after its time), and otherwise shows the next one. Marks come from here or from the notification.
+ *
+ * Layout: a full-bleed white brand band, then the greeting on sand, then the one gradient hero. Below it the
+ * page stops being a stack of identical white cards: the schedule is a single grouped sheet with full-bleed
+ * rows, the emergency block is a red surface, and the questions link is a tinted strip. Each band has a
+ * different silhouette, so the eye can tell what is important before reading a word.
  */
 @Composable
 fun EcraInicio(
     medicamentos: List<Medicamento>,
     nome: String,
-    numeroTemas: Int,
-    aoAbrirModulos: () -> Unit,
     aoAbrirMedicacao: () -> Unit,
     aoAbrirPerguntas: () -> Unit,
     aoAdicionarMedicamento: () -> Unit,
@@ -102,17 +106,42 @@ fun EcraInicio(
         else -> t.faltamHorasMinutos(faltam / 60, faltam % 60)
     }
     val saudacao = t.saudacao(agora)
+    val hoje = tomasDeHoje(medicamentos)
 
     LazyColumn(
         modifier = Modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(start = MARGEM, end = MARGEM, top = 18.dp, bottom = 32.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        // no start/top inset: the brand band below has to reach both screen edges
+        contentPadding = PaddingValues(bottom = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(0.dp),
     ) {
-        item { BarraDaMarca() }
-            item { BotaoOuvir(listOf(saudacao, nome, quando, Regras.textoDaLista(medicamentos, t.tomasDeHoje), t.ajudaAgoraTexto).joinToString(". "), "inicio") }
+        item {
+            Column {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Papel)
+                        .padding(horizontal = MARGEM, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) { BarraDaMarca() }
+                    Spacer(Modifier.width(10.dp))
+                    BotaoOuvirCompacto(
+                        listOf(
+                            saudacao, nome, quando, Regras.textoDaLista(medicamentos, t.tomasDeHoje),
+                            t.ajudaAgoraTexto,
+                        ).joinToString(". "),
+                        "inicio",
+                    )
+                }
+                HorizontalDivider(color = Linha)
+            }
+        }
 
         item {
-            Column(Modifier.padding(top = 2.dp, bottom = 2.dp)) {
+            Column(
+                Modifier.padding(start = MARGEM, end = MARGEM, top = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
                 Text(
                     text = if (nome.isBlank()) "$saudacao." else "$saudacao, ${nome.trim().substringBefore(' ')}.",
                     style = MaterialTheme.typography.headlineMedium,
@@ -128,86 +157,79 @@ fun EcraInicio(
         }
 
         item {
-            when {
-                emFalta != null -> {
-                    val (hora, lista) = emFalta
-                    val passaram = agora - hora
-                    CartaoToma(
-                        medicamentos = lista,
-                        hora = hora,
-                        quando = when {
-                            passaram == 0 -> t.agora
-                            passaram < 60 -> t.passaramMinutos(passaram)
-                            else -> t.passaramHorasMinutos(passaram / 60, passaram % 60)
+            Box(Modifier.padding(start = MARGEM, end = MARGEM, top = 16.dp)) {
+                when {
+                    emFalta != null -> {
+                        val (hora, lista) = emFalta
+                        val passaram = agora - hora
+                        CartaoToma(
+                            medicamentos = lista,
+                            hora = hora,
+                            quando = when {
+                                passaram == 0 -> t.agora
+                                passaram < 60 -> t.passaramMinutos(passaram)
+                                else -> t.passaramHorasMinutos(passaram / 60, passaram % 60)
+                            },
+                            aoAbrirMedicacao = aoAbrirMedicacao,
+                            aoTomar = { aoMarcarToma(dia, lista.map { it.id }, hora, true) },
+                        )
+                    }
+                    proxima != null -> CartaoToma(
+                        medicamentos = medicamentos.filter {
+                            proxima.hora in it.horas &&
+                                (proxima.amanha || Regras.chaveToma(it.id, proxima.hora) !in tomadas)
                         },
+                        hora = proxima.hora,
+                        quando = quando,
                         aoAbrirMedicacao = aoAbrirMedicacao,
-                        aoTomar = { aoMarcarToma(dia, lista.map { it.id }, hora, true) },
+                    )
+                    medicamentos.isNotEmpty() -> CartaoConvite(
+                        titulo = t.semHoras,
+                        texto = t.horasAjuda,
+                        botao = t.verMedicacao,
+                        icone = Icones.Relogio,
+                        aoTocar = aoAbrirMedicacao,
+                    )
+                    else -> CartaoConvite(
+                        titulo = t.semMedicacaoTitulo,
+                        texto = t.semMedicacaoTexto,
+                        botao = t.adicionarALista,
+                        icone = Icones.Comprimido,
+                        aoTocar = aoAdicionarMedicamento,
                     )
                 }
-                proxima != null -> CartaoToma(
-                    medicamentos = medicamentos.filter {
-                        proxima.hora in it.horas &&
-                            (proxima.amanha || Regras.chaveToma(it.id, proxima.hora) !in tomadas)
-                    },
-                    hora = proxima.hora,
-                    quando = quando,
-                    aoAbrirMedicacao = aoAbrirMedicacao,
-                )
-                medicamentos.isNotEmpty() -> CartaoConvite(
-                    titulo = t.semHoras,
-                    texto = t.horasAjuda,
-                    botao = t.verMedicacao,
-                    icone = Icones.Relogio,
-                    aoTocar = aoAbrirMedicacao,
-                )
-                else -> CartaoConvite(
-                    titulo = t.semMedicacaoTitulo,
-                    texto = t.semMedicacaoTexto,
-                    botao = t.adicionarALista,
-                    icone = Icones.Comprimido,
-                    aoTocar = aoAdicionarMedicamento,
-                )
             }
         }
 
-        item { Faixa112(aoMaisContactos = aoAbrirContactos) }
-
-        val hoje = tomasDeHoje(medicamentos)
         if (hoje.isNotEmpty()) {
             item {
-                Column {
+                Column(Modifier.padding(start = MARGEM, end = MARGEM, top = 22.dp)) {
                     TituloSeccao(t.tomasDeHoje)
                     Text(t.agendaAjuda, style = MaterialTheme.typography.bodyMedium, color = TextoSecundario)
                 }
             }
             item {
-                AgendaDeHoje(
-                    tomas = hoje,
-                    agora = agora,
-                    proxima = proxima?.takeIf { !it.amanha }?.hora,
-                    tomadas = tomadas,
-                    aoMarcar = { m, hora, tomada -> aoMarcarToma(dia, listOf(m.id), hora, tomada) },
-                )
+                Box(Modifier.padding(start = MARGEM, end = MARGEM, top = 10.dp)) {
+                    AgendaDeHoje(
+                        tomas = hoje,
+                        agora = agora,
+                        proxima = proxima?.takeIf { !it.amanha }?.hora,
+                        tomadas = tomadas,
+                        aoMarcar = { m, hora, tomada -> aoMarcarToma(dia, listOf(m.id), hora, tomada) },
+                    )
+                }
             }
         }
 
         item {
-            val guias: @Composable (Modifier) -> Unit = { m ->
-                Porta(t.guias, t.contagemTemas(numeroTemas), Icones.Guias, TomTurquesa, aoAbrirModulos, m)
+            Box(Modifier.padding(start = MARGEM, end = MARGEM, top = 22.dp)) {
+                Faixa112(aoMaisContactos = aoAbrirContactos)
             }
-            val perguntas: @Composable (Modifier) -> Unit = { m ->
-                Porta(t.perguntasProfissionais, t.prepararConsulta, Icones.Pergunta, TomLilas, aoAbrirPerguntas, m)
-            }
-            if (textoGrande()) {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    guias(Modifier)
-                    perguntas(Modifier)
-                }
-            } else {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    guias(Modifier.weight(1f))
-                    perguntas(Modifier.weight(1f))
-                }
+        }
+
+        item {
+            Box(Modifier.padding(start = MARGEM, end = MARGEM, top = 14.dp)) {
+                FaixaPerguntas(aoAbrirPerguntas)
             }
         }
     }
@@ -244,7 +266,7 @@ private fun CartaoToma(
     ) {
         Etiqueta(
             if (aoTomar != null) t.estaNaHora else t.proximaToma,
-            fundo = Color.White.copy(alpha = 0.18f),
+            fundo = Color.White.copy(alpha = 0.12f),
             tinta = Color.White,
         )
         Spacer(Modifier.height(10.dp))
@@ -277,8 +299,6 @@ private fun CartaoToma(
         Spacer(Modifier.height(18.dp))
         if (aoTomar != null) {
             BotaoPrincipal(texto = t.jaTomei, aoTocar = aoTomar, icone = Icones.Visto, fundo = Papel, tinta = AzulVendanza)
-            Spacer(Modifier.height(8.dp))
-            BotaoContorno(texto = t.verMedicacao, aoTocar = aoAbrirMedicacao, cor = Color.White)
         } else {
             BotaoPrincipal(
                 texto = t.verMedicacao,
@@ -310,6 +330,10 @@ private fun CartaoConvite(titulo: String, texto: String, botao: String, icone: I
  * Today as a list of times, one row per medicine, each a checkbox: tap = taken, tap again = not. Past times
  * are in grey (never faded below 6:1 — "past" is not "unreadable"), the next one is tinted and labelled.
  * A tick means the person said so (here or on the notification) — the app never ticks on its own.
+ *
+ * One grouped sheet, not one card per dose: the day is one object, and the full-bleed rules between times
+ * are what make it read as a timetable. The "next" row is marked by a tint and a 4 dp blue bar rather than a
+ * rounded box inside a rounded card, which used to leave a visible sliver of card between two curves.
  */
 @Composable
 private fun AgendaDeHoje(
@@ -320,42 +344,49 @@ private fun AgendaDeHoje(
     aoMarcar: (Medicamento, Int, Boolean) -> Unit,
 ) {
     val t = LocalTextos.current
-    Cartao(preenchimento = PaddingValues(vertical = 8.dp, horizontal = 8.dp)) {
+    FolhaAgrupada {
         tomas.forEachIndexed { i, (hora, lista) ->
             val passou = hora < agora
             val eProxima = hora == proxima
-            if (i > 0 && !eProxima && tomas.getOrNull(i - 1)?.first != proxima) {
-                HorizontalDivider(color = Linha, modifier = Modifier.padding(horizontal = 12.dp))
-            }
+            if (i > 0) HorizontalDivider(color = Linha)
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .clip(MaterialTheme.shapes.medium)
-                    .background(if (eProxima) TomAzul.fundo else Color.Transparent),
+                    .then(if (eProxima) Modifier.background(TomAzul.fundo) else Modifier)
+                    .then(if (eProxima) Modifier.barraLateral(AzulVendanza, 4.dp) else Modifier),
             ) {
+                if (textoGrande()) {
+                    Text(
+                        Regras.horaCurta(hora),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = AzulVendanza,
+                        modifier = Modifier.padding(start = 16.dp, top = 10.dp),
+                    )
+                }
                 lista.forEachIndexed { j, m ->
                     val tomada = Regras.chaveToma(m.id, hora) in tomadas
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(MaterialTheme.shapes.medium)
                             .toggleable(value = tomada, role = Role.Checkbox, onValueChange = { aoMarcar(m, hora, it) })
                             .semantics { stateDescription = if (tomada) t.tomada else t.porTomar }
                             .heightIn(min = ALVO)
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                            .padding(start = if (eProxima) 12.dp else 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            if (j == 0) Regras.horaCurta(hora) else "",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = when {
-                                eProxima -> AzulVendanza
-                                passou -> TextoSecundario
-                                else -> AzulNoite
-                            },
-                            modifier = Modifier.widthIn(min = 64.dp),
-                        )
-                        Spacer(Modifier.width(12.dp))
+                        if (!textoGrande()) {
+                            Text(
+                                if (j == 0) Regras.horaCurta(hora) else "",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = when {
+                                    eProxima -> AzulVendanza
+                                    passou -> TextoSecundario
+                                    else -> AzulNoite
+                                },
+                                modifier = Modifier.widthIn(min = 64.dp),
+                            )
+                            Spacer(Modifier.width(12.dp))
+                        }
                         Column(Modifier.weight(1f)) {
                             Text(
                                 m.nome,
@@ -394,32 +425,42 @@ private fun Caixa(tomada: Boolean) {
     }
 }
 
-/** A coloured door to a section. */
+/**
+ * The consultation-questions shortcut as a tinted strip rather than another white card: it is an aside, not a
+ * document, and the turquoise bar plus the square badge keep it visually subordinate to the red 112 block.
+ */
 @Composable
-private fun Porta(
-    titulo: String,
-    detalhe: String,
-    icone: ImageVector,
-    tom: Tom,
-    aoTocar: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Cartao(modifier = modifier, cor = tom.fundo, aoTocar = aoTocar, preenchimento = PaddingValues(18.dp)) {
-        Row(verticalAlignment = Alignment.Top) {
-            IconeEmCirculo(icone, Tom(Papel, tom.tinta), tamanho = 52.dp)
-            Spacer(Modifier.weight(1f))
-            Box(
-                Modifier
-                    .size(32.dp)
-                    .background(Papel.copy(alpha = 0.7f), CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(Icones.Seguinte, contentDescription = null, tint = tom.tinta, modifier = Modifier.size(18.dp))
-            }
+private fun FaixaPerguntas(aoTocar: () -> Unit) {
+    val t = LocalTextos.current
+    val forma = MaterialTheme.shapes.large
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        onClick = aoTocar,
+        shape = forma,
+        color = TomTurquesa.fundo,
+        border = BorderStroke(1.dp, TurquesaCuidado.copy(alpha = 0.25f)),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = ALVO)
+                .barraLateral(TurquesaCuidado, 4.dp)
+                .padding(start = 16.dp, end = 14.dp, top = 12.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconeEmQuadrado(
+                Icones.Pergunta,
+                Tom(Papel, TomTurquesa.tinta),
+                tamanho = 40.dp,
+            )
+            Spacer(Modifier.width(14.dp))
+            Text(
+                t.perguntasProfissionais,
+                style = MaterialTheme.typography.titleSmall,
+                color = AzulNoite,
+                modifier = Modifier.weight(1f),
+            )
+            Icon(Icones.Seguinte, contentDescription = null, tint = TomTurquesa.tinta, modifier = Modifier.size(18.dp))
         }
-        Spacer(Modifier.height(14.dp))
-        Text(titulo, style = MaterialTheme.typography.titleMedium, color = AzulNoite)
-        Spacer(Modifier.height(2.dp))
-        Text(detalhe, style = MaterialTheme.typography.bodyMedium, color = TextoSecundario)
     }
 }

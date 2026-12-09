@@ -22,7 +22,11 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -33,9 +37,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -44,25 +50,30 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import pt.upca.vendanzacare.R
 import pt.upca.vendanzacare.dominio.Regras
 import pt.upca.vendanzacare.ui.LocalLeitor
 import pt.upca.vendanzacare.ui.LocalTextos
 import pt.upca.vendanzacare.ui.discar
+import pt.upca.vendanzacare.ui.tema.AvisoBorda
 import pt.upca.vendanzacare.ui.tema.AvisoFundo
 import pt.upca.vendanzacare.ui.tema.AvisoTexto
 import pt.upca.vendanzacare.ui.tema.AzulNoite
+import pt.upca.vendanzacare.ui.tema.EmergenciaBorda
 import pt.upca.vendanzacare.ui.tema.EmergenciaFundo
 import pt.upca.vendanzacare.ui.tema.EmergenciaTexto
 import pt.upca.vendanzacare.ui.tema.Linha
 import pt.upca.vendanzacare.ui.tema.Papel
 import pt.upca.vendanzacare.ui.tema.TextoSecundario
+import pt.upca.vendanzacare.ui.tema.TextoSobreEscuroSecundario
 import pt.upca.vendanzacare.ui.tema.Tom
 import pt.upca.vendanzacare.ui.tema.TomAzul
+import pt.upca.vendanzacare.ui.tema.textoGrande
 
 /** Side margin of every screen. One value, so edges line up from tab to tab. */
 val MARGEM = 20.dp
@@ -116,6 +127,40 @@ fun Cartao(
     }
 }
 
+/**
+ * A grouped editorial sheet: one surface, rows stacked edge to edge, hairline dividers between them.
+ *
+ * This is the Apple Health / NHS pattern, and it exists here to break the "one floating card per item"
+ * cadence: a page made of many identical bordered cards has no hierarchy, because every row shouts equally.
+ * One sheet with internal rules reads as a list of peers under a single heading, and the eye lands on the
+ * title above it instead. Deliberately **zero** inner padding — each row owns its padding and draws the
+ * full-bleed divider, so the rules touch the sheet's own border on both ends.
+ */
+@Composable
+fun FolhaAgrupada(
+    modifier: Modifier = Modifier,
+    cor: Color = Papel,
+    borda: Color = Linha,
+    conteudo: @Composable ColumnScope.() -> Unit,
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        color = cor,
+        border = BorderStroke(1.dp, borda),
+    ) {
+        Column(content = conteudo)
+    }
+}
+
+/**
+ * The left accent bar of a row inside a [FolhaAgrupada]: a solid vertical rule in [cor] that runs the full
+ * height of the row, drawn by the row itself so the bar never rounds off into a floating pill.
+ */
+fun Modifier.barraLateral(cor: Color, largura: Dp = 4.dp): Modifier = drawBehind {
+    drawRect(color = cor, size = Size(largura.toPx(), size.height))
+}
+
 /** A coloured disc with a line icon in it — the visual anchor of every row and tile. */
 @Composable
 fun IconeEmCirculo(icone: ImageVector, tom: Tom, modifier: Modifier = Modifier, tamanho: Dp = 52.dp) {
@@ -126,6 +171,23 @@ fun IconeEmCirculo(icone: ImageVector, tom: Tom, modifier: Modifier = Modifier, 
         contentAlignment = Alignment.Center,
     ) {
         Icon(icone, contentDescription = null, tint = tom.tinta, modifier = Modifier.size(tamanho * 0.5f))
+    }
+}
+
+/**
+ * The same idea as [IconeEmCirculo] in a rounded square. Two shapes, not one: clinical lists (guides,
+ * medicines) use the square so the reader can tell a "topic in a list" from a "person/action in a circle" at
+ * a glance, and so a screen full of discs stops looking like a screen full of bubbles.
+ */
+@Composable
+fun IconeEmQuadrado(icone: ImageVector, tom: Tom, modifier: Modifier = Modifier, tamanho: Dp = 44.dp) {
+    Box(
+        modifier = modifier
+            .size(tamanho)
+            .background(tom.fundo, RoundedCornerShape(10.dp)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icone, contentDescription = null, tint = tom.tinta, modifier = Modifier.size(tamanho * 0.52f))
     }
 }
 
@@ -167,6 +229,7 @@ private fun BaseBotao(
     ativo: Boolean,
     relevo: Boolean = false,
     borda: BorderStroke? = null,
+    coresDesativadas: Pair<Color, Color> = DesativadoFundo to DesativadoTinta,
     preenchimento: PaddingValues = PaddingValues(horizontal = 24.dp, vertical = 14.dp),
     conteudo: @Composable RowScope.() -> Unit,
 ) {
@@ -200,8 +263,8 @@ private fun BaseBotao(
             onClick = aoTocar,
             enabled = ativo,
             shape = CircleShape,
-            color = if (ativo) fundo else DesativadoFundo,
-            contentColor = if (ativo) tinta else DesativadoTinta,
+            color = if (ativo) fundo else coresDesativadas.first,
+            contentColor = if (ativo) tinta else coresDesativadas.second,
             border = borda,
             interactionSource = interacao,
             modifier = Modifier
@@ -387,18 +450,20 @@ fun TituloEcra(
             .fillMaxWidth()
             .padding(start = lateral, end = lateral, top = 20.dp, bottom = 4.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                titulo,
-                style = MaterialTheme.typography.headlineMedium,
-                color = AzulNoite,
-                modifier = Modifier
-                    .weight(1f)
-                    .semantics { heading() },
-            )
-            if (acao != null) {
-                Spacer(Modifier.width(12.dp))
-                acao()
+        val tituloView: @Composable (Modifier) -> Unit = {
+            Text(titulo, style = MaterialTheme.typography.headlineMedium, color = AzulNoite,
+                modifier = it.semantics { heading() })
+        }
+        if (textoGrande() && acao != null) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { acao() }
+            tituloView(Modifier)
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                tituloView(Modifier.weight(1f))
+                if (acao != null) {
+                    Spacer(Modifier.width(10.dp))
+                    acao()
+                }
             }
         }
         // under the row, not beside the title: next to an action button it wrapped one word per line
@@ -415,25 +480,16 @@ fun TituloEcra(
 
 /** Header of a pushed screen: round back button + title. Replaces Material's TopAppBar, which ellipsised long titles. */
 @Composable
-fun Cabecalho(titulo: String, aoVoltar: () -> Unit, modifier: Modifier = Modifier) {
-    val t = LocalTextos.current
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(start = 14.dp, end = MARGEM, top = 10.dp, bottom = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        BotaoRedondo(icone = Icones.Voltar, descricao = t.voltar, aoTocar = aoVoltar)
-        Spacer(Modifier.width(14.dp))
-        Text(
-            text = titulo,
-            style = MaterialTheme.typography.titleLarge,
-            color = AzulNoite,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier
-                .weight(1f)
-                .semantics { heading() },
-        )
+fun Cabecalho(titulo: String, aoVoltar: () -> Unit, modifier: Modifier = Modifier, lateral: Dp = MARGEM, acao: (@Composable () -> Unit)? = null) {
+    Column(modifier.fillMaxWidth().padding(start = lateral, end = lateral, top = 8.dp, bottom = 8.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween) {
+            BotaoRedondo(Icones.Voltar, LocalTextos.current.voltar, aoVoltar)
+            acao?.invoke()
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(titulo, style = MaterialTheme.typography.headlineMedium, color = AzulNoite,
+            modifier = Modifier.semantics { heading() })
     }
 }
 
@@ -464,7 +520,7 @@ fun TituloSeccao(texto: String, modifier: Modifier = Modifier) {
 fun BarraDaMarca(modifier: Modifier = Modifier) {
     Image(
         painter = painterResource(R.drawable.marca_horizontal),
-        contentDescription = "VendanzaCare",
+        contentDescription = LocalTextos.current.marca,
         modifier = modifier.height(26.dp),
     )
 }
@@ -474,37 +530,97 @@ fun BarraDaMarca(modifier: Modifier = Modifier) {
 /**
  * The one red element in the app. Deliberately on Início, never buried in a menu: the brief says the app is
  * not for triage, so this is a call button, not a symptom checker. Both numbers open the dialer pre-filled.
+ *
+ * A red *surface* rather than a white card with a red button: a card reads as "information", and this block
+ * has to read as "an emergency, right now". The 5 dp left bar and the red border give it an edge no other
+ * block on the screen has, while the secondary numbers sit on white inside it so they stay calm and legible.
  */
 @Composable
 fun Faixa112(modifier: Modifier = Modifier, aoMaisContactos: (() -> Unit)? = null) {
     val contexto = LocalContext.current
     val t = LocalTextos.current
-    Cartao(modifier = modifier, cor = EmergenciaFundo) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconeEmCirculo(Icones.Telefone, Tom(Papel, EmergenciaTexto), tamanho = 48.dp)
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                Text(t.ajudaAgora, style = MaterialTheme.typography.titleMedium, color = EmergenciaTexto)
-                Text(t.ajudaAgoraTexto, style = MaterialTheme.typography.bodyMedium, color = EmergenciaTexto)
+    val forma = MaterialTheme.shapes.large
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = forma,
+        color = EmergenciaFundo,
+        border = BorderStroke(1.5.dp, EmergenciaBorda),
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .barraLateral(EmergenciaTexto, 5.dp)
+                .padding(start = 21.dp, end = 18.dp, top = 18.dp, bottom = 18.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconeEmCirculo(Icones.Telefone, Tom(EmergenciaFundo, EmergenciaTexto), tamanho = 48.dp)
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(t.ajudaAgora, style = MaterialTheme.typography.titleMedium, color = EmergenciaTexto)
+                    Text(t.ajudaAgoraTexto, style = MaterialTheme.typography.bodyMedium, color = EmergenciaTexto)
+                }
+            }
+            Spacer(Modifier.padding(top = 14.dp))
+            BotaoPrincipal(
+                texto = t.ligar112,
+                aoTocar = { discar(contexto, "112") },
+                icone = Icones.Telefone,
+                fundo = EmergenciaTexto,
+            )
+            Spacer(Modifier.height(12.dp))
+            // white sub-container: the red card stays unmistakable, the secondary numbers stay crisp on white
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = Papel,
+                border = BorderStroke(1.dp, EmergenciaBorda),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(Modifier.padding(horizontal = 14.dp)) {
+                    Ligacao(t.ligarSns24, { discar(contexto, "808242424") }, Icones.Telefone)
+                    if (aoMaisContactos != null) {
+                        HorizontalDivider(color = Linha)
+                        Ligacao(t.outrosContactos, aoMaisContactos, Icones.Pessoa)
+                    }
+                }
             }
         }
-        Spacer(Modifier.padding(top = 14.dp))
-        BotaoPrincipal(
-            texto = t.ligar112,
-            aoTocar = { discar(contexto, "112") },
-            icone = Icones.Telefone,
-            fundo = EmergenciaTexto,
-        )
-        Spacer(Modifier.padding(top = 8.dp))
-        BotaoSecundario(
-            texto = t.ligarSns24,
-            aoTocar = { discar(contexto, "808242424") },
-            tom = Tom(Papel, EmergenciaTexto),
-            borda = EmergenciaTexto,
-        )
-        if (aoMaisContactos != null) {
-            Spacer(Modifier.padding(top = 8.dp))
-            BotaoContorno(t.outrosContactos, aoMaisContactos, icone = Icones.Pessoa, cor = EmergenciaTexto)
+    }
+}
+
+/** An inline navigation row with a full-width touch target. */
+@Composable
+fun Ligacao(texto: String, aoTocar: () -> Unit, icone: ImageVector) {
+    Surface(onClick = aoTocar, color = Color.Transparent, contentColor = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.fillMaxWidth().heightIn(min = ALVO)) {
+        Row(Modifier.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icone, null, modifier = Modifier.size(22.dp))
+            Spacer(Modifier.width(12.dp))
+            Text(texto, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            Icon(Icones.Seguinte, null, modifier = Modifier.size(18.dp))
+        }
+    }
+}
+
+/** Title, content and actions share one scroll viewport, including with the keyboard open. */
+@Composable
+fun Dialogo(titulo: String, fechar: () -> Unit, conteudo: @Composable ColumnScope.() -> Unit) {
+    Dialog(onDismissRequest = fechar) {
+        Surface(shape = MaterialTheme.shapes.large, color = Papel) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(titulo, style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
+                conteudo()
+            }
+        }
+    }
+}
+
+@Composable
+fun Mensagem(texto: String, tom: Tom, icone: ImageVector) {
+    Surface(color = tom.fundo, contentColor = tom.tinta, shape = MaterialTheme.shapes.small) {
+        Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Icon(icone, null, modifier = Modifier.size(22.dp))
+            Text(texto, style = MaterialTheme.typography.bodyMedium)
         }
     }
 }
@@ -512,29 +628,59 @@ fun Faixa112(modifier: Modifier = Modifier, aoMaisContactos: (() -> Unit)? = nul
 /**
  * "Ouvir" — reads [texto] aloud and becomes "Parar" while it does. [chave] tells this button apart from the
  * others on the screen. Disabled with a reason when the phone has no voice.
+ *
+ * [sobreEscuro] is for the night-blue editorial header, where the tinted beige pill turns to mud: it swaps
+ * the idle fill for a translucent white, the ink for white, and — only in that mode — overrides the disabled
+ * colours, because the standard disabled beige on navy is unreadable.
  */
 @Composable
-fun BotaoOuvir(texto: String, chave: String, modifier: Modifier = Modifier, rotulo: String? = null, tom: Tom = TomAzul) {
+fun BotaoOuvirCompacto(
+    texto: String,
+    chave: String,
+    modifier: Modifier = Modifier,
+    tom: Tom = TomAzul,
+    sobreEscuro: Boolean = false,
+) {
     val leitor = LocalLeitor.current
     val t = LocalTextos.current
     val aFalar = leitor.aFalar == chave
+    val fundo = when {
+        aFalar -> if (sobreEscuro) Papel else tom.tinta
+        sobreEscuro -> Color.White.copy(alpha = 0.16f)
+        else -> tom.fundo
+    }
+    val tinta = when {
+        aFalar -> if (sobreEscuro) AzulNoite else Color.White
+        sobreEscuro -> Color.White
+        else -> tom.tinta
+    }
+    val borda = when {
+        !sobreEscuro -> null
+        aFalar -> null
+        else -> BorderStroke(1.dp, Color.White.copy(alpha = 0.35f))
+    }
+    // only in the dark mode: the default disabled beige is meant for sand/white, not for navy
+    val fundoDesativado = if (sobreEscuro) Color(0xFF1E3248) else DesativadoFundo
+    val tintaDesativada = if (sobreEscuro) TextoSobreEscuroSecundario else DesativadoTinta
+    val bordaDesativada = when {
+        sobreEscuro -> BorderStroke(1.dp, Color(0xFF36506B))
+        else -> BorderStroke(1.dp, Linha)
+    }
     BaseBotao(
         aoTocar = { if (aFalar) leitor.parar() else leitor.falar(texto, chave) },
-        modifier = modifier,
-        fundo = if (aFalar) tom.tinta else tom.fundo,
-        tinta = if (aFalar) Color.White else tom.tinta,
+        modifier = modifier.semantics { if (!leitor.disponivel) stateDescription = t.semVoz },
+        fundo = fundo,
+        tinta = tinta,
         ativo = leitor.disponivel,
-        preenchimento = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
+        borda = if (leitor.disponivel) borda else bordaDesativada,
+        coresDesativadas = fundoDesativado to tintaDesativada,
+        preenchimento = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
     ) {
         Icon(if (aFalar) Icones.Parar else Icones.Ouvir, contentDescription = null, modifier = Modifier.size(22.dp))
         Spacer(Modifier.width(8.dp))
         Text(
-            text = when {
-                !leitor.disponivel -> t.semVoz
-                aFalar -> t.parar
-                else -> rotulo ?: t.ouvir
-            },
-            style = MaterialTheme.typography.labelLarge,
+            text = if (aFalar) t.parar else t.ouvir,
+            style = MaterialTheme.typography.titleSmall,
         )
     }
 }
@@ -542,6 +688,9 @@ fun BotaoOuvir(texto: String, chave: String, modifier: Modifier = Modifier, rotu
 /**
  * Amber callout. Red is reserved for the 112 band so the signal keeps its meaning.
  * [titulo] is the one-line gist; [texto] the detail; [acao] an optional fix ("Ligar notificações").
+ *
+ * A 4 dp bar in the ink colour, not another rounded pastel box: the alert is a clinical strip across the
+ * page, and the bar plus the hairline border is what makes it look like one.
  */
 @Composable
 fun CaixaDestaque(
@@ -551,8 +700,19 @@ fun CaixaDestaque(
     icone: ImageVector = Icones.Alerta,
     acao: Pair<String, () -> Unit>? = null,
 ) {
-    Surface(modifier = modifier.fillMaxWidth(), color = AvisoFundo, shape = MaterialTheme.shapes.medium) {
-        Row(Modifier.padding(16.dp)) {
+    val forma = MaterialTheme.shapes.medium
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        color = AvisoFundo,
+        shape = forma,
+        border = BorderStroke(1.dp, AvisoBorda),
+    ) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .barraLateral(AvisoTexto, 4.dp)
+                .padding(start = 18.dp, end = 16.dp, top = 16.dp, bottom = 16.dp),
+        ) {
             Icon(icone, contentDescription = null, tint = AvisoTexto, modifier = Modifier.size(26.dp))
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
