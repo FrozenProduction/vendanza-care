@@ -7,7 +7,7 @@
         <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
     </queries>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!-- Re-arms the dose alarms after the phone restarts; without it reminders stop until the app is opened. -->
+    <!-- Restore reminders after the device restarts. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <application
@@ -32,9 +32,7 @@
             </intent-filter>
         </activity>
 
-        <!-- Lets the phone's camera app write the packaging photo straight into the app's private folder.
-             Not exported: access is granted per photo, for that one file, and only while the camera is open.
-             This is why the app needs no CAMERA permission. -->
+        <!-- Grant the camera temporary write access to one private photo URI. -->
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fotos"
@@ -45,19 +43,19 @@
                 android:resource="@xml/caminhos_fotos" />
         </provider>
 
-        <!-- Fires the medication notification. Not exported: only our own alarms reach it. -->
+        <!-- Handle scheduled dose alarms and snoozes. -->
         <receiver
-            android:name=".lembretes.AlarmeReceiver"
+            android:name=".services.reminders.AlarmReceiver"
             android:exported="false" />
 
-        <!-- The notification's "Já tomei" / "Daqui a 10 min" buttons. Not exported: only our PendingIntents. -->
+        <!-- Handle notification actions to mark a dose as taken or snooze it. -->
         <receiver
-            android:name=".lembretes.TomaReceiver"
+            android:name=".services.reminders.DoseActionReceiver"
             android:exported="false" />
 
-        <!-- Re-arms the reminders after reboot, update, or a clock/time-zone change. System broadcasts only. -->
+        <!-- Reschedule after restart, app update, clock changes or an exact alarm permission grant. -->
         <receiver
-            android:name=".lembretes.ArranqueReceiver"
+            android:name=".services.reminders.BootReceiver"
             android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

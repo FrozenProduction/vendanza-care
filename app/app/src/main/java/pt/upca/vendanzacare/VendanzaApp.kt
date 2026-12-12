@@ -1,15 +1,36 @@
 package pt.upca.vendanzacare
 
 import android.app.Application
+import android.util.Log
 import dagger.hilt.android.HiltAndroidApp
+import javax.inject.Inject
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import pt.upca.vendanzacare.repositories.AuthRepository
+import pt.upca.vendanzacare.repositories.MedicationRepository
+import pt.upca.vendanzacare.repositories.ReminderScheduler
 
-/**
- * The application object. Its only job is to be the root of the Hilt graph: `@HiltAndroidApp` makes the
- * generated component live as long as the process, so a `@Singleton` in `di/` really is one instance.
- *
- * `google-services.json` is optional. When it is missing, the Google Services plugin is not applied and
- * `di/AuthModulo` provides [pt.upca.vendanzacare.dados.auth.OfflineGuestAuthRepository] instead of the Firebase
- * one, so the app still builds and runs with no configuration at all.
- */
+/** Owns the application graph and keeps reminders in sync with the active user's medication list. */
 @HiltAndroidApp
-class VendanzaApp : Application()
+class VendanzaApp : Application() {
+    @Inject lateinit var auth: AuthRepository
+    @Inject lateinit var medications: MedicationRepository
+    @Inject lateinit var scheduler: ReminderScheduler
+
+    override fun onCreate() {
+        super.onCreate()
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            auth.account.map { it.uid }.distinctUntilChanged().collectLatest { uid ->
+                medications.observe(uid)
+                    .catch { Log.e("VendanzaCare", "Could not read medications for reminders") }
+                    .collect { scheduler.reschedule(uid, it) }
+            }
+        }
+    }
+}

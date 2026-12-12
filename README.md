@@ -10,8 +10,8 @@ O mesmo produto responde a três unidades curriculares, com a mesma equipa de qu
 
 | UC | O que fica neste repositório |
 |---|---|
-| Projeto Aplicado (PA) | requisitos com a ULSBE, arquitetura, coordenação, relatório e pitch |
-| Programação de Dispositivos Móveis (PDM) | a aplicação Android, em `app/` |
+| Projeto Aplicado (PA) | [resumo do enunciado e análise de requisitos](docs/README.md) e [arquitetura](architecture.md) |
+| Programação de Dispositivos Móveis (PDM) | aplicação Android e instruções de compilação em [app/](app/README.md) |
 | Inteligência Artificial (IA) | OCR no telemóvel, dicionário e avaliação em [ai/](ai/README.md) |
 
 ## O problema
@@ -29,21 +29,22 @@ a de literacia, e é complementar.
 ## O que a app faz
 
 - 12 guias de saúde adaptados dos conteúdos da ULSBE, com leitura em voz alta no próprio telemóvel.
-- Lista de medicação guardada só no aparelho, com fotografia da caixa, horas de toma e aviso quando dois
-  medicamentos partilham o mesmo princípio ativo.
+- Lista de medicação guardada no aparelho, com fotografia da caixa, horas de toma e aviso de princípio
+  ativo repetido. O OCR sugere os campos impressos na caixa ou na guia para a pessoa rever e confirmar.
 - Lembretes de toma, com "Já tomei" e "Daqui a 10 min" na própria notificação.
 - Perguntas para levar à consulta, escolhidas de uma lista e apresentadas no próprio telemóvel.
-- Contactos de urgência num toque: 112, SNS 24, Centro de Informação Antivenenos e os números da própria
-  pessoa.
+- Acesso ao 112, ao SNS 24, ao Centro de Informação Antivenenos e aos contactos pessoais. A pessoa
+  confirma a chamada no marcador do telemóvel.
 - Texto até ao dobro do tamanho, interface em português e inglês, e conta Firebase opcional para o perfil.
 
 ## Estrutura
 
 ```
-app/               aplicação Android (PDM), Kotlin e Compose, offline
+app/               projeto Gradle da aplicação Android em Kotlin e Compose
+app/app/           módulo Android com código, recursos e testes
 ai/                avaliação do OCR, conversão do dicionário e produção de vídeos
-docs/              os documentos que escrevemos
-architecture.md    como a app está montada e porquê
+docs/              resumo de PA, análise de funcionalidades e regras do Firestore
+architecture.md    arquitetura, fluxos de dados e decisões de privacidade
 ```
 
 O projeto Gradle está dentro de `app/`. No Android Studio abre-se essa pasta, a que tem o
@@ -51,14 +52,15 @@ O projeto Gradle está dentro de `app/`. No Android Studio abre-se essa pasta, a
 
 ## Como está construída
 
-Clean Architecture com MVVM. `dominio/` é Kotlin puro (modelos, regras de toma, extração de campos e as
-interfaces de repositório) e é testado em JVM sem Android. `dados/` implementa essas interfaces com Android
-Room para medicação, tomas e contactos, preferências e fotografias por UID, e com os adaptadores Firebase da
-conta. `ui/vm/` expõe `StateFlow` e os ecrãs Compose recolhem o estado com `collectAsStateWithLifecycle`. O
-Dagger Hilt monta o grafo a partir de `VendanzaApp`, com KSP como processador de anotações.
+A aplicação segue Clean Architecture com MVVM num único módulo. Os modelos em `models/` e as regras em
+`domain/` são Kotlin puro, testado na JVM. Os ViewModels de cada funcionalidade em `ui/` recebem as
+interfaces de `repositories/` por Hilt e expõem estado por `StateFlow`. A persistência Room está em
+`database/`; os alarmes, a leitura de fotografias e o OCR estão em `services/`. O grafo de injeção
+começa em `VendanzaApp`, com as dependências fornecidas por `AppModule`.
 
-O Firebase guarda um perfil mínimo: `users/{uid}` tem apenas `nomeUtilizador`, `dataNascimento`, `email` e
-`createdAt`. Nenhum dado clínico sai do telemóvel. O OCR corre no aparelho com o modelo latino do ML Kit
+Com a conta opcional, o Firebase Authentication gere o acesso e o Firestore guarda em `users/{uid}`
+apenas `nomeUtilizador`, `dataNascimento`, `email` e `createdAt`. Os dados clínicos ficam no telemóvel.
+O OCR corre no aparelho com o modelo latino do ML Kit
 incluído no APK e os vídeos dos guias são gerados fora do APK com `edge-tts`.
 
 Os detalhes e as decisões estão em [architecture.md](architecture.md), na [app](app/README.md) e na
@@ -87,10 +89,15 @@ Os números de aluno e os contactos do docente ficam fora do repositório.
   silhuetas distintas nos quatro separadores, cabeçalho azul-noite em Guias com quatro tons temáticos e
   barras laterais de cor, faixa de emergência 112 destacada a vermelho e validação a 100% e 200% de escala),
   testada em dispositivo físico Xiaomi (Android 15).
+- 2026-12-11 — Consolidação da Clean Architecture com nomes em inglês em `models/`, `domain/`,
+  `database/`, `repositories/`, `services/` e `ui/<feature>/`. Os ViewModels passaram a usar
+  `ResultWrapper` e `UiError` para comunicar resultados e erros. O Hilt injeta os clientes Firebase e as
+  dependências dos recetores de lembretes, que usam `goAsync()`. A lista de tomas passa a acompanhar a
+  mudança de dia à meia-noite e ao retomar a aplicação. **37/37 testes JVM aprovados.**
 - Blocos 50+10: 14 a 19 de dezembro de 2026 e 5 a 9 de janeiro de 2027. Defesa na semana pedagógica
   complementar.
 
 ## Fora do repositório
 
 Material de terceiros (os PDFs das aulas, o Plano de Ação Global da OMS, o artigo do HLS-EU-PT) e dados
-pessoais não são publicados aqui. O repositório é público e só tem trabalho nosso.
+de identificação académica ficam fora do repositório, tal como os ficheiros de configuração local.

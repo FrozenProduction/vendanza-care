@@ -1,0 +1,47 @@
+package pt.upca.vendanzacare.ui.components
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import pt.upca.vendanzacare.repositories.PhotoRepository
+
+/** Target decode size in pixels for medication thumbnails. */
+private const val MAX_SIDE = 640
+
+val LocalPhotos = staticCompositionLocalOf<PhotoRepository> { error("Photo repository is missing") }
+
+@Composable
+fun MedicationPhoto(
+    uri: String?,
+    modifier: Modifier = Modifier.size(64.dp),
+    form: Shape = RoundedCornerShape(14.dp),
+) {
+    if (uri.isNullOrBlank()) return
+
+    val photos = LocalPhotos.current
+    val image by produceState<ImageBitmap?>(initialValue = null, photos, uri) {
+        value = withContext(Dispatchers.IO) { photos.thumbnail(uri, MAX_SIDE)?.asImageBitmap() }
+    }
+
+    image?.let {
+        Image(
+            bitmap = it,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = modifier.clip(form),
+        )
+    }
+}

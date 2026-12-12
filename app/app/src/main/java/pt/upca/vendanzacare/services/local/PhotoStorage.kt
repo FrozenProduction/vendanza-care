@@ -1,0 +1,127 @@
+package pt.upca.vendanzacare.services.local
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.media.ExifInterface
+import android.net.Uri
+import androidx.core.content.FileProvider
+import java.io.File
+import java.util.UUID
+import java.util.concurrent.TimeUnit
+import pt.upca.vendanzacare.models.GUEST_UID
+
+class PhotoStorage(private val userId: String) {
+
+    private val MAX_DIMENSION = 1280
+    private val JPEG_QUALITY = 85
+
+    private fun authority(context: Context) = "${context.packageName}.fotos"
+
+    private fun directory(context: Context) = LocalStoragePaths.photoDirectory(context, userId)
+
+    private fun drafts(context: Context) =
+        File(File(context.cacheDir, "fotos"), userId).apply { mkdirs() }
+
+    /** An empty private file for the camera app to write into, as a content:// URI it is allowed to open. */
+    fun newCapture(context: Context): Uri {
+        val file = File(drafts(context), "captura-${UUID.randomUUID()}.jpg")
+        return FileProvider.getUriForFile(context, authority(context), file)
+    }
+
+    fun importPhoto(context: Context, source: Uri): String? = runCatching {
+        val resolver = context.contentResolver
+        if (source.authority == authority(context) && ownedFile(context, source.toString()) == null) return null
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        resolver.openInputStream(source)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        if (bounds.outWidth <= 0) return null
+
+        var sample = 1
+        while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= MAX_DIMENSION) sample *= 2
+        val raw = resolver.openInputStream(source)?.use {
+            BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
+        } ?: return null
+
+        val degrees = resolver.openInputStream(source)?.use { rotation(ExifInterface(it)) } ?: 0
+        val scale = minOf(1f, MAX_DIMENSION.toFloat() / maxOf(raw.width, raw.height))
+        val matrix = Matrix().apply {
+            postScale(scale, scale)
+            postRotate(degrees.toFloat())
+        }
+        val scaled = Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, matrix, true)
+
+        val destination = File(drafts(context), "foto-${UUID.randomUUID()}.jpg")
+        destination.outputStream().use { scaled.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, it) }
+        if (scaled !== raw) scaled.recycle()
+        raw.recycle()
+
+        if (ownedFile(context, source.toString())?.parentFile == drafts(context)) deleteOwned(context, source.toString())
+        FileProvider.getUriForFile(context, authority(context), destination).toString()
+    }.getOrNull()
+
+    /** Promote a private draft only after the person confirms the complete form. */
+    fun confirm(context: Context, photo: String): String? {
+        val current = ownedFile(context, photo) ?: return null
+        if (current.parentFile == directory(context)) return photo
+        val permanent = File(directory(context), current.name)
+        if (!current.renameTo(permanent)) return null
+        return FileProvider.getUriForFile(context, authority(context), permanent).toString()
+    }
+
+    /** Deletes a photo this class created. Anything else (an old gallery URI) is left alone. */
+    fun deleteOwned(context: Context, photo: String?) {
+        ownedFile(context, photo)?.delete()
+    }
+
+    fun clear(context: Context, inUse: Collection<String?>) {
+        val used = inUse.mapNotNull { ownedFile(context, it)?.name }.toSet()
+        val limit = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(1)
+        drafts(context).listFiles()?.filter { it.lastModified() < limit }?.forEach { it.delete() }
+        directory(context).listFiles()?.forEach { f ->
+            if (f.name !in used && f.lastModified() < limit) f.delete()
+        }
+    }
+
+    /** A small bitmap of [photo] for the reminder notification; null when there is none. */
+    fun thumbnail(context: Context, photo: String?, side: Int = 256): Bitmap? {
+        if (photo.isNullOrBlank()) return null
+        if (ownedFile(context, photo) == null) {
+            // Some pre-FileProvider lists contain a gallery URI with a persisted read grant.
+            val uri = Uri.parse(photo)
+            if (userId != GUEST_UID || uri.scheme != "content" || uri.authority == authority(context) ||
+                context.contentResolver.persistedUriPermissions.none { it.isReadPermission && it.uri == uri }) return null
+        }
+        return runCatching {
+            val uri = Uri.parse(photo)
+            val resolver = context.contentResolver
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+            var sample = 1
+            while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= side) sample *= 2
+            resolver.openInputStream(uri)?.use {
+                BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
+            }
+        }.getOrNull()
+    }
+
+    private fun ownedFile(context: Context, photo: String?): File? {
+        if (photo.isNullOrBlank()) return null
+        val uri = Uri.parse(photo)
+        if (uri.authority != authority(context)) return null
+        val name = uri.lastPathSegment ?: return null
+        if (File(name).name != name) return null
+        return listOf(directory(context), drafts(context)).map { File(it, name) }.firstOrNull {
+            it.isFile && FileProvider.getUriForFile(context, authority(context), it) == uri
+        }
+    }
+
+    private fun rotation(exif: ExifInterface): Int = when (
+        exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+    ) {
+        ExifInterface.ORIENTATION_ROTATE_90 -> 90
+        ExifInterface.ORIENTATION_ROTATE_180 -> 180
+        ExifInterface.ORIENTATION_ROTATE_270 -> 270
+        else -> 0
+    }
+}

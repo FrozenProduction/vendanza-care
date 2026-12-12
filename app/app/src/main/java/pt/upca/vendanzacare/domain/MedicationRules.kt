@@ -1,0 +1,206 @@
+package pt.upca.vendanzacare.domain
+
+import java.text.Normalizer
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import pt.upca.vendanzacare.models.Medication
+import pt.upca.vendanzacare.models.MedicationOverlap
+import pt.upca.vendanzacare.models.ScheduledDose
+
+object MedicationRules {
+
+    const val MINUTES_PER_DAY = 24 * 60
+
+    /** Result of reading what someone typed into the time field. */
+    data class ParsedTimes(val times: List<Int>, val invalid: List<String>) {
+        val allValid: Boolean get() = invalid.isEmpty() && times.isNotEmpty()
+    }
+
+    /** Accepts `8`, `08:00`, `8h`, `8h30`, `14.30`, `0800`. Returns minutes of day, or null. */
+    fun parseTime(token: String): Int? {
+        var t = token.trim().lowercase(Locale.ROOT)
+        if (t.isEmpty()) return null
+        if (t.endsWith("h")) t = t.dropLast(1)
+        // Normalise alternate time separators before parsing hours and minutes.
+        t = t.replace('h', ':').replace('.', ':')
+        if (t.isEmpty()) return null
+
+        val parts = t.split(':')
+        if (parts.size == 1) {
+            val d = parts[0]
+            if (d.isEmpty() || !d.all { it.isDigit() }) return null
+            return if (d.length == 4) {
+                val h = d.substring(0, 2).toIntOrNull() ?: return null
+                val m = d.substring(2, 4).toIntOrNull() ?: return null
+                valid(h, m)
+            } else {
+                valid(d.toIntOrNull() ?: return null, 0)
+            }
+        }
+        if (parts.size != 2) return null
+        val hs = parts[0]
+        val ms = parts[1]
+        if (hs.isEmpty() || ms.isEmpty()) return null
+        if (!hs.all { it.isDigit() } || !ms.all { it.isDigit() }) return null
+        return valid(hs.toIntOrNull() ?: return null, ms.toIntOrNull() ?: return null)
+    }
+
+    private fun valid(h: Int, m: Int): Int? =
+        if (h in 0..23 && m in 0..59) h * 60 + m else null
+
+    fun parseTimes(input: String): ParsedTimes {
+        val tokens = input.split(',', ';', '\n', '\t', ' ')
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+        val times = mutableListOf<Int>()
+        val invalid = mutableListOf<String>()
+        for (t in tokens) {
+            val m = parseTime(t)
+            if (m == null) invalid += t else times += m
+        }
+        return ParsedTimes(times.distinct().sorted(), invalid)
+    }
+
+    fun formatTime(minute: Int): String {
+        val h = (minute / 60) % 24
+        val m = minute % 60
+        return String.format(Locale.ROOT, "%02d:%02d", h, m)
+    }
+
+    /** Minutes until [time], wrapping to tomorrow if the time has passed. */
+    fun minutesUntil(currentMinute: Int, time: Int): Int =
+        if (time >= currentMinute) time - currentMinute else time + MINUTES_PER_DAY - currentMinute
+
+    /** Skip today's [takenDoses] by [doseKey]. If no dose remains, return tomorrow's first scheduled dose. */
+    fun nextDose(medications: List<Medication>, currentMinute: Int, takenDoses: Set<String> = emptySet()): ScheduledDose? {
+        val candidates = medications.flatMap { m -> m.times.map { h -> ScheduledDose(m, h) } }
+        if (candidates.isEmpty()) return null
+        val today = candidates
+            .filter { it.time >= currentMinute && doseKey(it.medication.id, it.time) !in takenDoses }
+            .minByOrNull { it.time }
+        if (today != null) return today
+        return candidates.minByOrNull { it.time }?.copy(tomorrow = true)
+    }
+
+    const val MISSED_DOSE_WINDOW = 180
+
+    fun doseKey(medicationId: String, time: Int): String = "$medicationId@$time"
+
+    fun missedDose(
+        medications: List<Medication>,
+        currentMinute: Int,
+        takenDoses: Set<String>,
+        window: Int = MISSED_DOSE_WINDOW,
+    ): Pair<Int, List<Medication>>? =
+        medications
+            .flatMap { m -> m.times.map { h -> h to m } }
+            .filter { (h, m) -> h <= currentMinute && currentMinute - h <= window && doseKey(m.id, h) !in takenDoses }
+            .groupBy({ it.first }, { it.second })
+            .minByOrNull { it.key }
+            ?.let { it.key to it.value }
+
+    fun alarmDayOffset(currentMinute: Int, time: Int): Int = if (currentMinute < time) -1 else 0
+
+    /** Keeps digits and an optional leading plus sign for the dialer. */
+    fun dialableNumber(number: String): String {
+        val cleaned = number.trim().filter { it.isDigit() || it == '+' }
+        return if (cleaned.startsWith('+')) "+" + cleaned.drop(1).replace("+", "") else cleaned.replace("+", "")
+    }
+
+    /** Accepts numbers with at least three digits, including 112. */
+    fun isValidNumber(number: String): Boolean = dialableNumber(number).count { it.isDigit() } >= 3
+
+    /** A numeric strength or unit marks the end of the ingredient name. */
+    private val DOSE = Regex("^[0-9]+([.,][0-9]+)?(mg|g|mcg|ug|ml|ui|%)?$")
+    private val UNITS = setOf(
+        "mg", "g", "mcg", "ug", "ml", "ui", "comp", "comprimido", "comprimidos", "capsula", "capsulas",
+        "gotas", "saqueta", "saquetas", "xarope", "injetavel",
+    )
+
+    /** Ignore salt names and connecting words when comparing ingredients. */
+    private val SALTS = setOf(
+        "de", "do", "da", "cloridrato", "dicloridrato", "bromidrato", "sulfato", "maleato", "besilato",
+        "tartarato", "fumarato", "succinato", "sodico", "potassico", "calcico", "magnesico",
+    )
+
+    fun activeIngredients(name: String, dictionary: BrandDictionary): List<String> =
+        name.split('+', '/', ',', ';')
+            .flatMap { part -> ingredientsInPart(part, dictionary) }
+            .distinct()
+
+    private fun ingredientsInPart(part: String, dictionary: BrandDictionary): List<String> {
+        val words = normalize(part)
+            .replace(Regex("[^a-z0-9%\\s-]"), " ")
+            .split(Regex("\\s+"))
+            .filter { it.isNotEmpty() }
+        if (words.isEmpty()) return emptyList()
+
+        dictionary.brand(words)?.let { return it }
+
+        val name = words
+            .takeWhile { !DOSE.matches(it) && it !in UNITS }
+            .filter { p -> p.any { it.isLetter() } && p !in SALTS }
+        return if (name.isEmpty()) emptyList() else listOf(name.joinToString(" "))
+    }
+
+    private fun commonIngredient(x: String, y: String): String? {
+        val a = x.split(' ')
+        val b = y.split(' ')
+        val (shorter, longer) = if (a.size <= b.size) a to b else b to a
+        return if (longer.take(shorter.size) == shorter) shorter.joinToString(" ") else null
+    }
+
+    fun normalize(text: String): String =
+        Normalizer.normalize(text.lowercase(Locale.ROOT), Normalizer.Form.NFD)
+            .replace(Regex("\\p{Mn}+"), "")
+
+    fun findOverlaps(medications: List<Medication>, dictionary: BrandDictionary): List<MedicationOverlap> {
+        val ingredients = medications.map { activeIngredients(it.name, dictionary) }
+        val result = mutableListOf<MedicationOverlap>()
+        for (i in medications.indices) {
+            for (j in i + 1 until medications.size) {
+                val common = ingredients[i].firstNotNullOfOrNull { p ->
+                    ingredients[j].firstNotNullOfOrNull { q -> commonIngredient(p, q) }
+                } ?: continue
+                result += MedicationOverlap(medications[i], medications[j], common, dictionary.displayLabel(common))
+            }
+        }
+        return result
+    }
+
+    /** The list to show or read to a professional on this device. */
+    fun listText(medications: List<Medication>, heading: String = "A minha medicação"): String {
+        if (medications.isEmpty()) return ""
+        val sb = StringBuilder(heading.trim()).append("\n\n")
+        for (m in medications.sortedBy { normalize(it.name) }) {
+            sb.append("• ").append(m.name)
+            for (field in listOf(m.activeIngredient, m.strength, m.form).filter(String::isNotBlank)) sb.append(" — ").append(field)
+            if (m.dose.isNotBlank()) sb.append(" — ").append(m.dose)
+            if (m.times.isNotEmpty()) sb.append(" — ").append(m.times.joinToString(", ") { formatTime(it) })
+            if (m.note.isNotBlank()) sb.append(" — ").append(m.note)
+            sb.append('\n')
+        }
+        return sb.toString().trim()
+    }
+
+    /** Formats the weekday, day and month using Lisbon time by default. */
+    fun todayLabel(millis: Long, locale: String = "pt-PT", zone: String = "Europe/Lisbon"): String {
+        val format = SimpleDateFormat("EEEE, d 'de' MMMM", Locale.forLanguageTag(locale))
+        format.timeZone = java.util.TimeZone.getTimeZone(zone)
+        return format.format(Date(millis)).replaceFirstChar { it.uppercase(Locale.forLanguageTag(locale)) }
+    }
+
+    /** Converts `yyyy-MM-dd` to `dd/MM/yyyy` and preserves the input if parsing fails. */
+    fun formatDate(iso: String): String = runCatching {
+        val input = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).apply {
+            timeZone = java.util.TimeZone.getTimeZone("UTC")
+            // Reject impossible dates instead of rolling them into the next month.
+            isLenient = false
+        }
+        val output = SimpleDateFormat("dd/MM/yyyy", Locale.ROOT).apply {
+            timeZone = java.util.TimeZone.getTimeZone("UTC")
+        }
+        output.format(input.parse(iso) ?: return iso)
+    }.getOrDefault(iso)
+}

@@ -1,0 +1,210 @@
+package pt.upca.vendanzacare.ui.questions
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+import pt.upca.vendanzacare.domain.QuestionMatcher
+import pt.upca.vendanzacare.models.Question
+import pt.upca.vendanzacare.ui.components.AppIcons
+import pt.upca.vendanzacare.ui.components.ConsultationList
+import pt.upca.vendanzacare.ui.components.GroupedCard
+import pt.upca.vendanzacare.ui.components.Header
+import pt.upca.vendanzacare.ui.components.ListenButton
+import pt.upca.vendanzacare.ui.components.PageMargin
+import pt.upca.vendanzacare.ui.components.PrimaryButton
+import pt.upca.vendanzacare.ui.components.SecondaryButton
+import pt.upca.vendanzacare.ui.components.SectionTitle
+import pt.upca.vendanzacare.ui.components.sideStripe
+import pt.upca.vendanzacare.ui.theme.BlueTone
+import pt.upca.vendanzacare.ui.theme.DividerColor
+import pt.upca.vendanzacare.ui.theme.MidnightBlue
+import pt.upca.vendanzacare.ui.theme.Paper
+import pt.upca.vendanzacare.ui.theme.SecondaryText
+import pt.upca.vendanzacare.ui.theme.VendanzaBlue
+import pt.upca.vendanzacare.ui.util.LocalAppStrings
+
+@Composable
+fun QuestionsView(
+    questions: List<Question>,
+    selected: Set<String>,
+    onToggle: (String) -> Unit,
+    onClear: () -> Unit,
+    onBack: () -> Unit,
+) {
+    val t = LocalAppStrings.current
+    val groups = questions.groupBy { it.topic }
+
+    var query by remember { mutableStateOf("") }
+    var answer by remember { mutableStateOf("") }
+    var showList by remember { mutableStateOf(false) }
+    val selectedQuestions = questions.filter { it.id in selected }.map { it.text to "" }
+    if (showList) ConsultationList(t.questionsForProfessionals, selectedQuestions) { showList = false }
+
+    Column(Modifier.fillMaxSize()) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
+            contentPadding = PaddingValues(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            item {
+                Header(t.questions, onBack) {
+                    ListenButton((listOf(t.questionsIntro, answer) + questions.map { it.text }).joinToString(". "), "perguntas")
+                }
+            }
+            item {
+                GroupedCard(
+                    modifier = Modifier.padding(horizontal = PageMargin),
+                    color = BlueTone.background,
+                    borderColor = VendanzaBlue.copy(alpha = 0.25f),
+                ) {
+                    Column(Modifier.padding(18.dp)) {
+                        SectionTitle(t.searchAnswers)
+                        Spacer(Modifier.height(12.dp))
+                        OutlinedTextField(
+                            query,
+                            { query = it; answer = "" },
+                            Modifier.fillMaxWidth(),
+                            textStyle = MaterialTheme.typography.bodyLarge,
+                            label = { Text(t.questionField, style = MaterialTheme.typography.bodyMedium) },
+                            // Keep the input distinct from the tinted header.
+                            colors = OutlinedTextFieldDefaults.colors(
+                                unfocusedContainerColor = Paper,
+                                focusedContainerColor = Paper,
+                            ),
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        SecondaryButton(
+                            t.search,
+                            {
+                                val result = QuestionMatcher.search(query, questions)
+                                answer = result ?: t.noAnswer
+                            },
+                            modifier = Modifier,
+                            enabled = query.isNotBlank(),
+                        )
+                        if (answer.isNotBlank()) {
+                            Spacer(Modifier.height(12.dp))
+                            Surface(
+                                color = Paper,
+                                shape = MaterialTheme.shapes.small,
+                                border = BorderStroke(1.dp, VendanzaBlue.copy(alpha = 0.25f)),
+                            ) {
+                                Column(
+                                    Modifier.fillMaxWidth().padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Text(t.answerTitle, style = MaterialTheme.typography.titleSmall, color = BlueTone.ink)
+                                    Text(answer, style = MaterialTheme.typography.bodyLarge)
+                                    ListenButton(answer, "resposta")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            item {
+                Column(Modifier.padding(start = PageMargin, end = PageMargin, top = 8.dp)) {
+                    SectionTitle(t.consultationTitle)
+                    Text(t.questionsIntro, style = MaterialTheme.typography.bodyMedium, color = SecondaryText)
+                }
+            }
+            for ((topic, list) in groups) {
+                item(key = "tema-$topic") {
+                    Text(topic, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(horizontal = PageMargin))
+                }
+                item(key = "lista-$topic") {
+                    GroupedCard(Modifier.padding(horizontal = PageMargin)) {
+                        list.forEachIndexed { i, question ->
+                            if (i > 0) HorizontalDivider(color = DividerColor)
+                            QuestionRow(
+                                text = question.text,
+                                chosen = question.id in selected,
+                                onToggle = { onToggle(question.id) },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        if (selected.isNotEmpty()) {
+            Surface(color = Paper) {
+                Column {
+                    HorizontalDivider(color = DividerColor)
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = PageMargin, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        PrimaryButton(t.questionCount(selected.size), { showList = true }, Modifier.weight(1f))
+                        TextButton(onClick = onClear, modifier = Modifier.heightIn(min = 56.dp)) {
+                            Text(t.clearList, style = MaterialTheme.typography.labelLarge)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** A full-width, checkable question row with a side stripe for the selected state. */
+@Composable
+private fun QuestionRow(text: String, chosen: Boolean, onToggle: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (chosen) Modifier.background(BlueTone.background) else Modifier)
+            .then(if (chosen) Modifier.sideStripe(VendanzaBlue, 4.dp) else Modifier)
+            .toggleable(value = chosen, role = Role.Checkbox, onValueChange = { onToggle() })
+            .heightIn(min = 60.dp)
+            .padding(start = if (chosen) 14.dp else 18.dp, end = 18.dp, top = 12.dp, bottom = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Surface(
+            shape = MaterialTheme.shapes.extraSmall,
+            color = if (chosen) BlueTone.ink else Paper,
+            border = if (chosen) null else BorderStroke(2.dp, SecondaryText),
+            modifier = Modifier.size(28.dp),
+        ) {
+            if (chosen) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(AppIcons.Check, contentDescription = null, tint = Paper, modifier = Modifier.size(20.dp))
+                }
+            }
+        }
+        Spacer(Modifier.width(14.dp))
+        Text(text, style = MaterialTheme.typography.bodyLarge, color = MidnightBlue, modifier = Modifier.weight(1f))
+    }
+}

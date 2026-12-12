@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The only folder the FileProvider exposes: the app's own packaging photos (dados/Fotos.kt).
-     The camera app gets a one-off write grant to a single file in it; nothing else is reachable. -->
+<!-- FileProvider paths for confirmed photos and cached drafts managed by services/local/PhotoStorage.kt. -->
 <paths>
     <files-path name="fotos" path="fotos/" />
     <cache-path name="rascunhos" path="fotos/" />

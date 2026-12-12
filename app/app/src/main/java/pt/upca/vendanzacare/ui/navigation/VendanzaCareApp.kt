@@ -1,0 +1,295 @@
+package pt.upca.vendanzacare.ui.navigation
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import pt.upca.vendanzacare.domain.CalendarUtils
+import pt.upca.vendanzacare.repositories.ResultWrapper
+import pt.upca.vendanzacare.ui.account.AccountView
+import pt.upca.vendanzacare.ui.components.LocalPhotos
+import pt.upca.vendanzacare.ui.contacts.ContactsView
+import pt.upca.vendanzacare.ui.contacts.ContactsViewModel
+import pt.upca.vendanzacare.ui.guides.GuidesViewContent
+import pt.upca.vendanzacare.ui.guides.GuidesViewModel
+import pt.upca.vendanzacare.ui.guides.detail.GuideDetailView
+import pt.upca.vendanzacare.ui.home.HomeView
+import pt.upca.vendanzacare.ui.medication.MedicationListView
+import pt.upca.vendanzacare.ui.medication.MedicationViewModel
+import pt.upca.vendanzacare.ui.medication.detail.MedicationDetailView
+import pt.upca.vendanzacare.ui.questions.QuestionsView
+import pt.upca.vendanzacare.ui.session.SessionViewModel
+import pt.upca.vendanzacare.ui.settings.SettingsView
+import pt.upca.vendanzacare.ui.theme.VendanzaCareTheme
+import pt.upca.vendanzacare.ui.util.LocalAppStrings
+import pt.upca.vendanzacare.ui.util.LocalTtsReader
+import pt.upca.vendanzacare.ui.util.rememberTtsReader
+import pt.upca.vendanzacare.ui.util.stringsFor
+
+private const val ENTER_MS = 180
+
+private const val EXIT_MS = 120
+
+private const val ARG_ID = "id"
+
+private const val NEW = "novo"
+
+@Composable
+fun VendanzaCareApp() {
+    val session: SessionViewModel = hiltViewModel()
+    val result by session.state.collectAsStateWithLifecycle()
+    when (val state = result) {
+        ResultWrapper.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator()
+        }
+        is ResultWrapper.Error -> Text(LocalAppStrings.current.messageFor(state.reason))
+        is ResultWrapper.Success -> key(state.data.uid) { UserNavigation(session, state.data) }
+    }
+}
+
+@Composable
+private fun UserNavigation(
+    session: SessionViewModel,
+    state: SessionViewModel.SessionState,
+) {
+    val context = LocalContext.current
+    val uid = state.uid
+    val photos = remember(uid) { session.photosFor(uid) }
+    val reader = rememberTtsReader()
+
+    val medication: MedicationViewModel = hiltViewModel()
+    LifecycleResumeEffect(medication) {
+        medication.refreshDay()
+        onPauseOrDispose { }
+    }
+    LaunchedEffect(medication) {
+        while (true) {
+            delay(30_000)
+            medication.refreshDay()
+        }
+    }
+    val contactsViewModel: ContactsViewModel = hiltViewModel()
+    val guidesViewModel: GuidesViewModel = hiltViewModel()
+    val medicationState by medication.state.collectAsStateWithLifecycle()
+    val contactsState by contactsViewModel.state.collectAsStateWithLifecycle()
+    val guideResult by guidesViewModel.state.collectAsStateWithLifecycle()
+    val guides = (guideResult as? ResultWrapper.Success)?.data
+
+    val data = (medicationState as? ResultWrapper.Success)?.data?.takeIf { it.uid == uid }
+    val medications = data?.list.orEmpty()
+    val strings = stringsFor(state.language)
+
+    LaunchedEffect(data != null, medications) {
+        if (data == null) return@LaunchedEffect
+        withContext(Dispatchers.IO) { photos.clear(medications.map { it.photo }) }
+    }
+
+    val requestNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    LaunchedEffect(Unit) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) requestNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    val messages = remember { SnackbarHostState() }
+    val readError = listOf(medicationState, contactsState, guideResult)
+        .filterIsInstance<ResultWrapper.Error>().firstOrNull()?.reason
+    LaunchedEffect(readError) {
+        readError?.let { messages.showSnackbar(strings.messageFor(it)) }
+    }
+    val error by medication.error.collectAsStateWithLifecycle()
+    val notice by contactsViewModel.notice.collectAsStateWithLifecycle()
+    LaunchedEffect(error) {
+        error?.let {
+            messages.showSnackbar(strings.messageFor(it))
+            medication.clearError()
+        }
+    }
+    LaunchedEffect(notice) {
+        notice?.let {
+            messages.showSnackbar(strings.messageFor(it))
+            contactsViewModel.clearNotice()
+        }
+    }
+    val nav = rememberNavController()
+    val input by nav.currentBackStackEntryAsState()
+    val route = input?.destination?.route
+
+    LaunchedEffect(route) { reader.stop() }
+
+    fun switchTab(destination: String) {
+        nav.navigate(destination) {
+            popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+
+    VendanzaCareTheme(scale = state.scale) {
+        CompositionLocalProvider(
+            LocalPhotos provides photos,
+            LocalTtsReader provides reader,
+            LocalAppStrings provides strings,
+        ) {
+            Scaffold(
+                containerColor = MaterialTheme.colorScheme.background,
+                snackbarHost = { SnackbarHost(messages) },
+                bottomBar = {
+                    if (route != null && route in Screen.base) {
+                        BottomNavBar(route = route, strings = strings, onChange = { switchTab(it) })
+                    }
+                },
+            ) { insets ->
+                // Wait for medication state belonging to the active user before showing the navigation graph.
+                if (medicationState is ResultWrapper.Loading || (medicationState is ResultWrapper.Success && data == null)) {
+                    Box(Modifier.fillMaxSize().padding(insets), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
+                    }
+                    return@Scaffold
+                }
+                NavHost(
+                    navController = nav,
+                    startDestination = Screen.Home.route,
+                    modifier = Modifier.padding(insets),
+                    enterTransition = { fadeIn(tween(ENTER_MS)) },
+                    exitTransition = { fadeOut(tween(EXIT_MS)) },
+                    popEnterTransition = { fadeIn(tween(ENTER_MS)) },
+                    popExitTransition = { fadeOut(tween(EXIT_MS)) },
+                ) {
+                    composable(Screen.Home.route) {
+                        HomeView(
+                            medications = medications,
+                            name = state.name,
+                            onOpenMedications = { switchTab(Screen.Medications.route) },
+                            onOpenQuestions = { nav.navigate(Screen.Questions.route) },
+                            onAddMedication = { nav.navigate(Screen.Medication.path(NEW)) },
+                            onOpenContacts = { nav.navigate(Screen.Contacts.route) },
+                            takenDoses = data?.takenDoses.orEmpty(),
+                            day = data?.day ?: CalendarUtils.day(),
+                            onMarkDose = { day, ids, time, taken ->
+                                medication.markDose(day, ids, time, taken)
+                            },
+                        )
+                    }
+
+                    composable(Screen.Contacts.route) {
+                        ContactsView(
+                            readContact = contactsViewModel::readPickedContact,
+                            contacts = (contactsState as? ResultWrapper.Success)?.data?.takeIf { it.uid == uid }?.contacts.orEmpty(),
+                            onSave = { contactsViewModel.save(it) },
+                            onDelete = { contactsViewModel.delete(it) },
+                            onBack = { nav.popBackStack() },
+                        )
+                    }
+
+                    composable(Screen.Guides.route) {
+                        GuidesViewContent(
+                            guides = guides?.guides.orEmpty(),
+                            onOpen = { nav.navigate(Screen.GuideModule.path(it)) },
+                        )
+                    }
+
+                    composable(Screen.GuideModule.route) { arguments ->
+                        val id = arguments.arguments?.getString(ARG_ID).orEmpty()
+                        GuideDetailView(
+                            videoPath = guidesViewModel::videoPath,
+                            guide = guides?.guides?.firstOrNull { it.id == id },
+                            onBack = { nav.popBackStack() },
+                            onOpenQuestions = { nav.navigate(Screen.Questions.route) },
+                        )
+                    }
+
+                    composable(Screen.Medications.route) {
+                        MedicationListView(
+                            medications = medications,
+                            overlaps = data?.overlaps.orEmpty(),
+                            name = state.name,
+                            dateOfBirth = state.dateOfBirth,
+                            onAdd = { nav.navigate(Screen.Medication.path(NEW)) },
+                            onOpen = { nav.navigate(Screen.Medication.path(it)) },
+                        )
+                    }
+
+                    composable(Screen.Medication.route) { arguments ->
+                        val id = arguments.arguments?.getString(ARG_ID).orEmpty()
+                        MedicationDetailView(
+                            medication = if (id == NEW) null else medications.firstOrNull { it.id == id },
+                            onSave = { medication.save(it) },
+                            onDelete = { medication.delete(it) },
+                            onBack = { nav.popBackStack() },
+                        )
+                    }
+
+                    composable(Screen.Questions.route) {
+                        QuestionsView(
+                            questions = guides?.questions.orEmpty(),
+                            selected = state.selected,
+                            onToggle = { id -> session.toggleQuestion(id) },
+                            onClear = { session.clearQuestions() },
+                            onBack = { nav.popBackStack() },
+                        )
+                    }
+
+                    composable(Screen.Account.route) {
+                        AccountView(onBack = { nav.popBackStack() })
+                    }
+
+                    composable(Screen.Settings.route) {
+                        SettingsView(
+                            guest = state.guest,
+                            email = state.email,
+                            onOpenAccount = { nav.navigate(Screen.Account.route) },
+                            scale = state.scale,
+                            onScaleChange = { session.saveScale(it) },
+                            language = state.language,
+                            onLanguageChange = { session.saveLanguage(it) },
+                            name = state.name,
+                            onNameChange = { session.saveName(it) },
+                            dateOfBirth = state.dateOfBirth,
+                            onBirthDateChange = { session.saveBirthDate(it) },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

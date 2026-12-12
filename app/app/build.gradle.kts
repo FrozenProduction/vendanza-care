@@ -2,7 +2,7 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.google.services) apply false
-    // PDM architecture: KSP generates the Room DAO implementations and the Hilt graph; Hilt injects them.
+    // KSP runs the Room and Hilt processors.
     alias(libs.plugins.ksp)
     alias(libs.plugins.hilt)
 }
@@ -17,7 +17,7 @@ android {
 
     defaultConfig {
         applicationId = "pt.upca.vendanzacare"
-        // Android 7.0 — the oldest version still plausible on the hand-me-down phones the brief describes
+        // Android 7.0
         minSdk = 24
         targetSdk = 37
         versionCode = 1
@@ -28,13 +28,11 @@ android {
 
     buildTypes {
         release {
-            // R8 shrinks and optimises the code; Compose without it (or in a debug build) is visibly slower,
-            // which is what "the app is slow" on a real phone usually is.
+            // Enable R8 optimisation for release builds.
             optimization {
                 enable = true
             }
-            // Signed with this machine's debug key so the release build can be installed on a test phone
-            // straight from Android Studio. Swap for a real keystore before any store upload.
+            // Local test builds use the debug key. Configure release signing before distribution.
             signingConfig = signingConfigs.getByName("debug")
         }
     }
@@ -47,8 +45,7 @@ android {
     }
 }
 
-// Room's generated code is checked against the schema at build time; without this the compiler only warns and
-// a query/column mismatch shows up at runtime instead.
+// Room uses this directory when schema export is enabled.
 ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
 }
@@ -56,6 +53,7 @@ ksp {
 dependencies {
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.auth)
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.10.2")
     implementation(libs.firebase.firestore)
     implementation(libs.mlkit.text)
     implementation(platform(libs.androidx.compose.bom))
@@ -68,16 +66,16 @@ dependencies {
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
-    // ViewModel + collectAsStateWithLifecycle: the MVVM half of the architecture
+    // Lifecycle-aware collection of ViewModel state in Compose.
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
 
-    // Dagger Hilt: the injection graph the PDM architecture asks for
+    // Hilt dependency injection.
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
     implementation(libs.androidx.hilt.navigation.compose)
 
-    // Android Room: the local database, replacing the SharedPreferences JSON blobs
+    // Room persistence for medication, doses and contacts.
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)
     ksp(libs.androidx.room.compiler)

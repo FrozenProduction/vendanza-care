@@ -3,6 +3,9 @@
 Os PDFs do docente e os dois textos de leitura obrigatória não estão neste repositório, por serem material
 de terceiros. Ficam com as notas do projeto, fora daqui. Este ficheiro resume o que cada um diz.
 
+O âmbito descrito é o do enunciado original. A [análise do PA03](PA03-funcionalidades-e-conflitos.md)
+regista as escolhas da equipa. A [arquitetura](../architecture.md) descreve a implementação atual.
+
 - PA00, apresentação: regras e avaliação da UC.
 - PA01, apresentação do projeto: tema e equipas.
 - PA02, iniciação: a proposta de sistema (abaixo).

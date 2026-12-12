@@ -1,124 +1,142 @@
 package pt.upca.vendanzacare
 
 import android.content.Context
-import android.net.Uri
+import com.google.firebase.FirebaseApp
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreSettings
+import com.google.firebase.firestore.PersistentCacheSettings
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
-import org.json.JSONObject
-import pt.upca.vendanzacare.dados.auth.AuthRepository
-import pt.upca.vendanzacare.dados.bd.ArranqueDados
-import pt.upca.vendanzacare.dados.bd.ContactoDao
-import pt.upca.vendanzacare.dados.bd.MedicamentoDao
-import pt.upca.vendanzacare.dados.bd.TomaDao
-import pt.upca.vendanzacare.dados.bd.VendanzaDatabase
-import pt.upca.vendanzacare.dados.repositorios.AssetsConteudoRepositorio
-import pt.upca.vendanzacare.dados.repositorios.RoomContactoRepositorio
-import pt.upca.vendanzacare.dados.repositorios.RoomMedicamentoRepositorio
-import pt.upca.vendanzacare.dados.repositorios.RoomTomaRepositorio
-import pt.upca.vendanzacare.dados.repositorios.SharedPreferencesRepositorio
-import pt.upca.vendanzacare.dominio.DicionarioMarcas
-import pt.upca.vendanzacare.dominio.LinhaOcr
-import pt.upca.vendanzacare.dominio.repositorios.ContactoRepositorio
-import pt.upca.vendanzacare.dominio.repositorios.ConteudoRepositorio
-import pt.upca.vendanzacare.dominio.repositorios.MedicamentoRepositorio
-import pt.upca.vendanzacare.dominio.repositorios.PreferenciasRepositorio
-import pt.upca.vendanzacare.dominio.repositorios.TomaRepositorio
-import pt.upca.vendanzacare.ia.LeitorCaixaOcr
 import javax.inject.Singleton
+import pt.upca.vendanzacare.database.ContactDao
+import pt.upca.vendanzacare.database.DatabaseBootstrap
+import pt.upca.vendanzacare.database.DoseDao
+import pt.upca.vendanzacare.database.MedicationDao
+import pt.upca.vendanzacare.database.VendanzaDatabase
+import pt.upca.vendanzacare.domain.BrandDictionary
+import pt.upca.vendanzacare.repositories.AssetsContentRepository
+import pt.upca.vendanzacare.repositories.AuthRepository
+import pt.upca.vendanzacare.repositories.ContactPickerReader
+import pt.upca.vendanzacare.repositories.ContactRepository
+import pt.upca.vendanzacare.repositories.ContentRepository
+import pt.upca.vendanzacare.repositories.DoseRepository
+import pt.upca.vendanzacare.repositories.FirebaseAuthRepository
+import pt.upca.vendanzacare.repositories.LocalPhotoRepository
+import pt.upca.vendanzacare.repositories.MedicationRepository
+import pt.upca.vendanzacare.repositories.OcrReader
+import pt.upca.vendanzacare.repositories.OfflineGuestAuthRepository
+import pt.upca.vendanzacare.repositories.PhotoRepository
+import pt.upca.vendanzacare.repositories.PreferencesRepository
+import pt.upca.vendanzacare.repositories.ReminderScheduler
+import pt.upca.vendanzacare.repositories.RoomContactRepository
+import pt.upca.vendanzacare.repositories.RoomDoseRepository
+import pt.upca.vendanzacare.repositories.RoomMedicationRepository
+import pt.upca.vendanzacare.repositories.SharedPreferencesRepository
+import pt.upca.vendanzacare.services.local.AssetsContentParser
+import pt.upca.vendanzacare.services.local.PhoneContactsReader
+import pt.upca.vendanzacare.services.ocr.MlKitBoxOcrReader
+import pt.upca.vendanzacare.services.reminders.AlarmReminderScheduler
 
-/**
- * Single Hilt Dependency Injection module for VendanzaCare (Clean Architecture composition root).
- *
- * Provides the Room database & DAOs, Repositories (Room, SharedPreferences, Assets, Auth),
- * and the on-device ML Kit OCR reader + INFARMED brand dictionary.
- */
 @Module
 @InstallIn(SingletonComponent::class)
 object AppModule {
 
-    /** Seam for testing OCR without ML Kit. */
-    fun interface LeitorOcr {
-        fun ler(foto: Uri): List<LinhaOcr>
-    }
+    @Provides
+    fun providePhotos(@ApplicationContext context: Context): PhotoRepository.Factory =
+        PhotoRepository.Factory { userId -> LocalPhotoRepository(context, userId) }
 
-    // --- Room Database & DAOs ---
+    @Provides
+    fun provideContactPicker(@ApplicationContext context: Context): ContactPickerReader =
+        ContactPickerReader { uri -> PhoneContactsReader.read(context, uri) }
+
+    @Provides
+    fun provideReminderScheduler(scheduler: AlarmReminderScheduler): ReminderScheduler = scheduler
 
     @Provides
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): VendanzaDatabase =
-        VendanzaDatabase.obter(context)
+        VendanzaDatabase.getInstance(context)
 
     @Provides
-    fun provideMedicamentoDao(bd: VendanzaDatabase): MedicamentoDao = bd.medicamentos()
+    fun provideMedicationDao(database: VendanzaDatabase): MedicationDao = database.medications()
 
     @Provides
-    fun provideTomaDao(bd: VendanzaDatabase): TomaDao = bd.tomas()
+    fun provideDoseDao(database: VendanzaDatabase): DoseDao = database.doses()
 
     @Provides
-    fun provideContactoDao(bd: VendanzaDatabase): ContactoDao = bd.contactos()
+    fun provideContactDao(database: VendanzaDatabase): ContactDao = database.contacts()
 
-    // --- Repositories (Single Source of Truth) ---
-
-    @Provides
-    @Singleton
-    fun provideMedicamentoRepositorio(
-        dao: MedicamentoDao,
-        arranque: ArranqueDados,
-    ): MedicamentoRepositorio = RoomMedicamentoRepositorio(dao, arranque)
+    // Room repositories share the same database and migration coordinator.
 
     @Provides
     @Singleton
-    fun provideTomaRepositorio(
-        dao: TomaDao,
-        arranque: ArranqueDados,
-    ): TomaRepositorio = RoomTomaRepositorio(dao, arranque)
+    fun provideMedicationRepository(
+        dao: MedicationDao,
+        bootstrap: DatabaseBootstrap,
+    ): MedicationRepository = RoomMedicationRepository(dao, bootstrap)
 
     @Provides
     @Singleton
-    fun provideContactoRepositorio(
-        dao: ContactoDao,
-        arranque: ArranqueDados,
-    ): ContactoRepositorio = RoomContactoRepositorio(dao, arranque)
+    fun provideDoseRepository(
+        dao: DoseDao,
+        bootstrap: DatabaseBootstrap,
+    ): DoseRepository = RoomDoseRepository(dao, bootstrap)
 
     @Provides
     @Singleton
-    fun providePreferenciasRepositorio(
+    fun provideContactRepository(
+        dao: ContactDao,
+        bootstrap: DatabaseBootstrap,
+    ): ContactRepository = RoomContactRepository(dao, bootstrap)
+
+    @Provides
+    @Singleton
+    fun providePreferencesRepository(
         @ApplicationContext context: Context,
-    ): PreferenciasRepositorio = SharedPreferencesRepositorio(context)
+    ): PreferencesRepository = SharedPreferencesRepository(context)
 
     @Provides
     @Singleton
-    fun provideConteudoRepositorio(
+    fun provideContentRepository(
         @ApplicationContext context: Context,
-    ): ConteudoRepositorio = AssetsConteudoRepositorio(context)
+    ): ContentRepository = AssetsContentRepository(context)
 
     @Provides
     @Singleton
-    fun provideAuthRepository(
-        @ApplicationContext context: Context,
-    ): AuthRepository = AuthRepository.obter(context)
-
-    // --- On-Device OCR & Brand Dictionary ---
+    fun provideFirebaseAuth(@ApplicationContext context: Context): FirebaseAuth? =
+        defaultFirebaseApp(context)?.let { FirebaseAuth.getInstance(it) }
 
     @Provides
-    fun provideLeitorOcr(@ApplicationContext context: Context): LeitorOcr = LeitorOcr { foto ->
-        LeitorCaixaOcr.ler(context, foto)
+    @Singleton
+    fun provideFirestore(@ApplicationContext context: Context): FirebaseFirestore? =
+        defaultFirebaseApp(context)?.let { app ->
+            FirebaseFirestore.getInstance(app).apply {
+                firestoreSettings = FirebaseFirestoreSettings.Builder()
+                    .setLocalCacheSettings(PersistentCacheSettings.newBuilder().build()).build()
+            }
+        }
+
+    private fun defaultFirebaseApp(context: Context) =
+        FirebaseApp.getApps(context).firstOrNull { it.name == FirebaseApp.DEFAULT_APP_NAME }
+
+    @Provides
+    @Singleton
+    fun provideAuthRepository(auth: FirebaseAuth?, firestore: FirebaseFirestore?): AuthRepository =
+        if (auth != null && firestore != null) FirebaseAuthRepository(auth, firestore) else OfflineGuestAuthRepository()
+
+    // On-device OCR and the bundled brand dictionary.
+
+    @Provides
+    fun provideOcrReader(@ApplicationContext context: Context): OcrReader = OcrReader { photo ->
+        MlKitBoxOcrReader.read(context, photo)
     }
 
     @Provides
     @Singleton
-    fun provideDicionarioMarcas(@ApplicationContext context: Context): DicionarioMarcas = DicionarioMarcas(
-        runCatching {
-            val json = JSONObject(
-                context.assets.open("medicamentos_pt.json").bufferedReader().use { it.readText() },
-            )
-            json.keys().asSequence().associateWith { marca ->
-                val lista = json.getJSONArray(marca)
-                (0 until lista.length()).map(lista::getString)
-            }
-        }.getOrDefault(emptyMap()),
-    )
+    fun provideBrandDictionary(@ApplicationContext context: Context): BrandDictionary =
+        AssetsContentParser.brandDictionary(context)
 }

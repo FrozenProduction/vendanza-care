@@ -1,0 +1,224 @@
+package pt.upca.vendanzacare.ui.guides.detail
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import pt.upca.vendanzacare.models.GuideModule
+import pt.upca.vendanzacare.models.GuideSection
+import pt.upca.vendanzacare.models.GuideVideo
+import pt.upca.vendanzacare.ui.components.AppIcons
+import pt.upca.vendanzacare.ui.components.EmptyState
+import pt.upca.vendanzacare.ui.components.Header
+import pt.upca.vendanzacare.ui.components.HighlightCard
+import pt.upca.vendanzacare.ui.components.ListenButton
+import pt.upca.vendanzacare.ui.components.PageMargin
+import pt.upca.vendanzacare.ui.components.PrimaryButton
+import pt.upca.vendanzacare.ui.components.RoundButton
+import pt.upca.vendanzacare.ui.components.SquareIcon
+import pt.upca.vendanzacare.ui.components.guideIcon
+import pt.upca.vendanzacare.ui.components.guideTone
+import pt.upca.vendanzacare.ui.theme.DividerColor
+import pt.upca.vendanzacare.ui.theme.MidnightBlue
+import pt.upca.vendanzacare.ui.theme.Paper
+import pt.upca.vendanzacare.ui.theme.SecondaryText
+import pt.upca.vendanzacare.ui.theme.Tone
+import pt.upca.vendanzacare.ui.theme.largeText
+import pt.upca.vendanzacare.ui.util.LocalAppStrings
+import pt.upca.vendanzacare.ui.util.LocalTtsReader
+
+/** Local guide, with chapter audio and an optional captioned video. */
+@Composable
+fun GuideDetailView(guide: GuideModule?, videoPath: (GuideVideo) -> String?, onBack: () -> Unit, onOpenQuestions: () -> Unit) {
+    val reader = LocalTtsReader.current
+    val t = LocalAppStrings.current
+    // Stop narration when the guide leaves the composition.
+    DisposableEffect(guide?.id) {
+        onDispose { reader.stop() }
+    }
+
+    if (guide == null) {
+        Column(Modifier.fillMaxWidth()) {
+            Header(title = t.topic, onBack = onBack)
+            EmptyState(
+                title = t.topicMissing,
+                detail = t.topicMissingText,
+                modifier = Modifier.padding(PageMargin),
+            )
+        }
+        return
+    }
+
+    val tone = guideTone(guide.icon)
+
+    LazyColumn(
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(bottom = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(0.dp),
+    ) {
+        item { GuideCover(guide, tone, onBack) }
+
+        guide.video?.let { video ->
+            item { GuideVideoPlayer(videoPath(video), Modifier.padding(start = PageMargin, end = PageMargin, top = 16.dp)) }
+        }
+
+        // Keep all sections on one reading surface.
+        item {
+            Column(
+                Modifier
+                    .padding(start = PageMargin, end = PageMargin, top = 16.dp)
+                    .clip(MaterialTheme.shapes.large)
+                    .background(Paper),
+            ) {
+                guide.sections.forEachIndexed { i, section ->
+                    if (i > 0) HorizontalDivider(color = DividerColor, modifier = Modifier.padding(horizontal = PageMargin))
+                    SectionView(
+                        number = i + 1,
+                        section = section,
+                        key = "${guide.id}-$i",
+                        tone = tone,
+                        modifier = Modifier.padding(horizontal = PageMargin, vertical = 20.dp),
+                    )
+                }
+            }
+        }
+
+        if (guide.action == "perguntas") {
+            item {
+                PrimaryButton(
+                    text = t.chooseQuestions,
+                    onClick = onOpenQuestions,
+                    icon = AppIcons.Question,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = PageMargin, end = PageMargin, top = 18.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun GuideCover(guide: GuideModule, tone: Tone, onBack: () -> Unit) {
+    val t = LocalAppStrings.current
+    Column(Modifier.fillMaxWidth().background(tone.background)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = PageMargin, vertical = 14.dp)) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RoundButton(AppIcons.Back, t.back, onBack)
+                ListenButton(guideText(guide), "${guide.id}-tudo", tone = tone)
+            }
+            Spacer(Modifier.height(14.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (!largeText()) {
+                    SquareIcon(guideIcon(guide.icon), Tone(Paper, tone.ink), size = 44.dp)
+                    Spacer(Modifier.width(14.dp))
+                }
+                Text(
+                    guide.title,
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = MidnightBlue,
+                    modifier = Modifier.weight(1f).semantics { heading() },
+                )
+            }
+            Spacer(Modifier.height(10.dp))
+            Text(guide.summary, style = MaterialTheme.typography.bodyLarge, color = SecondaryText)
+        }
+        // Close the header with the topic colour.
+        Box(Modifier.fillMaxWidth().height(2.dp).background(tone.ink))
+    }
+}
+
+/** A numbered guide section with a high-contrast chapter marker. */
+@Composable
+private fun SectionView(number: Int, section: GuideSection, key: String, tone: Tone, modifier: Modifier = Modifier) {
+    Column(modifier) {
+        Row(verticalAlignment = Alignment.Top) {
+            Box(
+                Modifier
+                    .sizeIn(minWidth = 34.dp, minHeight = 34.dp)
+                    .background(tone.ink, CircleShape)
+                    .padding(horizontal = if (largeText()) 8.dp else 0.dp, vertical = 2.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("$number", style = MaterialTheme.typography.titleSmall, color = Color.White)
+            }
+            Spacer(Modifier.width(14.dp))
+            Text(
+                section.title,
+                style = MaterialTheme.typography.titleLarge,
+                color = MidnightBlue,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(top = 2.dp)
+                    .semantics { heading() },
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+
+        if (section.highlight) {
+            HighlightCard(section.text)
+        } else {
+            Text(section.text, style = MaterialTheme.typography.bodyLarge, color = MidnightBlue)
+        }
+
+        if (section.points.isNotEmpty()) {
+            Spacer(Modifier.height(10.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (point in section.points) {
+                    Row {
+                        Box(
+                            Modifier
+                                .padding(top = 11.dp)
+                                .size(8.dp)
+                                .background(tone.ink, CircleShape),
+                        )
+                        Spacer(Modifier.width(14.dp))
+                        Text(point, style = MaterialTheme.typography.bodyLarge, color = MidnightBlue, modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(16.dp))
+        ListenButton(text = spokenText(section), key = key, tone = tone)
+    }
+}
+
+/** What the phone reads aloud: the title, the body and the bullets, in the order they appear. */
+private fun spokenText(section: GuideSection): String = buildString {
+    append(section.title).append(". ")
+    append(section.text)
+    for (point in section.points) append(" ").append(point).append(".")
+}
+
+private fun guideText(guide: GuideModule): String = buildString {
+    append(guide.title).append(". ").append(guide.summary).append(" ")
+    for (s in guide.sections) append(spokenText(s)).append(" ")
+}
