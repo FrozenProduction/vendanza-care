@@ -11,7 +11,7 @@ import time
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 HERE = Path(__file__).resolve().parent
-MAIN = HERE.parents[1] / "app/app/src/main"
+MAIN = HERE.parents[1] / "app/src/main"
 ILLUSTRATIONS_DIR = HERE / "illustrations"
 VOICE = "pt-PT-RaquelNeural"
 RATE = "-15%"
@@ -270,7 +270,7 @@ def paint_chapter_pill(path, badge, title, max_width=806):
 
 
 def _camera_motion_expr(shot_idx, denom):
-    """Six distinct, clearly perceptible smooth zoom/pan camera moves across 1708x960 source frames."""
+    """Six smooth zoom and pan camera presets for 1708x960 source frames."""
     preset = shot_idx % 6
     if preset == 0:
         return f"z='1.00+0.18*on/{denom}':x='(iw-iw/zoom)*0.50':y='(ih-ih/zoom)*0.42'"
@@ -310,7 +310,7 @@ def _encode_storyboard(folder, shots, audio_source, out_mp4, mode, crf, copy_aud
         next_input += 1
 
         if is_video:
-            # Strip any embedded audio from AI-animated scene clips; narration provides audio.
+            # Strip embedded audio from scene clips so narration stays the only audio track.
             cmd += ["-stream_loop", "-1", "-an", "-i", str(asset)]
             filters.append(
                 f"[{base_in}:v]trim=duration={clip_s:.3f},setpts=PTS-STARTPTS,fps={out_fps},"
@@ -538,7 +538,7 @@ def _parse_vtt_durations_ms(vtt_path):
 
 
 def reencode_with_existing_audio(guide, output, source_mp4, source_vtt, motion="kenburns", illustration=None):
-    """Re-encode video motion reusing existing narration audio & VTT section boundaries for exact subtitle parity."""
+    """Re-encode video motion while reusing the existing narration audio and VTT section boundaries."""
     output = Path(output)
     output.mkdir(parents=True, exist_ok=True)
     module = guide["id"]

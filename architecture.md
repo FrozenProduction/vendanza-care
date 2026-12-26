@@ -4,18 +4,18 @@ VendanzaCare is an Android health literacy and medication safety app built for p
 
 ## Package layout and dependencies
 
-The Gradle module `:app` uses package [`pt.upca.vendanzacare`](app/app/src/main/java/pt/upca/vendanzacare/). Dependencies point inward: `ui/` never imports Room, Firebase, or service implementations, `domain/` and `models/` contain pure Kotlin with zero Android or Firebase imports, and `repositories/` has no dependency on `ui/`.
+The Gradle module `:app` uses package [`pt.upca.vendanzacare`](app/src/main/java/pt/upca/vendanzacare/). Dependencies point inward: `ui/` never imports Room, Firebase, or service implementations, `domain/` and `models/` contain pure Kotlin with zero Android or Firebase imports, and `repositories/` has no dependency on `ui/`.
 
 | Package | Responsibility |
 | --- | --- |
-| `models/` | Pure Kotlin data types for accounts, medications, doses, contacts, guides, OCR results, cloud sync payloads, compatibility reports, and `UiError` |
+| `models/` | Pure Kotlin data types and shared constants (`AppLanguages`, `NationalContacts`, `FirestoreSchema`) for accounts, medications, doses, contacts, guides, OCR results, cloud sync payloads, compatibility reports, and `UiError` |
 | `domain/` | Framework-independent scheduling, interval generation, expiry rules, generic brand sanitization, ingredient overlap checks, 7-day adherence calculation, emergency card formatting, compatibility PII stripping, WebVTT parsing, text scale policy, question matching, and offline OCR extraction |
 | `database/` | Room version 2 (`vendanzacare.db`), `MedicationEntity`, `DoseEntity`, `ContactEntity`, DAOs, explicit `MIGRATION_1_2`, and legacy preferences bootstrap |
 | `repositories/` | Interfaces consumed by ViewModels, Room and SharedPreferences adapters, `CloudSyncCoordinator`, photo/QR/OCR/compatibility contracts, and `ResultWrapper` |
-| `services/` | `cloud/` for `FirestoreSyncGateway`, `local/` for asset loading, contacts, photo storage, and ZXing QR generation, `ocr/` for `FirebaseGeminiBoxReader`, `FirebaseCompatibilityChecker`, and `MlKitBoxOcrReader`, and `reminders/` for `AlarmManager` scheduling and broadcast receivers |
+| `services/` | `cloud/` for `FirestoreSyncGateway`, `local/` for asset loading, contacts, photo storage, and ZXing QR generation, `ocr/` for `CloudAiConfig`, `FirebaseGeminiBoxReader`, `FirebaseCompatibilityChecker`, and `MlKitBoxOcrReader`, and `reminders/` for `AlarmManager` scheduling and broadcast receivers |
 | `ui/` | Feature screens and ViewModels (`account/`, `contacts/`, `guides/`, `home/`, `medication/`, `questions/`, `settings/`) plus shared `session/`, `navigation/`, `components/`, `theme/`, and `util/` |
 
-[`VendanzaApp`](app/app/src/main/java/pt/upca/vendanzacare/VendanzaApp.kt) initializes Hilt, observes the active user session, starts or stops cloud sync, and keeps dose alarms synchronized with local medication changes. [`AppModule`](app/app/src/main/java/pt/upca/vendanzacare/AppModule.kt) provides Room, DAOs, repositories, optional Firebase clients (with safe no-op fallbacks when `google-services.json` is absent), and Android service adapters. `MainActivity` hosts the Jetpack Compose navigation graph.
+[`VendanzaApp`](app/src/main/java/pt/upca/vendanzacare/VendanzaApp.kt) initializes Hilt, observes the active user session, starts or stops cloud sync, and keeps dose alarms synchronized with local medication changes. [`AppModule`](app/src/main/java/pt/upca/vendanzacare/AppModule.kt) provides Room, DAOs, repositories, optional Firebase clients (with safe no-op fallbacks when `google-services.json` is absent), and Android service adapters. `MainActivity` hosts the Jetpack Compose navigation graph.
 
 ViewModels talk only to repository contracts and expose state via `StateFlow`, collected lifecycle-aware in Compose. Operation outcomes use `ResultWrapper` (`Loading`, `Success`, `Error(UiError)`), and the UI resolves messages through `@Immutable interface AppStrings` (`PortugueseStrings` and `EnglishStrings`).
 
@@ -75,10 +75,10 @@ The UI uses Atkinson Hyperlegible Next, 56 dp touch targets, and three text scal
 
 ## Verification
 
-From `app/`:
+From the repository root:
 
 ```sh
 ./gradlew testDebugUnitTest assembleDebug assembleDebugAndroidTest
 ```
 
-This runs all 12 JVM unit test suites (domain rules, text scale and import boundaries, OCR extraction, ViewModels, cloud sync, compatibility sanitizer, emergency card, adherence, and PT/EN content/subtitle parity) and builds both debug APKs. On a connected device, run `LocalStorageTest` (ML Kit OCR, legacy migration, multi-user isolation, and real SQLite Room v1-to-v2 migration) and `DualEngineAiBenchmarkTest` (15-case Cloud AI vs. local ML Kit benchmark). See [app/README.md](app/README.md) and [ai/README.md](ai/README.md).
+This runs all 13 JVM unit test suites (domain rules, text scale policy, architecture import boundaries, OCR extraction, ViewModels, cloud sync, compatibility sanitizer, emergency card, adherence, and PT/EN content/subtitle parity) and builds both debug APKs. On a connected device, run `LocalStorageTest` (ML Kit OCR, legacy migration, multi-user isolation, and real SQLite Room v1-to-v2 migration) and `DualEngineAiBenchmarkTest` (15-case Cloud AI vs. local ML Kit benchmark). See [README.md](README.md) and [ai/README.md](ai/README.md).

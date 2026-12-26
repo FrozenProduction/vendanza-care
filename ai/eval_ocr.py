@@ -49,7 +49,7 @@ def evaluate(cases, predictions):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--truth", type=Path, default=ROOT / "data/sample_eval.json")
-    parser.add_argument("--predictions", type=Path, default=ROOT.parent / "app/app/build/reports/ocr/predictions.json")
+    parser.add_argument("--predictions", type=Path, default=ROOT.parent / "app/build/reports/ocr/predictions.json")
     parser.add_argument("--check-targets", action="store_true")
     args = parser.parse_args()
     cases, predictions = [json.loads(p.read_text(encoding="utf-8")) for p in (args.truth, args.predictions)]

@@ -6,7 +6,7 @@ from pathlib import Path
 import re
 import unicodedata
 
-ASSET = Path(__file__).resolve().parents[1] / "app/app/src/main/assets/medicamentos_pt.json"
+ASSET = Path(__file__).resolve().parents[1] / "app/src/main/assets/medicamentos_pt.json"
 
 
 def normalise(value):

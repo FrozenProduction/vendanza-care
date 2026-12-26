@@ -43,7 +43,7 @@ env/
 .ruff_cache/
 *.egg-info/
 
-# Local config and secrets — never commit these
+# Local config and secrets (never commit these)
 .env
 .env.*
 *.local

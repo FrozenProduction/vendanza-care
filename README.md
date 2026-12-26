@@ -9,7 +9,7 @@ O projeto liga três unidades curriculares no mesmo produto:
 | Unidade curricular | Conteúdo neste repositório |
 |---|---|
 | Projeto Aplicado (PA) | [Documentação e regras do Firestore](docs/README.md) e [arquitetura](architecture.md) |
-| Programação de Dispositivos Móveis (PDM) | Aplicação Android e guia de compilação em [app/](app/README.md) |
+| Programação de Dispositivos Móveis (PDM) | Módulo Android [:app](app/src/main/java/pt/upca/vendanzacare/) (Kotlin, Jetpack Compose, Hilt, Room e Firebase) |
 | Inteligência Artificial (IA) | Leitura híbrida de medicamentos, dicionário e produção de vídeos em [ai/](ai/README.md) |
 
 ## Contexto
@@ -33,22 +33,66 @@ O VendanzaCare foca-se no que o utente consegue controlar: explicar cuidados em 
 ## Estrutura do repositório
 
 ```text
-app/               projeto Gradle da aplicação Android (Kotlin + Jetpack Compose)
-app/app/           código-fonte, recursos, vídeos, legendas e testes
+app/               módulo Android :app (código Kotlin, recursos, vídeos, legendas e testes)
+gradle/            catálogo de versões (libs.versions.toml) e Gradle wrapper
 ai/                avaliação do extrator, conversor do dicionário e gerador de vídeos
-docs/              notas de análise inicial e regras de segurança do Firestore
+docs/              contexto de saúde pública e regras de segurança do Firestore
 architecture.md    arquitetura da aplicação, fluxos de dados e privacidade
 ```
 
-Para abrir o projeto no Android Studio, abra a pasta `app/` (onde está o `settings.gradle.kts`) e não a raiz do repositório.
+O projeto pode ser aberto diretamente na raiz do repositório no Android Studio (`settings.gradle.kts` está na raiz).
+
+## Compilação e testes
+
+Requer JDK 21 e Android SDK Platform 37. A aplicação corre em Android 7.0 (API 24) ou superior.
+
+A partir da raiz do repositório (no Windows PowerShell, use `.\gradlew.bat` em vez de `./gradlew`):
+
+```sh
+./gradlew testDebugUnitTest assembleDebug assembleDebugAndroidTest
+```
+
+Este comando corre todos os testes unitários JVM e gera os APKs em `app/build/outputs/apk/`:
+
+- `debug/app-debug.apk`: aplicação Android (inclui ML Kit, 12 vídeos dos guias e 24 ficheiros de legendas PT/EN).
+- `androidTest/debug/app-debug-androidTest.apk`: testes instrumentados para dispositivo físico ou emulador.
+
+Para correr os testes instrumentados num telemóvel ligado por USB:
+
+```sh
+./gradlew connectedDebugAndroidTest
+```
+
+Em dispositivos que bloqueiam a concessão automática de permissões com `-g` durante a instalação ADB (como MIUI/HyperOS), instale ambos os APKs com `adb install -r` e execute o runner diretamente:
+
+```sh
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+adb shell am instrument -w -e class pt.upca.vendanzacare.LocalStorageTest pt.upca.vendanzacare.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+Os testes JVM leem [ai/data/sample_eval.json](ai/data/sample_eval.json) e gravam `app/build/reports/ocr/predictions.json` para o avaliador Python em [ai/](ai/README.md).
+
+## Modo convidado e configuração Firebase opcional
+
+Um clone limpo compila e corre imediatamente sem credenciais Firebase. Todas as funcionalidades locais funcionam de imediato em `local_guest`: armazenamento Room, lembretes, leitura offline com ML Kit, deteção local de duplicações, cartão de urgência com código QR offline e os 12 vídeos dos guias com legendas PT/EN.
+
+Para ativar contas opcionais, sincronização na nuvem e leitura assistida por IA no seu projeto Firebase:
+
+1. Registe `pt.upca.vendanzacare` na Firebase Console e coloque o ficheiro `google-services.json` em `app/google-services.json` (ignorado no Git; modelo em [app/google-services.json.example](app/google-services.json.example)).
+2. Ative **Authentication** (Email/Password), **Cloud Firestore** e **Firebase AI Logic** (Gemini Developer API).
+3. Publique as regras de segurança de [docs/firestore.rules](docs/firestore.rules) no Cloud Firestore.
+4. Volte a compilar a aplicação. O `app/build.gradle.kts` aplica o plugin Google Services automaticamente quando `app/google-services.json` existe.
+
+Nenhuma chave de API Gemini fica em `local.properties` ou no código-fonte; os pedidos de IA autenticam através do Firebase AI Logic.
 
 ## Arquitetura resumida
 
-A aplicação usa Clean Architecture com MVVM num único módulo Gradle. Os modelos em `models/` e as regras em `domain/` são Kotlin puro, sem dependências Android. Os ViewModels em `ui/` consomem contratos de `repositories/` injetados com Dagger Hilt e publicam estado através de `StateFlow` e `ResultWrapper`. O armazenamento local usa Room (versão 2, com migração explícita) em `database/`, enquanto os serviços de sincronização, câmara, QR, leitura IA/OCR e alarmes vivem em `services/`.
+A aplicação usa Clean Architecture com MVVM no módulo `:app`. Os modelos em `models/` e as regras em `domain/` são Kotlin puro, sem dependências Android ou Firebase. Os ViewModels em `ui/` consomem contratos de `repositories/` injetados com Dagger Hilt e publicam estado através de `StateFlow` e `ResultWrapper`. O armazenamento local usa Room (versão 2, com migração explícita `MIGRATION_1_2`) em `database/`, enquanto os serviços de sincronização, câmara, QR, leitura IA/OCR e alarmes vivem em `services/`.
 
 Em modo convidado, todos os dados permanecem apenas no telemóvel. Com conta criada mediante consentimento explícito, o Firebase Authentication gere o acesso e o Cloud Firestore sincroniza o perfil, as definições, a medicação (com miniaturas comprimidas das caixas), as tomas dos últimos 14 dias e os contactos com a cache local em Room.
 
-Mais detalhes em [architecture.md](architecture.md), [app/README.md](app/README.md) e [ai/README.md](ai/README.md).
+Mais detalhes em [architecture.md](architecture.md), [ai/README.md](ai/README.md) e [docs/README.md](docs/README.md).
 
 ## Equipa
 

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">VendanzaCare</string>
+    <string name="reminder_channel_name">Lembretes de medicação</string>
+    <string name="reminder_channel_description">Avisos para tomar a medicação à hora certa</string>
+</resources>
