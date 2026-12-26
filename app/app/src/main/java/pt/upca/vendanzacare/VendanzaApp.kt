@@ -13,23 +13,31 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import pt.upca.vendanzacare.repositories.AuthRepository
+import pt.upca.vendanzacare.repositories.CloudSyncCoordinator
 import pt.upca.vendanzacare.repositories.MedicationRepository
 import pt.upca.vendanzacare.repositories.ReminderScheduler
 
-/** Owns the application graph and keeps reminders in sync with the active user's medication list. */
+/** Owns the application graph, cloud sync streams and dose reminder scheduling for the active user. */
 @HiltAndroidApp
 class VendanzaApp : Application() {
     @Inject lateinit var auth: AuthRepository
     @Inject lateinit var medications: MedicationRepository
     @Inject lateinit var scheduler: ReminderScheduler
+    @Inject lateinit var sync: CloudSyncCoordinator
 
     override fun onCreate() {
         super.onCreate()
-        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+        val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        appScope.launch {
             auth.account.map { it.uid }.distinctUntilChanged().collectLatest { uid ->
                 medications.observe(uid)
                     .catch { Log.e("VendanzaCare", "Could not read medications for reminders") }
                     .collect { scheduler.reschedule(uid, it) }
+            }
+        }
+        appScope.launch {
+            auth.account.map { it.uid }.distinctUntilChanged().collectLatest { uid ->
+                sync.syncUser(uid)
             }
         }
     }

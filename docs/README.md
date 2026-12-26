@@ -1,23 +1,10 @@
 # Documentação do projeto
 
-Esta pasta reúne a análise do enunciado de Projeto Aplicado, as decisões de âmbito da proposta e as
-regras de acesso ao perfil da conta. O relatório e os materiais de apresentação são entregues à parte.
-
-## Material excluído
-
-- os PDFs das aulas, que são material de terceiros e ficam fora do repositório;
-- o Plano de Ação Global da OMS e o artigo do HLS-EU-PT, que não são nossos para redistribuir;
-- dados pessoais e de gestão da equipa (números de aluno, contactos do docente).
+Esta pasta reúne o enquadramento de saúde pública, os limites clínicos e de privacidade da aplicação e as regras de segurança do Cloud Firestore.
 
 ## Ficheiros
 
-- [Resumo de PA](00-RESUMO-PA.md) — regras e avaliação da UC, o que a proposta do PA02
-  pede, os números dos dois textos de leitura obrigatória e a nota sobre o MyHSMM, a app que a ULS já tem.
-- [Funcionalidades e conflitos](PA03-funcionalidades-e-conflitos.md) — o que entra na app e porquê, segundo o
-  enunciado do PA03, mais a componente de IA e as perguntas para a ULSBE.
-- [Regras do Firestore](firestore.rules) — permitem ao titular obter o próprio documento
-  `users/{uid}`, validam o conjunto exato dos quatro campos, o tipo, o e-mail do token e a imutabilidade de
-  `createdAt`. Nenhuma coleção clínica tem permissões.
+- [Contexto e âmbito](contexto-e-ambito.md): dados de literacia em saúde (HLS-EU-PT e OMS), complementaridade face à app MyHSMM, limites clínicos e modelo de privacidade (modo convidado vs. conta com consentimento explícito na região UE `eur3`).
+- [Regras de segurança do Firestore](firestore.rules): restringem cada utilizador autenticado ao seu próprio documento `users/{uid}` (4 campos obrigatórios de perfil e 4 definições opcionais) e às subcoleções privadas `medications`, `doses` e `contacts`, com validação de tipos, tamanhos, formato de datas ISO, limite de 150 000 caracteres para miniaturas Base64 e imutabilidade de `createdAt`.
 
-Consulte também as [instruções de compilação](../app/README.md), a [arquitetura](../architecture.md)
-e a [avaliação do OCR](../ai/README.md).
+Para detalhes técnicos e de compilação, consulte o [README principal](../README.md), a [arquitetura](../architecture.md), o [guia Android](../app/README.md) e a [documentação de IA](../ai/README.md).

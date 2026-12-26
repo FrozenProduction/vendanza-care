@@ -15,4 +15,7 @@ interface PreferencesRepository {
 
     fun selectedQuestions(userId: String): Set<String>
     fun saveSelectedQuestions(userId: String, ids: Set<String>)
+
+    fun cloudAiEnabled(userId: String): Boolean = true
+    fun saveCloudAiEnabled(userId: String, enabled: Boolean) = Unit
 }

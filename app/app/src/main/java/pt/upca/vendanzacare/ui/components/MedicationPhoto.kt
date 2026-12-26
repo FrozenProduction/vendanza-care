@@ -1,11 +1,13 @@
 package pt.upca.vendanzacare.ui.components
 
+import android.util.LruCache
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -21,6 +23,10 @@ import pt.upca.vendanzacare.repositories.PhotoRepository
 /** Target decode size in pixels for medication thumbnails. */
 private const val MAX_SIDE = 640
 
+/** Bounded in-memory thumbnail cache to avoid repeated disk decoding during scrolling and tab switches. */
+private const val MAX_CACHED_THUMBNAILS = 24
+private val thumbnailCache = LruCache<String, ImageBitmap>(MAX_CACHED_THUMBNAILS)
+
 val LocalPhotos = staticCompositionLocalOf<PhotoRepository> { error("Photo repository is missing") }
 
 @Composable
@@ -32,8 +38,16 @@ fun MedicationPhoto(
     if (uri.isNullOrBlank()) return
 
     val photos = LocalPhotos.current
-    val image by produceState<ImageBitmap?>(initialValue = null, photos, uri) {
-        value = withContext(Dispatchers.IO) { photos.thumbnail(uri, MAX_SIDE)?.asImageBitmap() }
+    val cacheKey = "$uri@$MAX_SIDE"
+    val cached = remember(cacheKey) { thumbnailCache.get(cacheKey) }
+    val image by produceState<ImageBitmap?>(initialValue = cached, photos, cacheKey) {
+        if (value == null) {
+            val decoded = withContext(Dispatchers.IO) {
+                photos.thumbnail(uri, MAX_SIDE)?.asImageBitmap()
+            }
+            if (decoded != null) thumbnailCache.put(cacheKey, decoded)
+            value = decoded
+        }
     }
 
     image?.let {

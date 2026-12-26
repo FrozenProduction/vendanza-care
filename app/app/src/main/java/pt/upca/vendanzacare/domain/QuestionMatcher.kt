@@ -11,7 +11,7 @@ object QuestionMatcher {
         val query = tokens(text)
         if (query.size < 2) return null
         fun qualifiers(tokens: Set<String>) = tokens.filter {
-            it in setOf("nao", "nunca", "sem", "com") || it.any(Char::isDigit)
+            it in setOf("nao", "nunca", "sem", "com", "not", "never", "without", "with") || it.any(Char::isDigit)
         }.toSet()
         val candidates = questions.filter { it.approvedByULSBE && !it.answer.isNullOrBlank() }.map { p ->
             val title = tokens(p.text)

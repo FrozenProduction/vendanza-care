@@ -4,6 +4,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -13,28 +17,46 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import pt.upca.vendanzacare.domain.AdherenceCalculator
 import pt.upca.vendanzacare.domain.BrandDictionary
 import pt.upca.vendanzacare.domain.CalendarUtils
+import pt.upca.vendanzacare.domain.CompatibilitySanitizer
 import pt.upca.vendanzacare.domain.MedicationRules
+import pt.upca.vendanzacare.models.CompatibilityReport
 import pt.upca.vendanzacare.models.Medication
 import pt.upca.vendanzacare.models.MedicationOverlap
+import pt.upca.vendanzacare.models.ReadingSource
 import pt.upca.vendanzacare.models.UiError
 import pt.upca.vendanzacare.repositories.AuthRepository
+import pt.upca.vendanzacare.repositories.CompatibilityChecker
 import pt.upca.vendanzacare.repositories.DoseRepository
 import pt.upca.vendanzacare.repositories.MedicationRepository
 import pt.upca.vendanzacare.repositories.ReminderScheduler
 import pt.upca.vendanzacare.repositories.ResultWrapper
 
 @HiltViewModel
-class MedicationViewModel @Inject constructor(
+class MedicationViewModel internal constructor(
     private val dictionary: BrandDictionary,
     private val medications: MedicationRepository,
     private val doses: DoseRepository,
     private val auth: AuthRepository,
     private val reminders: ReminderScheduler,
+    private val compatibilityChecker: CompatibilityChecker = CompatibilityChecker { _, _ -> null },
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : ViewModel() {
 
-    /** Medication and dose state shared by the home, list and detail screens. */
+    @Inject
+    constructor(
+        dictionary: BrandDictionary,
+        medications: MedicationRepository,
+        doses: DoseRepository,
+        auth: AuthRepository,
+        reminders: ReminderScheduler,
+        compatibilityChecker: CompatibilityChecker,
+    ) : this(dictionary, medications, doses, auth, reminders, compatibilityChecker, Dispatchers.IO)
+
+    /** Medication, overlap and rolling 7-day dose state shared by the home, list and detail screens. */
     data class UiState(
         val list: List<Medication> = emptyList(),
         /** Doses marked taken today, as `MedicationRules.doseKey` keys. */
@@ -42,6 +64,8 @@ class MedicationViewModel @Inject constructor(
         val overlaps: List<MedicationOverlap> = emptyList(),
         val day: String = CalendarUtils.day(),
         val uid: String = "",
+        /** Doses marked taken across the last 7 days, keyed by ISO date (`YYYY-MM-DD`). */
+        val takenLast7Days: Map<String, Set<String>> = emptyMap(),
     )
 
     private val _state = MutableStateFlow<ResultWrapper<UiState>>(ResultWrapper.Loading)
@@ -49,6 +73,11 @@ class MedicationViewModel @Inject constructor(
 
     private val _error = MutableStateFlow<UiError?>(null)
     val error: StateFlow<UiError?> = _error.asStateFlow()
+
+    private val _compatibilityState = MutableStateFlow<ResultWrapper<CompatibilityReport>?>(null)
+    val compatibilityState: StateFlow<ResultWrapper<CompatibilityReport>?> = _compatibilityState.asStateFlow()
+
+    private var compatibilityJob: Job? = null
 
     private val today = MutableStateFlow(CalendarUtils.day())
 
@@ -62,9 +91,24 @@ class MedicationViewModel @Inject constructor(
                 .collectLatest { (uid, day) ->
                     if ((_state.value as? ResultWrapper.Success)?.data?.uid != uid) {
                         _state.value = ResultWrapper.Loading
+                        clearCompatibility()
                     }
-                    combine(medications.observe(uid), doses.observe(uid, day)) { list, takenDoses ->
-                        UiState(list, takenDoses, MedicationRules.findOverlaps(list, dictionary), day, uid)
+                    val cutoff7Days = MedicationRules.addDays(day, -(AdherenceCalculator.WINDOW_DAYS - 1))
+                        .ifBlank { day }
+                    combine(
+                        medications.observe(uid),
+                        doses.observe(uid, day),
+                        doses.observeFrom(uid, cutoff7Days),
+                    ) { list, takenDoses, takenWindow ->
+                        val active = list.filter { MedicationRules.isActive(it, day) }
+                        UiState(
+                            list = list,
+                            takenDoses = takenDoses,
+                            overlaps = MedicationRules.findOverlaps(active, dictionary),
+                            day = day,
+                            uid = uid,
+                            takenLast7Days = takenWindow,
+                        )
                     }.catch { _state.value = ResultWrapper.Error(UiError.MEDICATION_READ_FAILED) }
                         .collect { _state.value = ResultWrapper.Success(it) }
                 }
@@ -85,6 +129,7 @@ class MedicationViewModel @Inject constructor(
     /** Save through the repository. The observed medication list supplies the updated state. */
     fun save(medication: Medication) {
         val uid = auth.account.value.uid
+        clearCompatibility()
         viewModelScope.launch {
             runCatching { medications.save(uid, medication) }
                 .onFailure { _error.value = UiError.MEDICATION_SAVE_FAILED }
@@ -93,10 +138,59 @@ class MedicationViewModel @Inject constructor(
 
     fun delete(id: String) {
         val uid = auth.account.value.uid
+        clearCompatibility()
         viewModelScope.launch {
             runCatching { medications.delete(uid, id) }
                 .onFailure { _error.value = UiError.MEDICATION_DELETE_FAILED }
         }
+    }
+
+    /**
+     * Runs a privacy-preserving compatibility and administration-timing check on active medications.
+     * Falls back automatically to local INFARMED overlap detection when offline or Cloud AI is off.
+     */
+    fun checkCompatibility(language: String, allowCloudAi: Boolean) {
+        val current = (_state.value as? ResultWrapper.Success)?.data ?: return
+        val active = current.list.filter { MedicationRules.isActive(it, current.day) }
+        if (active.size < 2) {
+            clearCompatibility()
+            return
+        }
+        compatibilityJob?.cancel()
+        _compatibilityState.value = ResultWrapper.Loading
+        val day = current.day
+        compatibilityJob = viewModelScope.launch {
+            val report = withContext(ioDispatcher) {
+                val now = System.currentTimeMillis()
+                val safeInputs = CompatibilitySanitizer.toSafeInputs(active, day)
+                val cloudNotes = if (allowCloudAi && safeInputs.size >= 2) {
+                    try {
+                        compatibilityChecker.check(safeInputs, language)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Throwable) {
+                        null
+                    }
+                } else {
+                    null
+                }
+                if (cloudNotes != null) {
+                    CompatibilityReport(
+                        notes = cloudNotes,
+                        source = ReadingSource.CLOUD_AI,
+                        checkedAtMillis = now,
+                    )
+                } else {
+                    CompatibilitySanitizer.localFallbackReport(active, dictionary, day, language, now)
+                }
+            }
+            _compatibilityState.value = ResultWrapper.Success(report)
+        }
+    }
+
+    fun clearCompatibility() {
+        compatibilityJob?.cancel()
+        _compatibilityState.value = null
     }
 
     fun clearError() {

@@ -48,9 +48,10 @@ fun HomeView(
     takenDoses: Set<String>,
     day: String,
     onMarkDose: (String, List<String>, Int, Boolean) -> Unit,
+    onOpenEmergencyCard: () -> Unit = {},
 ) {
     HomeViewContent(medications, name, onOpenMedications, onOpenQuestions, onAddMedication, onOpenContacts,
-        takenDoses, day, onMarkDose, currentMinute())
+        takenDoses, day, onMarkDose, currentMinute(), onOpenEmergencyCard)
 }
 
 @Composable
@@ -65,10 +66,12 @@ fun HomeViewContent(
     day: String,
     onMarkDose: (String, List<String>, Int, Boolean) -> Unit,
     now: Int,
+    onOpenEmergencyCard: () -> Unit = {},
 ) {
     val t = LocalAppStrings.current
-    val missedDose = MedicationRules.missedDose(medications, now, takenDoses)
-    val next = MedicationRules.nextDose(medications, now, takenDoses)
+    val activeMedications = medications.filter { MedicationRules.isActive(it, day) }
+    val missedDose = MedicationRules.missedDose(activeMedications, now, takenDoses)
+    val next = MedicationRules.nextDose(activeMedications, now, takenDoses)
     val remaining = next?.let { MedicationRules.minutesUntil(now, it.time) } ?: 0
     val triggerTime = when {
         next == null -> ""
@@ -78,7 +81,7 @@ fun HomeViewContent(
         else -> t.hoursMinutesRemaining(remaining / 60, remaining % 60)
     }
     val greeting = t.greeting(now)
-    val today = dailyDoses(medications)
+    val today = dailyDoses(activeMedications)
 
     LazyColumn(
         modifier = Modifier.fillMaxWidth(),
@@ -99,7 +102,7 @@ fun HomeViewContent(
                     Spacer(Modifier.width(10.dp))
                     ListenButton(
                         listOf(
-                            greeting, name, triggerTime, MedicationRules.listText(medications, t.dailyDoses),
+                            greeting, name, triggerTime, MedicationRules.listText(activeMedications, t.dailyDoses),
                             t.helpNowText,
                         ).joinToString(". "),
                         "inicio",
@@ -147,7 +150,7 @@ fun HomeViewContent(
                         )
                     }
                     next != null -> DoseCard(
-                        medications = medications.filter {
+                        medications = activeMedications.filter {
                             next.time in it.times &&
                                 (next.tomorrow || MedicationRules.doseKey(it.id, next.time) !in takenDoses)
                         },
@@ -155,7 +158,7 @@ fun HomeViewContent(
                         triggerTime = triggerTime,
                         onOpenMedications = onOpenMedications,
                     )
-                    medications.isNotEmpty() -> InvitationCard(
+                    activeMedications.isNotEmpty() -> InvitationCard(
                         title = t.noTimes,
                         text = t.timesHelp,
                         button = t.viewMedications,
@@ -196,6 +199,14 @@ fun HomeViewContent(
         item {
             Box(Modifier.padding(start = PageMargin, end = PageMargin, top = 22.dp)) {
                 EmergencyBanner112(onMoreContacts = onOpenContacts)
+            }
+        }
+
+        if (medications.isNotEmpty()) {
+            item {
+                Box(Modifier.padding(start = PageMargin, end = PageMargin, top = 14.dp)) {
+                    EmergencyCardBanner(onOpenEmergencyCard)
+                }
             }
         }
 

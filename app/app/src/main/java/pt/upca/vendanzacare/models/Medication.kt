@@ -10,6 +10,8 @@ data class Medication(
     val activeIngredient: String = "",
     val strength: String = "",
     val form: String = "",
+    /** Optional inclusive treatment end date in ISO format (`YYYY-MM-DD`); empty means continuous. */
+    val endDate: String = "",
 )
 
 /** A shared ingredient with its normalized key and display spelling. */

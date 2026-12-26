@@ -3,6 +3,7 @@ package pt.upca.vendanzacare
 import com.google.gson.JsonParser
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -171,6 +172,18 @@ class MedicationRulesTest {
             Medication(id = "b", name = "Cloridrato de metformina 850 mg"),
         )
         assertEquals("metformina", MedicationRules.findOverlaps(list, dictionary).single().ingredient)
+
+        val twoGenericLabs = listOf(
+            Medication(id = "g1", name = "Atorvastatina Zentiva 20 mg"),
+            Medication(id = "g2", name = "Atorvastatina Generis 20 mg"),
+        )
+        assertEquals("atorvastatina", MedicationRules.findOverlaps(twoGenericLabs, dictionary).single().ingredient)
+
+        val viaActiveIngredientField = listOf(
+            Medication(id = "f1", name = "Comprimido manhã", activeIngredient = "paracetamol"),
+            Medication(id = "f2", name = "Comprimido noite", activeIngredient = "paracetamol"),
+        )
+        assertEquals("paracetamol", MedicationRules.findOverlaps(viaActiveIngredientField, dictionary).single().ingredient)
     }
 
     @Test
@@ -260,5 +273,77 @@ class MedicationRulesTest {
         assertTrue(MedicationRules.isValidNumber("112"))
         assertTrue(!MedicationRules.isValidNumber("12"))
         assertTrue(!MedicationRules.isValidNumber("bombeiros"))
+    }
+
+    @Test
+    fun formatsTodayLabelForPortugueseAndEnglish() {
+        val millis = 1798045200000L // 2026-12-23 UTC
+        val pt = MedicationRules.todayLabel(millis, locale = "pt-PT")
+        val en = MedicationRules.todayLabel(millis, locale = "en-GB")
+        assertTrue("Expected Portuguese date connector in: $pt", pt.contains(" de "))
+        assertTrue("Expected no Portuguese connector in English date: $en", !en.contains(" de "))
+        assertTrue("Expected December in English date: $en", en.contains("December"))
+    }
+
+    @Test
+    fun generatesIntervalTimesFromFirstDose() {
+        assertEquals(listOf(0, 480, 960), MedicationRules.generateIntervalTimes(480, 8))
+        assertEquals(listOf(480, 1200), MedicationRules.generateIntervalTimes(480, 12))
+        assertEquals(listOf(120, 480, 840, 1200), MedicationRules.generateIntervalTimes(480, 6))
+        assertEquals(listOf(480), MedicationRules.generateIntervalTimes(480, 24))
+        // Half-hour start wraps cleanly across midnight.
+        assertEquals(listOf(30, 510, 990), MedicationRules.generateIntervalTimes(510, 8))
+        // Unsupported intervals and out-of-range starts return empty.
+        assertEquals(emptyList<Int>(), MedicationRules.generateIntervalTimes(480, 0))
+        assertEquals(emptyList<Int>(), MedicationRules.generateIntervalTimes(480, 5))
+        assertEquals(emptyList<Int>(), MedicationRules.generateIntervalTimes(480, 25))
+        assertEquals(emptyList<Int>(), MedicationRules.generateIntervalTimes(-1, 8))
+        assertEquals(emptyList<Int>(), MedicationRules.generateIntervalTimes(1440, 8))
+    }
+
+    @Test
+    fun addsDaysAndValidatesIsoDates() {
+        assertTrue(MedicationRules.isValidIsoDate("2026-12-24"))
+        assertTrue(MedicationRules.isValidIsoDate("2028-02-29")) // leap year
+        assertFalse(MedicationRules.isValidIsoDate("2026-02-29")) // non-leap year
+        assertFalse(MedicationRules.isValidIsoDate("2026-13-01"))
+        assertFalse(MedicationRules.isValidIsoDate("24/12/2026"))
+        assertFalse(MedicationRules.isValidIsoDate(""))
+
+        assertEquals("2026-12-31", MedicationRules.addDays("2026-12-24", 7))
+        assertEquals("2027-01-03", MedicationRules.addDays("2026-12-24", 10))
+        assertEquals("2026-12-10", MedicationRules.addDays("2026-12-24", -14))
+        assertEquals("2028-03-01", MedicationRules.addDays("2028-02-28", 2))
+        assertEquals("", MedicationRules.addDays("invalid", 7))
+    }
+
+    @Test
+    fun evaluatesTreatmentEndDateActiveExpiredAndRecentlyFinished() {
+        val continuous = Medication(id = "c", name = "Metformina")
+        val endsToday = Medication(id = "t", name = "Amoxicilina", endDate = "2026-12-24")
+        val endedYesterday = Medication(id = "y", name = "Azitromicina", endDate = "2026-12-23")
+        val ended14DaysAgo = Medication(id = "d14", name = "Cefuroxima", endDate = "2026-12-10")
+        val ended15DaysAgo = Medication(id = "d15", name = "Doxiciclina", endDate = "2026-12-09")
+
+        val today = "2026-12-24"
+        assertTrue(MedicationRules.isActive(continuous, today))
+        assertFalse(MedicationRules.isExpired(continuous, today))
+        assertFalse(MedicationRules.isRecentlyFinished(continuous, today))
+
+        // Inclusive endDate: active on the end date itself.
+        assertTrue(MedicationRules.isActive(endsToday, today))
+        assertFalse(MedicationRules.isExpired(endsToday, today))
+        assertFalse(MedicationRules.isRecentlyFinished(endsToday, today))
+
+        // Expired starting the day after endDate.
+        assertFalse(MedicationRules.isActive(endedYesterday, today))
+        assertTrue(MedicationRules.isExpired(endedYesterday, today))
+        assertTrue(MedicationRules.isRecentlyFinished(endedYesterday, today))
+
+        // Boundary of 14-day recently finished window.
+        assertTrue(MedicationRules.isExpired(ended14DaysAgo, today))
+        assertTrue(MedicationRules.isRecentlyFinished(ended14DaysAgo, today, withinDays = 14))
+        assertTrue(MedicationRules.isExpired(ended15DaysAgo, today))
+        assertFalse(MedicationRules.isRecentlyFinished(ended15DaysAgo, today, withinDays = 14))
     }
 }

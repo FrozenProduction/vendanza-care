@@ -1,0 +1,26 @@
+{
+  "versao": 1,
+  "nota": "Questions to take to an appointment, emergency visit or hospital discharge. Written to fit cleanly on a phone screen.",
+  "perguntas": [
+    { "id": "cirurgia-1", "tema": "Before surgery", "texto": "What are you going to do, and why?" },
+    { "id": "cirurgia-2", "tema": "Before surgery", "texto": "What are the risks and what could go wrong?" },
+    { "id": "cirurgia-3", "tema": "Before surgery", "texto": "Is there another way to treat this?" },
+    { "id": "cirurgia-4", "tema": "Before surgery", "texto": "What happens if I do not have it done?" },
+    { "id": "cirurgia-5", "tema": "Before surgery", "texto": "Which medicines do I need to stop beforehand?" },
+    { "id": "cirurgia-6", "tema": "Before surgery", "texto": "When can I start driving and working again?" },
+
+    { "id": "medicamentos-1", "tema": "About your medicines", "texto": "Does this new medicine replace one I already take?" },
+    { "id": "medicamentos-2", "tema": "About your medicines", "texto": "Should I take it with or without food?" },
+    { "id": "medicamentos-3", "tema": "About your medicines", "texto": "What should I do if I miss a dose?" },
+    { "id": "medicamentos-4", "tema": "About your medicines", "texto": "Which side effects should I watch out for?" },
+
+    { "id": "alta-1", "tema": "About going home", "texto": "What care do I need at home?" },
+    { "id": "alta-2", "tema": "About going home", "texto": "Which warning signs should I look out for?" },
+    { "id": "alta-3", "tema": "About going home", "texto": "Who do I call if I get worse, and at what hours?" },
+    { "id": "alta-4", "tema": "About going home", "texto": "I need care at home. Who provides it?" },
+
+    { "id": "dia-1", "tema": "Day to day", "texto": "Could you write that down, please?" },
+    { "id": "dia-2", "tema": "Day to day", "texto": "Could you explain that again, more slowly?" },
+    { "id": "dia-3", "tema": "Day to day", "texto": "Who can I ask for help at this unit?" }
+  ]
+}

@@ -4,7 +4,12 @@
   "modulos": [
     {
       "id": "identificacao",
-      "video": { "ficheiro": "identificacao.mp4", "url": null, "duracaoSegundos": null, "legendas": "identificacao.vtt" },
+      "video": {
+        "ficheiro": "identificacao.mp4",
+        "url": null,
+        "duracaoSegundos": 69,
+        "legendas": "identificacao.vtt"
+      },
       "titulo": "Saber quem é",
       "resumo": "A pulseira protege-o. Confirme sempre o seu nome.",
       "icone": "pessoa",
@@ -30,6 +35,12 @@
     },
     {
       "id": "comunicacao",
+      "video": {
+        "ficheiro": "comunicacao.mp4",
+        "url": null,
+        "duracaoSegundos": 83,
+        "legendas": "comunicacao.vtt"
+      },
       "titulo": "Falar com quem trata",
       "resumo": "Dizer que não percebeu é seguro e ajuda.",
       "icone": "falar",
@@ -64,6 +75,12 @@
     },
     {
       "id": "participacao",
+      "video": {
+        "ficheiro": "participacao.mp4",
+        "url": null,
+        "duracaoSegundos": 72,
+        "legendas": "participacao.vtt"
+      },
       "titulo": "Os seus direitos",
       "resumo": "O doente também protege a sua segurança.",
       "icone": "direitos",
@@ -94,6 +111,12 @@
     },
     {
       "id": "infecoes",
+      "video": {
+        "ficheiro": "infecoes.mp4",
+        "url": null,
+        "duracaoSegundos": 79,
+        "legendas": "infecoes.vtt"
+      },
       "titulo": "Evitar infeções",
       "resumo": "As mãos limpam-se muitas vezes.",
       "icone": "maos",
@@ -125,6 +148,12 @@
     },
     {
       "id": "cirurgia",
+      "video": {
+        "ficheiro": "cirurgia.mp4",
+        "url": null,
+        "duracaoSegundos": 91,
+        "legendas": "cirurgia.vtt"
+      },
       "titulo": "Vou ser operado",
       "resumo": "Antes e depois da cirurgia, sem surpresas.",
       "icone": "cirurgia",
@@ -160,6 +189,12 @@
     },
     {
       "id": "medicacao",
+      "video": {
+        "ficheiro": "medicacao.mp4",
+        "url": null,
+        "duracaoSegundos": 68,
+        "legendas": "medicacao.vtt"
+      },
       "titulo": "A minha medicação",
       "resumo": "Uma lista que o acompanha a todo o lado.",
       "icone": "medicacao",
@@ -184,6 +219,12 @@
     },
     {
       "id": "erros",
+      "video": {
+        "ficheiro": "erros.mp4",
+        "url": null,
+        "duracaoSegundos": 79,
+        "legendas": "erros.vtt"
+      },
       "titulo": "Erros de medicação",
       "resumo": "Reconhecer e travar a tempo.",
       "icone": "erro",
@@ -216,6 +257,12 @@
     },
     {
       "id": "uso-seguro",
+      "video": {
+        "ficheiro": "uso-seguro.mp4",
+        "url": null,
+        "duracaoSegundos": 61,
+        "legendas": "uso-seguro.vtt"
+      },
       "titulo": "Usar o medicamento",
       "resumo": "Tomar, guardar e eliminar sem erros.",
       "icone": "caixa",
@@ -240,6 +287,12 @@
     },
     {
       "id": "quedas",
+      "video": {
+        "ficheiro": "quedas.mp4",
+        "url": null,
+        "duracaoSegundos": 81,
+        "legendas": "quedas.vtt"
+      },
       "titulo": "Evitar quedas",
       "resumo": "Em casa e no hospital.",
       "icone": "queda",
@@ -275,6 +328,12 @@
     },
     {
       "id": "criancas",
+      "video": {
+        "ficheiro": "criancas.mp4",
+        "url": null,
+        "duracaoSegundos": 88,
+        "legendas": "criancas.vtt"
+      },
       "titulo": "Crianças no hospital",
       "resumo": "Para a criança e para quem a acompanha.",
       "icone": "crianca",
@@ -309,6 +368,12 @@
     },
     {
       "id": "prevencao",
+      "video": {
+        "ficheiro": "prevencao.mp4",
+        "url": null,
+        "duracaoSegundos": 59,
+        "legendas": "prevencao.vtt"
+      },
       "titulo": "Prevenir erros",
       "resumo": "Se algo não lhe parece bem, diga.",
       "icone": "escudo",
@@ -338,6 +403,12 @@
     },
     {
       "id": "vacinacao",
+      "video": {
+        "ficheiro": "vacinacao.mp4",
+        "url": null,
+        "duracaoSegundos": 60,
+        "legendas": "vacinacao.vtt"
+      },
       "titulo": "Vacinação",
       "resumo": "Proteger-se e proteger quem está perto.",
       "icone": "vacina",

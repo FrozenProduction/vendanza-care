@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -28,6 +29,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -49,7 +52,11 @@ import androidx.compose.ui.unit.dp
 import java.util.Calendar
 import java.util.Locale
 import pt.upca.vendanzacare.R
+import pt.upca.vendanzacare.domain.LARGE_TEXT_SCALE
+import pt.upca.vendanzacare.domain.MAX_TEXT_SCALE
 import pt.upca.vendanzacare.domain.MedicationRules
+import pt.upca.vendanzacare.domain.NORMAL_TEXT_SCALE
+import pt.upca.vendanzacare.domain.normalizeTextScale
 import pt.upca.vendanzacare.ui.account.isoDate
 import pt.upca.vendanzacare.ui.components.ActionLink
 import pt.upca.vendanzacare.ui.components.AppDialog
@@ -67,7 +74,6 @@ import pt.upca.vendanzacare.ui.components.SectionTitle
 import pt.upca.vendanzacare.ui.components.sideStripe
 import pt.upca.vendanzacare.ui.theme.BlueTone
 import pt.upca.vendanzacare.ui.theme.DividerColor
-import pt.upca.vendanzacare.ui.theme.MAX_TEXT_SCALE
 import pt.upca.vendanzacare.ui.theme.MidnightBlue
 import pt.upca.vendanzacare.ui.theme.Paper
 import pt.upca.vendanzacare.ui.theme.SecondaryText
@@ -89,6 +95,8 @@ fun SettingsView(
     onNameChange: (String) -> Unit,
     dateOfBirth: String,
     onBirthDateChange: (String) -> Unit,
+    cloudAiEnabled: Boolean = true,
+    onCloudAiChange: (Boolean) -> Unit = {},
 ) {
     val t = LocalAppStrings.current
     val context = LocalContext.current
@@ -101,7 +109,7 @@ fun SettingsView(
     }
 
     SettingsViewContent(guest, email, onOpenAccount, scale, onScaleChange, language, onLanguageChange,
-        name, onNameChange, dateOfBirth, { datePickerOpen = true }, version)
+        name, onNameChange, dateOfBirth, { datePickerOpen = true }, cloudAiEnabled, onCloudAiChange, version)
     if (datePickerOpen) {
         val parts = dateOfBirth.split("-")
         var day by rememberSaveable { mutableStateOf(parts.getOrNull(2).orEmpty()) }
@@ -133,6 +141,8 @@ fun SettingsViewContent(
     onNameChange: (String) -> Unit,
     dateOfBirth: String,
     onChooseDate: () -> Unit,
+    cloudAiEnabled: Boolean,
+    onCloudAiChange: (Boolean) -> Unit,
     version: String,
 ) {
     val t = LocalAppStrings.current
@@ -147,7 +157,7 @@ fun SettingsViewContent(
             ListenButton(
                 listOf(
                     t.settings, t.accountProfile, name, MedicationRules.formatDate(dateOfBirth), email,
-                    t.textSize, t.languageTitle, t.aboutText,
+                    t.textSize, t.languageTitle, t.cloudAiTitle, t.cloudAiHelp, t.aboutText,
                 ).joinToString(". "),
                 "definicoes",
             )
@@ -229,16 +239,16 @@ fun SettingsViewContent(
 
         SectionTitle(t.textSize, Modifier.padding(top = 8.dp))
         Text(t.sampleText, style = MaterialTheme.typography.bodyMedium, color = SecondaryText)
+        val normalizedScale = normalizeTextScale(scale)
         val sizes = listOf(
-            Triple(1f, t.normal, MaterialTheme.typography.bodyMedium),
-            Triple(1.3f, t.large, MaterialTheme.typography.titleLarge),
-            Triple(1.6f, t.veryLarge, MaterialTheme.typography.headlineMedium),
-            Triple(MAX_TEXT_SCALE, t.twoHundred, MaterialTheme.typography.displaySmall),
+            Triple(NORMAL_TEXT_SCALE, t.normal, MaterialTheme.typography.bodyMedium),
+            Triple(LARGE_TEXT_SCALE, t.large, MaterialTheme.typography.titleLarge),
+            Triple(MAX_TEXT_SCALE, t.veryLarge, MaterialTheme.typography.headlineMedium),
         )
         ChoiceGroup {
             for ((value, label, sample) in sizes) {
                 ChoiceRow(
-                    selected = scale == value,
+                    selected = normalizedScale == value,
                     label = label,
                     onClick = { onScaleChange(value) },
                     start = { TextSample(t.sample, sample) },
@@ -253,6 +263,36 @@ fun SettingsViewContent(
             }
             ChoiceRow(language == "en", t.english, { onLanguageChange("en") }) {
                 TextSample("en".uppercase(Locale.ROOT), MaterialTheme.typography.labelLarge)
+            }
+        }
+
+        SectionTitle(t.cloudAiTitle, Modifier.padding(top = 8.dp))
+        GroupedCard {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .toggleable(
+                        value = cloudAiEnabled,
+                        role = Role.Switch,
+                        onValueChange = onCloudAiChange,
+                    )
+                    .heightIn(min = 64.dp)
+                    .padding(horizontal = 18.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(t.cloudAiToggle, style = MaterialTheme.typography.titleSmall, color = MidnightBlue)
+                    Text(t.cloudAiHelp, style = MaterialTheme.typography.bodyMedium, color = SecondaryText)
+                }
+                Spacer(Modifier.width(12.dp))
+                Switch(
+                    checked = cloudAiEnabled,
+                    onCheckedChange = null,
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = Paper,
+                        checkedTrackColor = VendanzaBlue,
+                    ),
+                )
             }
         }
 
@@ -273,7 +313,7 @@ fun SettingsViewContent(
                 Text(String.format(t.version, version), style = MaterialTheme.typography.labelMedium, color = SecondaryText)
             }
         }
-        PrivacyNote(t.listOnPhoneOnly, Modifier.padding(top = 4.dp))
+        PrivacyNote(if (guest) t.listOnPhoneOnly else t.cloudSyncPrivacyNote, Modifier.padding(top = 4.dp))
     }
 
 }
@@ -388,6 +428,6 @@ private fun ChoiceRow(
 @Composable
 private fun SettingsViewPreview() {
     PreviewTheme {
-        SettingsViewContent(true, "", {}, 1f, {}, "pt", {}, "Ana", {}, "", {}, "1.0")
+        SettingsViewContent(true, "", {}, 1f, {}, "pt", {}, "Ana", {}, "", {}, true, {}, "1.0")
     }
 }

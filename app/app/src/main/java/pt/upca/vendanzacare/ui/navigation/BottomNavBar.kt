@@ -33,6 +33,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import pt.upca.vendanzacare.domain.LARGE_TEXT_SCALE
 import pt.upca.vendanzacare.ui.components.AppIcons
 import pt.upca.vendanzacare.ui.theme.BlueTone
 import pt.upca.vendanzacare.ui.theme.DividerColor
@@ -54,7 +55,7 @@ internal fun BottomNavBar(route: String, strings: AppStrings, onChange: (String)
         Column {
             HorizontalDivider(color = DividerColor)
             BoxWithConstraints(Modifier.fillMaxWidth().navigationBarsPadding()) {
-                val columns = if (scale >= 1.6f || maxWidth < 300.dp) 2 else items.size
+                val columns = if (scale >= LARGE_TEXT_SCALE || maxWidth < 300.dp) 2 else items.size
                 Column(Modifier.fillMaxWidth().selectableGroup().padding(horizontal = 6.dp, vertical = 4.dp)) {
                     for (line in items.chunked(columns)) {
                         Row(Modifier.fillMaxWidth()) {

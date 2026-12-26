@@ -5,20 +5,69 @@ import pt.upca.vendanzacare.models.OcrExtraction
 import pt.upca.vendanzacare.models.OcrLine
 import pt.upca.vendanzacare.models.TextBounds
 
-/** Extracts brand, ingredient, printed strength and dosage form. Uncertain fields stay blank. */
+/** Extracts brand, ingredient, printed strength, dosage form, and optional printed schedule/dose/duration. Uncertain fields stay blank. */
 class MedicationExtractor(entries: Map<String, List<String>>, private val threshold: Double = OCR_THRESHOLD) {
-    companion object { const val OCR_THRESHOLD = 0.75 }
+    companion object {
+        const val OCR_THRESHOLD = 0.75
+        private const val MORNING = 8 * 60
+        private const val LUNCH = 13 * 60
+        private const val DINNER = 20 * 60
+        private const val BEDTIME = 22 * 60
+        private const val MAX_SUGGESTED_TIMES = 6
+        private const val MAX_DURATION_DAYS = 365
+    }
+
     private data class Alias(val key: String, val brand: String?, val ingredient: String)
     private data class Match(val alias: Alias, val score: Double, val line: Int)
+    private data class ScheduleResult(
+        val dose: ExtractedField,
+        val suggestedTimes: List<Int>,
+        val note: ExtractedField,
+        val durationDays: Int?,
+    )
+
     private val words = Regex("[a-z0-9]+")
     private val aliases = entries.flatMap { (brand, ingredients) ->
         val ingredient = ingredients.joinToString(" + ")
         listOf(Alias(key(brand), brand, ingredient), Alias(key(ingredient), null, ingredient))
     }.distinct().filter { it.key.isNotBlank() }.groupBy { it.key.length }
-    private val dose = Regex("""(?<![\w.,/+-])(\d+(?:[.,]\d+)?)\s*(mcg|[µμ]g|mg|ml|ui|g)\b""")
-    private val form = Regex("""\b(comprimidos?|capsulas?|xarope|pomada|creme|solucao oral|suspensao oral)\b""")
-    private val instruction = Regex("""\b(tom[ae]\w*|administr\w*|aplicar|posologia|dia|dias|horas?|manha|noite|jejum|diari\w*|almoco|jantar|sos)\b""")
-    private val separator = Regex("""[/+%]|\bpor\b|[-–]\s*\d""")
+
+    private val dose = Regex("""(?<![\w.,/+-])(\d+(?:[.,]\d+)?)\s*(microgramas?|mcg|[µμ]g|mg|ml|ui|g)\b""")
+    private val form = Regex(
+        """\b(comprimidos?|capsulas?|saquetas?|xarope|pomada|creme|gel|colirio|gotas?|inalador|supositorios?|solucao oral|suspensao oral)\b""",
+    )
+    private val formModifiers = Regex(
+        """\b(?:revestid\w*|por\s+pelicula|gastrorresistent\w*|moles?|duras?|efervescent\w*|mastigav\w*|orodispersiv\w*|de\s+libertacao\s+(?:prolongada|modificada)|libertacao\s+(?:prolongada|modificada)|em\s+po|para\s+(?:solucao|suspensao)\s+oral|generico|mg)\b""",
+    )
+    private val instruction = Regex("""\b(tom[ae]\w*|administr\w*|aplicar|posologia|dia|dias|semanas?|horas?|manha|noite|jejum|diari\w*|almoco|jantar|deitar|sos|durante|tratamento)\b""")
+    private val prn = Regex("""\b(sos|se necessario|em caso de)\b""")
+    private val separator = Regex("""[/+%]|\bpor\s+(?!pelicula\b)\w+|[-–]\s*\d""")
+
+    private val interval12h = Regex("""\b(?:12\s*/\s*12\s*h|12\s+em\s+12\s*(?:h|horas?)|2\s*x\s*/?\s*dia|(?:2|duas)\s+vezes\s+(?:ao|por)\s+dia)\b""")
+    private val interval8h = Regex("""\b(?:8\s*/\s*8\s*h|8\s+em\s+8\s*(?:h|horas?))\b""")
+    private val threeTimesDaily = Regex("""\b(?:3\s*x\s*/?\s*dia|(?:3|tres)\s+vezes\s+(?:ao|por)\s+dia)\b""")
+    private val interval6h = Regex("""\b(?:6\s*/\s*6\s*h|6\s+em\s+6\s*(?:h|horas?))\b""")
+    private val clockTime = Regex("""(?<![/\d])([01]?\d|2[0-3])\s*(?::\s*([0-5]\d)|h(?:\s*([0-5]\d))?)\b""")
+    private val morningWord = Regex("""\b(?:pequeno[- ]almoco|manha|jejum)\b""")
+    private val lunchWord = Regex("""(?<!pequeno[- ])\balmoco\b""")
+    private val dinnerWord = Regex("""\bjantar\b""")
+    private val bedtimeWord = Regex("""\b(?:deitar|noite)\b""")
+    private val doseAmount = Regex(
+        """\b(1/2|meio|meia|um|uma|dois|duas|\d+(?:[.,]\d+)?)\s*(comprimidos?|comp\.?|capsulas?|caps\.?|gotas?|saquetas?|ml|colher(?:es)?(?:\s+de\s+(?:cha|sopa))?)\b""",
+    )
+    private val durationPattern = Regex(
+        """\b(?:durante|por|tratamento(?:\s+de)?|toma\s+de)\s+(\d{1,3})\s*(dias?|semanas?|mes(?:es)?)\b""",
+    )
+    private val durationRangeGuard = Regex("""\b\d+\s*(?:[-–—]|a|ate)\s*\d+\s*(?:dias?|semanas?|mes(?:es)?)\b""")
+    private val notePatterns = listOf(
+        Regex("""\bem\s+jejum\b""") to "em jejum",
+        Regex("""\bcom\s+alimentos\b""") to "com alimentos",
+        Regex("""\bcom\s+comida\b""") to "com comida",
+        Regex("""\bcom\s+as\s+refeicoes\b""") to "com as refeições",
+        Regex("""\b(?:apos|depois)\s+as\s+refeicoes\b""") to "após as refeições",
+        Regex("""\bantes\s+das\s+refeicoes\b""") to "antes das refeições",
+        Regex("""\bcom\s+agua\b""") to "com água",
+    )
 
     init { require(threshold in 0.0..1.0) }
 
@@ -46,52 +95,235 @@ class MedicationExtractor(entries: Map<String, List<String>>, private val thresh
                 }
             }
         }
-        // Reject conflicting ingredients even if one match has low confidence.
-        val ingredient = matches.map { it.alias.ingredient }.distinct().singleOrNull() ?: return OcrExtraction()
+        // Reject conflicting ingredients, allowing a combination product to subsume its own component matches.
+        val ingredient = resolveSingleIngredient(matches) ?: return OcrExtraction()
         // A single recognised ingredient cannot identify an explicitly combined product.
         if (" + " !in ingredient && lines.any { '+' in it.text }) return OcrExtraction()
-        val best = matches.maxOf { it.score }
+        val relevantMatches = matches.filter { it.alias.ingredient == ingredient }
+        val best = relevantMatches.maxOfOrNull { it.score } ?: return OcrExtraction()
         if (!best.isFinite() || best < threshold) return OcrExtraction()
-        val brands = matches.filter { it.alias.brand != null && it.score >= threshold }
+
+        val brands = relevantMatches
+            .filter { it.alias.brand != null && it.score >= threshold }
+            .map { it.copy(alias = it.alias.copy(brand = MedicationRules.sanitizeGenericBrand(it.alias.brand.orEmpty()).ifBlank { null })) }
+            .filter { it.alias.brand != null }
         if (brands.map { it.alias.brand }.distinct().size > 1) return OcrExtraction()
         val name = brands.maxByOrNull { it.score }
-        val identities = matches.filter { it.score >= threshold }.map { it.line }.toSet()
+
+        val identities = relevantMatches.filter { it.score >= threshold }.map { it.line }.toSet()
+        val linkedLines = identities.toMutableSet()
         val strengthMatches = mutableListOf<ExtractedField>()
         val forms = mutableListOf<ExtractedField>()
+        val comboParts = if (" + " in ingredient) ingredient.split(" + ").size else 1
         var ambiguousDose = false
+
         for ((i, line) in lines.withIndex()) {
             val text = MedicationRules.normalize(line.text)
             if (instruction.containsMatchIn(text)) continue
             val strengths = dose.findAll(text).toList()
             val printedForms = form.findAll(text).toList()
-            val remainder = form.replace(dose.replace(text, ""), "").trim()
-            val isolated = remainder.isEmpty() && i - 1 in identities && neighbors(lines[i - 1].bounds, line.bounds)
+            val remainder = formModifiers
+                .replace(form.replace(dose.replace(text, ""), ""), "")
+                .replace(Regex("""[+,.;:/()\-–—\s]+"""), "")
+                .trim()
+            val isolated = (strengths.isNotEmpty() || printedForms.isNotEmpty()) &&
+                remainder.isEmpty() &&
+                i - 1 in linkedLines &&
+                neighbors(lines[i - 1].bounds, line.bounds)
             if (i !in identities && !isolated) {
                 if (strengths.isNotEmpty()) ambiguousDose = true
                 continue
             }
-            if (strengths.isNotEmpty() && (strengths.size > 1 || separator.containsMatchIn(text.substring(strengths.first().range.first)))) ambiguousDose = true
-            for (m in strengths) {
-                val prefix = text.take(m.range.first).trimEnd()
-                if (prefix.lastOrNull()?.isDigit() == true || prefix.endsWith("/") ||
-                    Regex("""\d\s*(?:[-–—]|a|até|ate|x)$""").containsMatchIn(prefix) ||
-                    Regex("""[1-9]\d*[.,]\d{3}""").matches(m.groupValues[1])) ambiguousDose = true
-                val unit = when (val u = m.groupValues[2]) { "ui" -> "UI"; "µg", "μg" -> "mcg"; else -> u }
-                strengthMatches += ExtractedField(m.groupValues[1].replace('.', ',') + " " + unit, line.confidence)
+            if (isolated) linkedLines += i
+
+            val isValidComboStrength = comboParts > 1 &&
+                strengths.size == comboParts &&
+                isPlusJoinedStrengths(text, strengths)
+
+            if (isValidComboStrength) {
+                val formatted = strengths.mapNotNull { m ->
+                    if (isAmbiguousStrengthMatch(text, m)) return@mapNotNull null
+                    formatStrength(m)
+                }
+                if (formatted.size == comboParts) {
+                    strengthMatches += ExtractedField(formatted.joinToString(" + "), line.confidence)
+                } else {
+                    ambiguousDose = true
+                }
+            } else {
+                if (strengths.isNotEmpty() && (strengths.size > 1 || separator.containsMatchIn(text.substring(strengths.first().range.first)))) {
+                    ambiguousDose = true
+                }
+                for (m in strengths) {
+                    if (isAmbiguousStrengthMatch(text, m)) ambiguousDose = true
+                    strengthMatches += ExtractedField(formatStrength(m), line.confidence)
+                }
             }
             for (m in printedForms) {
-                val f = when {
-                    m.value.startsWith("capsula") -> "cápsulas"
-                    m.value.startsWith("comprimido") -> "comprimidos"
-                    m.value == "solucao oral" -> "solução oral"
-                    m.value == "suspensao oral" -> "suspensão oral"
-                    else -> m.value
-                }
-                forms += ExtractedField(f, line.confidence)
+                forms += ExtractedField(normalizeForm(m.value), line.confidence)
             }
         }
-        return OcrExtraction(name?.let { ExtractedField(it.alias.brand.orEmpty(), it.score) } ?: ExtractedField(),
-            ExtractedField(ingredient, best), if (ambiguousDose) ExtractedField() else unique(strengthMatches), unique(forms))
+        val schedule = extractPrintedSchedule(lines)
+        return OcrExtraction(
+            brand = name?.let { ExtractedField(MedicationRules.sanitizeGenericBrand(it.alias.brand.orEmpty()), it.score) }
+                ?.takeIf { it.text.isNotBlank() } ?: ExtractedField(),
+            ingredient = ExtractedField(ingredient, best),
+            strength = if (ambiguousDose) ExtractedField() else unique(strengthMatches),
+            form = unique(forms),
+            dose = schedule.dose,
+            suggestedTimes = schedule.suggestedTimes,
+            note = schedule.note,
+            durationDays = schedule.durationDays,
+        )
+    }
+
+    private fun resolveSingleIngredient(matches: List<Match>): String? {
+        val distinct = matches.map { it.alias.ingredient }.distinct()
+        if (distinct.isEmpty()) return null
+        if (distinct.size == 1) return distinct.single()
+        val combos = distinct.filter { " + " in it }
+        if (combos.size == 1) {
+            val combo = combos.single()
+            val parts = combo.split(" + ").map(String::trim).toSet()
+            val others = distinct.filter { it != combo }
+            if (others.all { it in parts }) return combo
+        }
+        return null
+    }
+
+    private fun isPlusJoinedStrengths(text: String, strengths: List<MatchResult>): Boolean {
+        for (idx in 0 until strengths.size - 1) {
+            val between = text.substring(strengths[idx].range.last + 1, strengths[idx + 1].range.first).trim()
+            if (between != "+") return false
+        }
+        val tail = text.substring(strengths.last().range.last + 1)
+        return !Regex("""[/+%]|\bpor\b|[-–]\s*\d""").containsMatchIn(tail)
+    }
+
+    private fun isAmbiguousStrengthMatch(text: String, m: MatchResult): Boolean {
+        val prefix = text.take(m.range.first).trimEnd()
+        return prefix.lastOrNull()?.isDigit() == true ||
+            prefix.endsWith("/") ||
+            Regex("""\d\s*(?:[-–—]|a|até|ate|x)$""").containsMatchIn(prefix) ||
+            Regex("""[1-9]\d*[.,]\d{3}""").matches(m.groupValues[1])
+    }
+
+    private fun formatStrength(m: MatchResult): String {
+        val unit = when (val u = m.groupValues[2]) {
+            "ui" -> "UI"
+            "µg", "μg", "micrograma", "microgramas" -> "mcg"
+            else -> u
+        }
+        return m.groupValues[1].replace('.', ',') + " " + unit
+    }
+
+    private fun normalizeForm(raw: String): String = when {
+        raw.startsWith("capsula") -> "cápsulas"
+        raw.startsWith("comprimido") -> "comprimidos"
+        raw.startsWith("saqueta") -> "saquetas"
+        raw.startsWith("gota") -> "gotas"
+        raw.startsWith("supositorio") -> "supositórios"
+        raw == "colirio" -> "colírio"
+        raw == "solucao oral" -> "solução oral"
+        raw == "suspensao oral" -> "suspensão oral"
+        else -> raw
+    }
+
+    /** Extracts dose, schedule times, duration and short notes ONLY when explicitly printed on high-confidence instruction lines. */
+    private fun extractPrintedSchedule(lines: List<OcrLine>): ScheduleResult {
+        val doses = mutableListOf<ExtractedField>()
+        val times = linkedSetOf<Int>()
+        val notes = linkedSetOf<String>()
+        val durations = mutableListOf<Int>()
+        var noteConfidence = 0.0
+
+        for (line in lines) {
+            if (line.confidence !in threshold..1.0) continue
+            val text = MedicationRules.normalize(line.text)
+            if (prn.containsMatchIn(text)) continue
+
+            val isInstruction = instruction.containsMatchIn(text)
+            val hasInterval = interval12h.containsMatchIn(text) || interval8h.containsMatchIn(text) ||
+                threeTimesDaily.containsMatchIn(text) || interval6h.containsMatchIn(text)
+            val hasClock = clockTime.containsMatchIn(text)
+            val hasDuration = durationPattern.containsMatchIn(text)
+            if (!isInstruction && !hasInterval && !hasClock && !hasDuration) continue
+
+            if (isInstruction || hasInterval || hasClock) {
+                for (m in doseAmount.findAll(text)) {
+                    val qty = when (m.groupValues[1]) {
+                        "um", "uma" -> "1"
+                        "dois", "duas" -> "2"
+                        "meio", "meia" -> "1/2"
+                        else -> m.groupValues[1].replace('.', ',')
+                    }
+                    val rawUnit = m.groupValues[2].trimEnd('.')
+                    val unit = when (rawUnit) {
+                        "comp" -> if (qty == "1") "comprimido" else "comprimidos"
+                        "caps" -> if (qty == "1") "cápsula" else "cápsulas"
+                        else -> rawUnit.replace("capsula", "cápsula").replace("cha", "chá")
+                    }
+                    doses += ExtractedField("$qty $unit", line.confidence)
+                }
+            }
+
+            if (hasDuration && !durationRangeGuard.containsMatchIn(text)) {
+                for (m in durationPattern.findAll(text)) {
+                    val count = m.groupValues[1].toIntOrNull() ?: continue
+                    val unit = m.groupValues[2]
+                    val days = when {
+                        unit.startsWith("semana") -> count * 7
+                        unit.startsWith("mes") -> count * 30
+                        else -> count
+                    }
+                    if (days in 1..MAX_DURATION_DAYS) durations += days
+                }
+            }
+
+            var remainder = text
+            if (interval12h.containsMatchIn(remainder)) {
+                times += listOf(MORNING, DINNER)
+                remainder = interval12h.replace(remainder, " ")
+            }
+            if (interval8h.containsMatchIn(remainder)) {
+                times += listOf(0, MORNING, 16 * 60)
+                remainder = interval8h.replace(remainder, " ")
+            }
+            if (threeTimesDaily.containsMatchIn(remainder)) {
+                times += listOf(MORNING, LUNCH, DINNER)
+                remainder = threeTimesDaily.replace(remainder, " ")
+            }
+            if (interval6h.containsMatchIn(remainder)) {
+                times += listOf(0, 6 * 60, 12 * 60, 18 * 60)
+                remainder = interval6h.replace(remainder, " ")
+            }
+
+            val explicitClocks = mutableListOf<Int>()
+            for (m in clockTime.findAll(remainder)) {
+                val hour = m.groupValues[1].toIntOrNull() ?: continue
+                val minute = m.groupValues[2].ifEmpty { m.groupValues[3] }.toIntOrNull() ?: 0
+                if (hour in 0..23 && minute in 0..59) explicitClocks += hour * 60 + minute
+            }
+            if (explicitClocks.isNotEmpty()) {
+                times += explicitClocks
+            } else if (isInstruction) {
+                if (morningWord.containsMatchIn(remainder)) times += MORNING
+                if (lunchWord.containsMatchIn(remainder)) times += LUNCH
+                if (dinnerWord.containsMatchIn(remainder)) times += DINNER
+                if (bedtimeWord.containsMatchIn(remainder)) times += BEDTIME
+            }
+
+            for ((pattern, label) in notePatterns) {
+                if (pattern.containsMatchIn(text)) {
+                    notes += label
+                    noteConfidence = maxOf(noteConfidence, line.confidence)
+                }
+            }
+        }
+
+        val noteField = if (notes.isEmpty()) ExtractedField() else ExtractedField(notes.joinToString(", "), noteConfidence)
+        val durationDays = durations.distinct().singleOrNull()
+        return ScheduleResult(unique(doses), times.sorted().take(MAX_SUGGESTED_TIMES), noteField, durationDays)
     }
 
     /** When both lines have bounds, require horizontal overlap and at most one line of vertical separation. */

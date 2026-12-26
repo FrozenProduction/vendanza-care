@@ -1,9 +1,11 @@
 package pt.upca.vendanzacare.ui.account
 
 import android.util.Patterns
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
@@ -12,10 +14,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -45,8 +51,10 @@ import pt.upca.vendanzacare.ui.theme.EmergencyBackground
 import pt.upca.vendanzacare.ui.theme.EmergencyText
 import pt.upca.vendanzacare.ui.theme.GreenTone
 import pt.upca.vendanzacare.ui.theme.MidnightBlue
+import pt.upca.vendanzacare.ui.theme.Paper
 import pt.upca.vendanzacare.ui.theme.SecondaryText
 import pt.upca.vendanzacare.ui.theme.Tone
+import pt.upca.vendanzacare.ui.theme.VendanzaBlue
 import pt.upca.vendanzacare.ui.theme.WarningBackground
 import pt.upca.vendanzacare.ui.theme.WarningText
 import pt.upca.vendanzacare.ui.util.LocalAppStrings
@@ -69,16 +77,18 @@ fun AccountView(
     var birthDateText by rememberSaveable(account.birthDate) { mutableStateOf(MedicationRules.formatDate(account.birthDate)) }
     var validationMessage by remember { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
+    var cloudConsent by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(result) {
         if (result is ResultWrapper.Success) password = ""
     }
     AccountViewContent(
         account = account, result = result, loginEnabled = viewModel.loginEnabled,
-        form = AccountForm(registration, email, password, name, birthDateText, validationMessage, showPassword),
+        form = AccountForm(registration, email, password, name, birthDateText, validationMessage, showPassword, cloudConsent),
         onBack = onBack, onSignOut = viewModel::signOut,
         onEmail = { email = it }, onPassword = { password = it }, onName = { name = it.take(120) },
         onBirthDate = { birthDateText = it }, onTogglePassword = { showPassword = !showPassword },
+        onToggleConsent = { cloudConsent = !cloudConsent; validationMessage = "" },
         onSubmit = {
             val iso = isoDate(birthDateText)
             viewModel.clearResult()
@@ -87,6 +97,7 @@ fun AccountView(
                 guest && (password.isEmpty() || (registration && password.length < 6)) -> t.invalidPassword
                 (registration || !guest) && name.isBlank() -> t.invalidProfileName
                 (registration || !guest) && iso == null -> t.invalidDate
+                guest && registration && !cloudConsent -> t.cloudConsentRequired
                 else -> ""
             }
             if (validationMessage.isEmpty()) {
@@ -104,6 +115,7 @@ fun AccountView(
             viewModel.clearResult()
             password = ""
             showPassword = false
+            cloudConsent = false
         },
     )
 }
@@ -116,6 +128,7 @@ internal data class AccountForm(
     val birthDateText: String = "",
     val validationMessage: String = "",
     val showPassword: Boolean = false,
+    val cloudConsent: Boolean = false,
 )
 
 @Composable
@@ -123,11 +136,12 @@ internal fun AccountViewContent(
     account: Account, result: ResultWrapper<Unit>?, loginEnabled: Boolean, form: AccountForm,
     onBack: () -> Unit, onSignOut: () -> Unit, onEmail: (String) -> Unit, onPassword: (String) -> Unit,
     onName: (String) -> Unit, onBirthDate: (String) -> Unit, onTogglePassword: () -> Unit,
+    onToggleConsent: () -> Unit,
     onSubmit: () -> Unit, onSwitchMode: () -> Unit,
 ) {
     val t = LocalAppStrings.current
     val guest = account.uid == GUEST_UID
-    val (registration, email, password, name, birthDateText, validationMessage, showPassword) = form
+    val (registration, email, password, name, birthDateText, validationMessage, showPassword, cloudConsent) = form
     val busy = result is ResultWrapper.Loading
     val success = result is ResultWrapper.Success
     val notice = when {
@@ -142,8 +156,16 @@ internal fun AccountViewContent(
     val accountNotice = t.messageFor(account.notice)
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
         Header(title, onBack) {
-            ListenButton(listOf(title, instruction, account.email, name, birthDateText, notice, accountNotice)
-                .filter(String::isNotBlank).joinToString(". "), "conta")
+            ListenButton(listOf(
+                title,
+                instruction,
+                account.email,
+                name,
+                birthDateText,
+                if (guest && registration) t.cloudConsentLabel else "",
+                notice,
+                accountNotice,
+            ).filter(String::isNotBlank).joinToString(". "), "conta")
         }
         Column(Modifier.padding(start = PageMargin, end = PageMargin, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -181,11 +203,19 @@ internal fun AccountViewContent(
                         if (registration || !guest) {
                             OutlinedTextField(name, onName, Modifier.fillMaxWidth(),
                                 textStyle = MaterialTheme.typography.bodyLarge, singleLine = true,
+                                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
                                 label = { Text(t.yourName, style = MaterialTheme.typography.bodyMedium) })
                             OutlinedTextField(birthDateText, onBirthDate, Modifier.fillMaxWidth(),
                                 label = { Text(t.birthDate, style = MaterialTheme.typography.bodyMedium) },
                                 supportingText = { Text(t.dateExample, style = MaterialTheme.typography.bodySmall) },
                                 textStyle = MaterialTheme.typography.bodyLarge, singleLine = true)
+                        }
+                        if (guest && registration) {
+                            ConsentCheckboxRow(
+                                checked = cloudConsent,
+                                text = t.cloudConsentLabel,
+                                onToggle = onToggleConsent,
+                            )
                         }
                         if (notice.isNotBlank()) StatusMessage(notice,
                             if (success) GreenTone else Tone(EmergencyBackground, EmergencyText),
@@ -208,17 +238,58 @@ internal fun AccountViewContent(
 }
 
 internal fun isoDate(text: String): String? {
-    if (!text.matches(Regex("[0-9]{2}/[0-9]{2}/[0-9]{4}"))) return null
+    val normalized = text.trim().replace('-', '/')
+    if (!normalized.matches(Regex("[0-9]{2}/[0-9]{2}/[0-9]{4}"))) return null
     val format = SimpleDateFormat("dd/MM/yyyy", Locale.ROOT).apply { isLenient = false }
-    val data = runCatching { format.parse(text) }.getOrNull() ?: return null
+    val data = runCatching { format.parse(normalized) }.getOrNull() ?: return null
     if (data.after(Date())) return null
     return SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(data)
+}
+
+@Composable
+private fun ConsentCheckboxRow(
+    checked: Boolean,
+    text: String,
+    onToggle: () -> Unit,
+) {
+    Surface(
+        shape = MaterialTheme.shapes.small,
+        color = if (checked) BlueTone.background else Paper,
+        border = BorderStroke(1.dp, if (checked) VendanzaBlue else DividerColor),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .toggleable(value = checked, role = Role.Checkbox, onValueChange = { onToggle() })
+                .heightIn(min = 56.dp)
+                .padding(14.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            Surface(
+                shape = MaterialTheme.shapes.extraSmall,
+                color = if (checked) BlueTone.ink else Paper,
+                border = if (checked) null else BorderStroke(2.dp, SecondaryText),
+                modifier = Modifier
+                    .padding(top = 2.dp)
+                    .size(28.dp),
+            ) {
+                if (checked) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(AppIcons.Check, contentDescription = null, tint = Paper, modifier = Modifier.size(20.dp))
+                    }
+                }
+            }
+            Spacer(Modifier.width(14.dp))
+            Text(text, style = MaterialTheme.typography.bodyMedium, color = MidnightBlue, modifier = Modifier.weight(1f))
+        }
+    }
 }
 
 @Preview(showBackground = true)
 @Composable
 private fun AccountViewPreview() {
     PreviewTheme {
-        AccountViewContent(Account(), null, false, AccountForm(), {}, {}, {}, {}, {}, {}, {}, {}, {})
+        AccountViewContent(Account(), null, false, AccountForm(), {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
     }
 }

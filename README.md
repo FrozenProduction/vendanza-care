@@ -1,103 +1,58 @@
 # VendanzaCare
 
-Aplicação Android de literacia em saúde e segurança do doente, feita para os utentes e cuidadores da
-ULS de Barcelos/Esposende (ULSBE), no âmbito do Projeto 50+10 do 3.º ano de Engenharia de Sistemas
-Informáticos (EST/UPCA).
+Aplicação Android de literacia em saúde e segurança do doente, desenvolvida para os utentes e cuidadores da ULS de Barcelos/Esposende (ULSBE) no âmbito do Projeto 50+10 do 3.º ano de Engenharia de Sistemas Informáticos (EST/UPCA).
 
 > "Tecnologia que traduz a saúde em clareza, capacitando o utente para um cuidado mais seguro."
 
-O mesmo produto responde a três unidades curriculares, com a mesma equipa de quatro pessoas:
+O projeto liga três unidades curriculares no mesmo produto:
 
-| UC | O que fica neste repositório |
+| Unidade curricular | Conteúdo neste repositório |
 |---|---|
-| Projeto Aplicado (PA) | [resumo do enunciado e análise de requisitos](docs/README.md) e [arquitetura](architecture.md) |
-| Programação de Dispositivos Móveis (PDM) | aplicação Android e instruções de compilação em [app/](app/README.md) |
-| Inteligência Artificial (IA) | OCR no telemóvel, dicionário e avaliação em [ai/](ai/README.md) |
+| Projeto Aplicado (PA) | [Documentação e regras do Firestore](docs/README.md) e [arquitetura](architecture.md) |
+| Programação de Dispositivos Móveis (PDM) | Aplicação Android e guia de compilação em [app/](app/README.md) |
+| Inteligência Artificial (IA) | Leitura híbrida de medicamentos, dicionário e produção de vídeos em [ai/](ai/README.md) |
 
-## O problema
+## Contexto
 
-Em Portugal, 61% das pessoas inquiridas no estudo de validação do HLS-EU-PT têm um nível de literacia em
-saúde problemático ou inadequado, contra 49,2% na média de nove países europeus. Os grupos mais afetados
-são os idosos, quem tem menos escolaridade e quem está desempregado. No hospital, isso aparece de três
-formas: diagnósticos mal compreendidos, sinais de alarme ignorados e medicação mal tomada.
+No estudo de validação português do HLS-EU-PT, 61% dos inquiridos apresentam literacia em saúde problemática ou inadequada, acima da média europeia de 49,2%. O problema afeta sobretudo pessoas mais velhas e quem tem menos escolaridade. No quotidiano hospitalar e em casa, isso traduz-se em diagnósticos mal compreendidos, sinais de alarme ignorados e erros na toma da medicação.
 
-A app trata a parte que depende do utente: explicar em linguagem simples, com áudio, e dar-lhe ferramentas
-para levar à consulta. Não diagnostica, não dá conselhos clínicos e não acede ao processo clínico. Também
-não substitui o MyHSMM, a app institucional da ULS para marcações, pagamentos e documentos: esta camada é
-a de literacia, e é complementar.
+O VendanzaCare foca-se no que o utente consegue controlar: explicar cuidados em linguagem simples, ler o conteúdo em voz alta e manter a lista de medicação pronta para mostrar numa consulta ou na urgência. Não faz diagnósticos, não substitui profissionais de saúde e não acede ao processo clínico. Funciona em complemento à app MyHSMM da ULS, que trata de marcações, pagamentos e documentos administrativos.
 
-## O que a app faz
+## Funcionalidades
 
-- 12 guias de saúde adaptados dos conteúdos da ULSBE, com leitura em voz alta no próprio telemóvel.
-- Lista de medicação guardada no aparelho, com fotografia da caixa, horas de toma e aviso de princípio
-  ativo repetido. O OCR sugere os campos impressos na caixa ou na guia para a pessoa rever e confirmar.
-- Lembretes de toma, com "Já tomei" e "Daqui a 10 min" na própria notificação.
-- Perguntas para levar à consulta, escolhidas de uma lista e apresentadas no próprio telemóvel.
-- Acesso ao 112, ao SNS 24, ao Centro de Informação Antivenenos e aos contactos pessoais. A pessoa
-  confirma a chamada no marcador do telemóvel.
-- Texto até ao dobro do tamanho, interface em português e inglês, e conta Firebase opcional para o perfil.
+- 12 guias de saúde adaptados de conteúdos da ULSBE, com leitura em voz alta offline (português e inglês) e vídeos ilustrados incluídos na aplicação com controlos de pausa, recuo/avanço de 10 segundos, barra de progresso e legendas sincronizadas.
+- Registo de medicação em três passos: fotografia por câmara ou galeria com leitura automática, revisão e edição dos campos, e escolha de horários por refeições, intervalo fixo (6/6 h, 8/8 h, 12/12 h ou 24/24 h) e data limite opcional para tratamentos temporários.
+- Leitura híbrida de caixas e guias de tratamento com Firebase AI Logic (`gemini-3.5-flash-lite`) quando existe ligação à internet e leitura local offline com ML Kit e extrator em Kotlin quando está sem rede ou com a opção desligada.
+- Lembretes de toma com ações "Já tomei" e "Daqui a 10 min" na notificação, separação automática de tratamentos terminados e resumo visual da adesão dos últimos 7 dias.
+- Cartão de urgência com código QR offline ampliável em ecrã inteiro e partilha de resumo em texto (medicação ativa, tratamentos terminados nos últimos 14 dias e contacto principal).
+- Verificação de compatibilidade e horários da lista de medicação (com fallback offline para deteção de princípio ativo repetido), sem envio de dados pessoais.
+- Lista de 17 perguntas para levar à consulta, com pesquisa de respostas validadas.
+- Atalhos para o 112, o SNS 24, o Centro de Informação Antivenenos e contactos pessoais, abrindo sempre o marcador do telemóvel para confirmação.
+- Três níveis de tamanho de texto (Normal, Grande e Muito grande, até 200% de escala), tradução integral em português e inglês, modo convidado 100% local e conta Firebase opcional com consentimento explícito para sincronização e recuperação noutro telemóvel.
 
-## Estrutura
+## Estrutura do repositório
 
-```
-app/               projeto Gradle da aplicação Android em Kotlin e Compose
-app/app/           módulo Android com código, recursos e testes
-ai/                avaliação do OCR, conversão do dicionário e produção de vídeos
-docs/              resumo de PA, análise de funcionalidades e regras do Firestore
-architecture.md    arquitetura, fluxos de dados e decisões de privacidade
+```text
+app/               projeto Gradle da aplicação Android (Kotlin + Jetpack Compose)
+app/app/           código-fonte, recursos, vídeos, legendas e testes
+ai/                avaliação do extrator, conversor do dicionário e gerador de vídeos
+docs/              notas de análise inicial e regras de segurança do Firestore
+architecture.md    arquitetura da aplicação, fluxos de dados e privacidade
 ```
 
-O projeto Gradle está dentro de `app/`. No Android Studio abre-se essa pasta, a que tem o
-`settings.gradle.kts`, e não a raiz do repositório, porque a raiz junta as três UC.
+Para abrir o projeto no Android Studio, abra a pasta `app/` (onde está o `settings.gradle.kts`) e não a raiz do repositório.
 
-## Como está construída
+## Arquitetura resumida
 
-A aplicação segue Clean Architecture com MVVM num único módulo. Os modelos em `models/` e as regras em
-`domain/` são Kotlin puro, testado na JVM. Os ViewModels de cada funcionalidade em `ui/` recebem as
-interfaces de `repositories/` por Hilt e expõem estado por `StateFlow`. A persistência Room está em
-`database/`; os alarmes, a leitura de fotografias e o OCR estão em `services/`. O grafo de injeção
-começa em `VendanzaApp`, com as dependências fornecidas por `AppModule`.
+A aplicação usa Clean Architecture com MVVM num único módulo Gradle. Os modelos em `models/` e as regras em `domain/` são Kotlin puro, sem dependências Android. Os ViewModels em `ui/` consomem contratos de `repositories/` injetados com Dagger Hilt e publicam estado através de `StateFlow` e `ResultWrapper`. O armazenamento local usa Room (versão 2, com migração explícita) em `database/`, enquanto os serviços de sincronização, câmara, QR, leitura IA/OCR e alarmes vivem em `services/`.
 
-Com a conta opcional, o Firebase Authentication gere o acesso e o Firestore guarda em `users/{uid}`
-apenas `nomeUtilizador`, `dataNascimento`, `email` e `createdAt`. Os dados clínicos ficam no telemóvel.
-O OCR corre no aparelho com o modelo latino do ML Kit
-incluído no APK e os vídeos dos guias são gerados fora do APK com `edge-tts`.
+Em modo convidado, todos os dados permanecem apenas no telemóvel. Com conta criada mediante consentimento explícito, o Firebase Authentication gere o acesso e o Cloud Firestore sincroniza o perfil, as definições, a medicação (com miniaturas comprimidas das caixas), as tomas dos últimos 14 dias e os contactos com a cache local em Room.
 
-Os detalhes e as decisões estão em [architecture.md](architecture.md), na [app](app/README.md) e na
-[IA](ai/README.md).
+Mais detalhes em [architecture.md](architecture.md), [app/README.md](app/README.md) e [ai/README.md](ai/README.md).
 
 ## Equipa
 
-- Diogo Pereira, coordenação, requisitos com a ULSBE e arquitetura
-- Bruno Paiva, aplicação móvel
-- Tiago Fontes, inteligência artificial
-- Guilherme Nogueira, qualidade, documentação, cartaz e pitch
-
-Os números de aluno e os contactos do docente ficam fora do repositório.
-
-## Estado
-
-- 2026-09-22: equipa fechada e nome registado com o docente. Repositório criado.
-- 2026-10-26: a ULSBE entregou os requisitos escritos e a app foi construída a partir deles.
-- 2026-11-09: primeira apresentação à turma. A app passou a registar as tomas ("Já tomei"), ganhou o ecrã
-  de contactos de urgência e o separador Aprender passou a Guias.
-- 2026-12-03: refactor para Clean Architecture, MVVM com `StateFlow`, Dagger Hilt e Android Room.
-- 2026-12-04: conta Firebase e Firestore verificados num Xiaomi com Android 15; perfil criado com os quatro
-  campos previstos e continuidade offline sem falhas. Vídeo do guia de identificação gerado com `edge-tts` e
-  a voz `pt-PT-RaquelNeural`.
-- 2026-12-08: revisão visual e de ritmo editorial nos nove ecrãs (folhas agrupadas com divisórias finas,
-  silhuetas distintas nos quatro separadores, cabeçalho azul-noite em Guias com quatro tons temáticos e
-  barras laterais de cor, faixa de emergência 112 destacada a vermelho e validação a 100% e 200% de escala),
-  testada em dispositivo físico Xiaomi (Android 15).
-- 2026-12-11 — Consolidação da Clean Architecture com nomes em inglês em `models/`, `domain/`,
-  `database/`, `repositories/`, `services/` e `ui/<feature>/`. Os ViewModels passaram a usar
-  `ResultWrapper` e `UiError` para comunicar resultados e erros. O Hilt injeta os clientes Firebase e as
-  dependências dos recetores de lembretes, que usam `goAsync()`. A lista de tomas passa a acompanhar a
-  mudança de dia à meia-noite e ao retomar a aplicação. **37/37 testes JVM aprovados.**
-- Blocos 50+10: 14 a 19 de dezembro de 2026 e 5 a 9 de janeiro de 2027. Defesa na semana pedagógica
-  complementar.
-
-## Fora do repositório
-
-Material de terceiros (os PDFs das aulas, o Plano de Ação Global da OMS, o artigo do HLS-EU-PT) e dados
-de identificação académica ficam fora do repositório, tal como os ficheiros de configuração local.
+- Diogo Pereira
+- Bruno Paiva
+- Tiago Fontes
+- Guilherme Nogueira

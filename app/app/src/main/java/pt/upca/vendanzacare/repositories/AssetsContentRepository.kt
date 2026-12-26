@@ -1,22 +1,35 @@
 package pt.upca.vendanzacare.repositories
 
 import android.content.Context
+import java.util.concurrent.ConcurrentHashMap
+import pt.upca.vendanzacare.domain.SubtitleCue
 import pt.upca.vendanzacare.models.GuideModule
 import pt.upca.vendanzacare.models.GuideVideo
 import pt.upca.vendanzacare.models.Question
 import pt.upca.vendanzacare.services.local.AssetsContentParser
 import pt.upca.vendanzacare.services.local.GuideContent
 
-/** Loads guides and questions through [AssetsContentParser] on first use and caches them together. */
+/** Loads guides and questions through [AssetsContentParser] per language and caches them. */
 class AssetsContentRepository(private val context: Context) : ContentRepository {
 
-    private val cache: GuideContent by lazy { AssetsContentParser.read(context) }
+    private val cache = ConcurrentHashMap<String, GuideContent>()
+    private val subtitleCache = ConcurrentHashMap<String, List<SubtitleCue>>()
 
-    override fun videoPath(video: GuideVideo) = AssetsContentParser.videoFile(context, video)?.absolutePath
+    private fun content(language: String): GuideContent {
+        val key = if (language == "en") "en" else "pt"
+        return cache.computeIfAbsent(key) { AssetsContentParser.read(context, it) }
+    }
 
-    override fun guides(): List<GuideModule> = cache.guides
+    override fun videoPath(video: GuideVideo) = AssetsContentParser.videoUri(context, video)
 
-    override fun guide(id: String): GuideModule? = cache.guide(id)
+    override fun subtitles(video: GuideVideo, language: String): List<SubtitleCue> {
+        val key = "${if (language == "en") "en" else "pt"}:${video.captions.orEmpty()}"
+        return subtitleCache.computeIfAbsent(key) { AssetsContentParser.subtitles(context, video, language) }
+    }
 
-    override fun questions(): List<Question> = cache.questions
+    override fun guides(language: String): List<GuideModule> = content(language).guides
+
+    override fun guide(id: String, language: String): GuideModule? = content(language).guide(id)
+
+    override fun questions(language: String): List<Question> = content(language).questions
 }

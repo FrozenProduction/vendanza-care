@@ -1,5 +1,13 @@
 package pt.upca.vendanzacare.ui.questions
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -43,7 +51,6 @@ import pt.upca.vendanzacare.ui.components.Header
 import pt.upca.vendanzacare.ui.components.ListenButton
 import pt.upca.vendanzacare.ui.components.PageMargin
 import pt.upca.vendanzacare.ui.components.PrimaryButton
-import pt.upca.vendanzacare.ui.components.SecondaryButton
 import pt.upca.vendanzacare.ui.components.SectionTitle
 import pt.upca.vendanzacare.ui.components.sideStripe
 import pt.upca.vendanzacare.ui.theme.BlueTone
@@ -106,29 +113,35 @@ fun QuestionsView(
                             ),
                         )
                         Spacer(Modifier.height(10.dp))
-                        SecondaryButton(
-                            t.search,
-                            {
+                        PrimaryButton(
+                            text = t.search,
+                            onClick = {
                                 val result = QuestionMatcher.search(query, questions)
                                 answer = result ?: t.noAnswer
                             },
-                            modifier = Modifier,
+                            modifier = Modifier.fillMaxWidth(),
                             enabled = query.isNotBlank(),
                         )
-                        if (answer.isNotBlank()) {
-                            Spacer(Modifier.height(12.dp))
-                            Surface(
-                                color = Paper,
-                                shape = MaterialTheme.shapes.small,
-                                border = BorderStroke(1.dp, VendanzaBlue.copy(alpha = 0.25f)),
-                            ) {
-                                Column(
-                                    Modifier.fillMaxWidth().padding(14.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                        AnimatedVisibility(
+                            visible = answer.isNotBlank(),
+                            enter = expandVertically(tween(220)) + fadeIn(tween(200)),
+                            exit = shrinkVertically(tween(180)) + fadeOut(tween(150)),
+                        ) {
+                            Column {
+                                Spacer(Modifier.height(12.dp))
+                                Surface(
+                                    color = Paper,
+                                    shape = MaterialTheme.shapes.small,
+                                    border = BorderStroke(1.dp, VendanzaBlue.copy(alpha = 0.25f)),
                                 ) {
-                                    Text(t.answerTitle, style = MaterialTheme.typography.titleSmall, color = BlueTone.ink)
-                                    Text(answer, style = MaterialTheme.typography.bodyLarge)
-                                    ListenButton(answer, "resposta")
+                                    Column(
+                                        Modifier.fillMaxWidth().padding(14.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Text(t.answerTitle, style = MaterialTheme.typography.titleSmall, color = BlueTone.ink)
+                                        Text(answer, style = MaterialTheme.typography.bodyLarge)
+                                        ListenButton(answer, "resposta")
+                                    }
                                 }
                             }
                         }
@@ -159,7 +172,11 @@ fun QuestionsView(
                 }
             }
         }
-        if (selected.isNotEmpty()) {
+        AnimatedVisibility(
+            visible = selected.isNotEmpty(),
+            enter = slideInVertically(tween(220)) { it } + fadeIn(tween(200)),
+            exit = slideOutVertically(tween(180)) { it } + fadeOut(tween(150)),
+        ) {
             Surface(color = Paper) {
                 Column {
                     HorizontalDivider(color = DividerColor)

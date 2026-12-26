@@ -16,6 +16,8 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import pt.upca.vendanzacare.R
 import pt.upca.vendanzacare.domain.AlarmPolicy
+import pt.upca.vendanzacare.domain.CalendarUtils
+import pt.upca.vendanzacare.domain.MedicationRules
 import pt.upca.vendanzacare.models.Medication
 import pt.upca.vendanzacare.repositories.AuthRepository
 import pt.upca.vendanzacare.repositories.ReminderScheduler
@@ -59,9 +61,11 @@ class AlarmReminderScheduler @Inject constructor(
         val manager = context.getSystemService(AlarmManager::class.java) ?: return
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val changed = prefs.getString("uid", null) != userId
+        val today = CalendarUtils.day()
+        val activeMedications = medications.filter { MedicationRules.isActive(it, today) }
         val newRequests = mutableSetOf<String>()
         val snoozable = mutableSetOf<String>()
-        for (m in medications) for (time in m.times) {
+        for (m in activeMedications) for (time in m.times) {
             newRequests += requestId(userId, m.id, time).toString()
             snoozable += snoozeRequestId(userId, m.id, time).toString()
         }
@@ -76,7 +80,7 @@ class AlarmReminderScheduler @Inject constructor(
         }
         if (changed) NotificationManagerCompat.from(context).cancelAll()
         prefs.edit().putString("uid", userId).putStringSet(KEY, newRequests).putStringSet("adiados", retained).apply()
-        for (m in medications) for (time in m.times) scheduleNext(context, userId, m.id, time)
+        for (m in activeMedications) for (time in m.times) scheduleNext(context, userId, m.id, time)
     }
 
     private fun requestId(uid: String, id: String, time: Int) = "diario-$uid-$id-$time".hashCode()

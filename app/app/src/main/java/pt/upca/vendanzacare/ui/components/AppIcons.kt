@@ -47,6 +47,15 @@ object AppIcons {
         icon("M4 9.5h3.5L12 5.5v13l-4.5-4H4z", "M15.5 9a4 4 0 0 1 0 6", "M18.5 6.5a7.5 7.5 0 0 1 0 11")
     }
     val Stop by lazy { icon(filled = "M7 6h10a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1z") }
+    val Play by lazy { icon(filled = "M7 5.5l12 6.5-12 6.5z") }
+    val Pause by lazy { icon("M8 5.5v13", "M16 5.5v13") }
+    val Replay by lazy { icon("M4.5 12a7.5 7.5 0 1 0 2.2-5.3L4.5 9", "M4.5 4.5V9H9") }
+    val Video by lazy {
+        icon(
+            "M4 6h16a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 20 18H4a1.5 1.5 0 0 1-1.5-1.5v-9A1.5 1.5 0 0 1 4 6z",
+            filled = "M10 9.2l5.5 2.8-5.5 2.8z",
+        )
+    }
     val Minus by lazy { icon("M5 12h14") }
     val Plus by lazy { icon("M12 5v14", "M5 12h14") }
     val Check by lazy { icon("M5 12.5l4.5 4.5L19 7.5") }

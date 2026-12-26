@@ -41,30 +41,40 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
 import kotlinx.coroutines.delay
+import pt.upca.vendanzacare.domain.AdherenceCalculator
+import pt.upca.vendanzacare.domain.CalendarUtils
+import pt.upca.vendanzacare.domain.EmergencyCardFormatter
 import pt.upca.vendanzacare.domain.MedicationRules
+import pt.upca.vendanzacare.models.CompatibilityReport
 import pt.upca.vendanzacare.models.Medication
 import pt.upca.vendanzacare.models.MedicationOverlap
+import pt.upca.vendanzacare.repositories.ResultWrapper
 import pt.upca.vendanzacare.ui.components.AppIcons
-import pt.upca.vendanzacare.ui.components.ConsultationList
 import pt.upca.vendanzacare.ui.components.EmptyState
 import pt.upca.vendanzacare.ui.components.HighlightCard
+import pt.upca.vendanzacare.ui.components.LabelChip
 import pt.upca.vendanzacare.ui.components.ListenButton
 import pt.upca.vendanzacare.ui.components.MedicationPhoto
+import pt.upca.vendanzacare.ui.components.OutlineButton
 import pt.upca.vendanzacare.ui.components.PageMargin
 import pt.upca.vendanzacare.ui.components.PrimaryButton
 import pt.upca.vendanzacare.ui.components.PrivacyNote
 import pt.upca.vendanzacare.ui.components.ScreenTitle
 import pt.upca.vendanzacare.ui.components.SecondaryButton
+import pt.upca.vendanzacare.ui.components.SectionTitle
 import pt.upca.vendanzacare.ui.components.SquareIcon
 import pt.upca.vendanzacare.ui.components.TimeChip
 import pt.upca.vendanzacare.ui.components.sideStripe
+import pt.upca.vendanzacare.ui.theme.BlueTone
 import pt.upca.vendanzacare.ui.theme.CareTeal
 import pt.upca.vendanzacare.ui.theme.DividerColor
+import pt.upca.vendanzacare.ui.theme.EmergencyText
 import pt.upca.vendanzacare.ui.theme.MidnightBlue
 import pt.upca.vendanzacare.ui.theme.Paper
 import pt.upca.vendanzacare.ui.theme.SecondaryText
 import pt.upca.vendanzacare.ui.theme.TealTone
 import pt.upca.vendanzacare.ui.theme.VendanzaBlue
+import pt.upca.vendanzacare.ui.theme.WarningBackground
 import pt.upca.vendanzacare.ui.theme.WarningBorder
 import pt.upca.vendanzacare.ui.theme.WarningText
 import pt.upca.vendanzacare.ui.theme.largeText
@@ -85,6 +95,14 @@ fun MedicationListView(
     dateOfBirth: String,
     onAdd: () -> Unit,
     onOpen: (String) -> Unit,
+    onDelete: (String) -> Unit = {},
+    day: String = CalendarUtils.day(),
+    guest: Boolean = true,
+    takenLast7Days: Map<String, Set<String>> = emptyMap(),
+    compatibilityState: ResultWrapper<CompatibilityReport>? = null,
+    onCheckCompatibility: () -> Unit = {},
+    onDismissCompatibility: () -> Unit = {},
+    onOpenEmergencyCard: () -> Unit = {},
 ) {
     val context = LocalContext.current
     var remindersEnabled by remember { mutableStateOf(notificationsEnabled(context)) }
@@ -96,9 +114,24 @@ fun MedicationListView(
         }
     }
 
-    var showList by remember { mutableStateOf(false) }
-    MedicationListViewContent(medications, overlaps, name, dateOfBirth, onAdd, onOpen,
-        remindersEnabled, showList, { showList = it }, { openNotificationSettings(context) })
+    MedicationListViewContent(
+        medications = medications,
+        overlaps = overlaps,
+        name = name,
+        dateOfBirth = dateOfBirth,
+        onAdd = onAdd,
+        onOpen = onOpen,
+        onDelete = onDelete,
+        remindersEnabled = remindersEnabled,
+        onOpenEmergencyCard = onOpenEmergencyCard,
+        onNotificationSettings = { openNotificationSettings(context) },
+        day = day,
+        guest = guest,
+        takenLast7Days = takenLast7Days,
+        compatibilityState = compatibilityState,
+        onCheckCompatibility = onCheckCompatibility,
+        onDismissCompatibility = onDismissCompatibility,
+    )
 }
 
 @Composable
@@ -109,12 +142,32 @@ fun MedicationListViewContent(
     dateOfBirth: String,
     onAdd: () -> Unit,
     onOpen: (String) -> Unit,
+    onDelete: (String) -> Unit,
     remindersEnabled: Boolean,
-    showList: Boolean,
-    onShowList: (Boolean) -> Unit,
+    onOpenEmergencyCard: () -> Unit,
     onNotificationSettings: () -> Unit,
+    day: String = CalendarUtils.day(),
+    guest: Boolean = true,
+    takenLast7Days: Map<String, Set<String>> = emptyMap(),
+    compatibilityState: ResultWrapper<CompatibilityReport>? = null,
+    onCheckCompatibility: () -> Unit = {},
+    onDismissCompatibility: () -> Unit = {},
 ) {
     val t = LocalAppStrings.current
+    val activeMedications = remember(medications, day) {
+        medications.filter { MedicationRules.isActive(it, day) }
+    }
+    val expiredMedications = remember(medications, day) {
+        medications.filter { MedicationRules.isExpired(it, day) }
+    }
+    val hasEmergencyCardEntries = remember(medications, day) {
+        activeMedications.isNotEmpty() || medications.any {
+            MedicationRules.isRecentlyFinished(it, day, EmergencyCardFormatter.RECENTLY_FINISHED_DAYS)
+        }
+    }
+    val adherence = remember(medications, takenLast7Days, day, t.language) {
+        AdherenceCalculator.calculate(medications, takenLast7Days, day, t.language)
+    }
     val duplicates: Map<String, List<Duplicate>> = remember(overlaps) {
         overlaps
             .flatMap { s ->
@@ -124,14 +177,17 @@ fun MedicationListViewContent(
     }
 
     val identity = listOf(name, MedicationRules.formatDate(dateOfBirth)).filter(String::isNotBlank).joinToString(" · ")
-    val lines = medications.map { m ->
+    val lines = activeMedications.map { m ->
         m.name to listOf(
             listOf(m.activeIngredient, m.strength, m.form).filter(String::isNotBlank).joinToString(" · "),
-            m.dose, m.times.joinToString(" · ") { MedicationRules.formatTime(it) }.ifBlank { t.noTimes }, m.note,
+            m.dose,
+            m.times.joinToString(" · ") { MedicationRules.formatTime(it) }.ifBlank { t.noTimes },
+            if (m.endDate.isNotBlank()) t.takeUntilLabel(MedicationRules.formatDate(m.endDate)) else "",
+            m.note,
         ).filter(String::isNotBlank).joinToString("\n")
     }
     val text = (listOf(t.myMedication, identity) + lines.flatMap { listOf(it.first, it.second) }).joinToString(". ")
-    if (showList) ConsultationList(t.myMedication, lines, identity) { onShowList(false) }
+    compatibilityState?.let { CompatibilityDialog(state = it, onClose = onDismissCompatibility) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -143,7 +199,7 @@ fun MedicationListViewContent(
             Column(Modifier.fillMaxWidth().background(Paper)) {
                 ScreenTitle(
                     title = t.myMedication,
-                    subtitle = t.medicationCount(medications.size),
+                    subtitle = t.medicationCount(activeMedications.size),
                     horizontalInset = PageMargin,
                 ) { ListenButton(text, "medicacao") }
                 Spacer(Modifier.height(12.dp))
@@ -153,13 +209,23 @@ fun MedicationListViewContent(
                     icon = AppIcons.Plus,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = PageMargin),
                 )
-                if (medications.isNotEmpty()) {
+                if (hasEmergencyCardEntries) {
                     Spacer(Modifier.height(10.dp))
                     SecondaryButton(
-                        t.shareList,
-                        { onShowList(true) },
-                        icon = AppIcons.Share,
+                        t.emergencyCardButton,
+                        onOpenEmergencyCard,
+                        icon = AppIcons.Shield,
                         tone = TealTone,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = PageMargin),
+                    )
+                }
+                if (activeMedications.size >= 2) {
+                    Spacer(Modifier.height(10.dp))
+                    SecondaryButton(
+                        t.checkCompatibility,
+                        onCheckCompatibility,
+                        icon = AppIcons.Info,
+                        tone = BlueTone,
                         modifier = Modifier.fillMaxWidth().padding(horizontal = PageMargin),
                     )
                 }
@@ -168,7 +234,16 @@ fun MedicationListViewContent(
             }
         }
 
-        if (medications.isNotEmpty() && !remindersEnabled) {
+        if (adherence.hasScheduledDoses) {
+            item {
+                AdherenceStrip(
+                    adherence = adherence,
+                    modifier = Modifier.padding(start = PageMargin, end = PageMargin, top = 16.dp),
+                )
+            }
+        }
+
+        if (activeMedications.isNotEmpty() && !remindersEnabled) {
             item {
                 HighlightCard(
                     text = t.remindersDisabled,
@@ -190,7 +265,7 @@ fun MedicationListViewContent(
             }
         }
 
-        items(medications, key = { it.id }) { medication ->
+        items(activeMedications, key = { it.id }) { medication ->
             MedicationCard(
                 medication = medication,
                 duplicates = duplicates[medication.id].orEmpty(),
@@ -199,7 +274,24 @@ fun MedicationListViewContent(
             )
         }
 
-        item { PrivacyNote(t.listOnPhoneOnly, Modifier.padding(top = 16.dp)) }
+        if (expiredMedications.isNotEmpty()) {
+            item {
+                SectionTitle(
+                    t.finishedTreatments,
+                    modifier = Modifier.padding(start = PageMargin, end = PageMargin, top = 22.dp, bottom = 2.dp),
+                )
+            }
+            items(expiredMedications, key = { "expired-${it.id}" }) { medication ->
+                FinishedMedicationCard(
+                    medication = medication,
+                    onOpen = { onOpen(medication.id) },
+                    onDelete = { onDelete(medication.id) },
+                    modifier = Modifier.padding(start = PageMargin, end = PageMargin, top = 10.dp),
+                )
+            }
+        }
+
+        item { PrivacyNote(if (guest) t.listOnPhoneOnly else t.cloudSyncPrivacyNote, Modifier.padding(top = 16.dp)) }
     }
 }
 
@@ -276,6 +368,24 @@ private fun MedicationCard(
                 }
             }
 
+            if (medication.endDate.isNotBlank()) {
+                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        AppIcons.CalendarUtils,
+                        contentDescription = null,
+                        tint = CareTeal,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        t.takeUntilLabel(MedicationRules.formatDate(medication.endDate)),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = CareTeal,
+                    )
+                }
+            }
+
             if (medication.note.isNotBlank()) {
                 Spacer(Modifier.height(10.dp))
                 Row(verticalAlignment = Alignment.Top) {
@@ -303,6 +413,57 @@ private fun MedicationCard(
     }
 }
 
+@Composable
+private fun FinishedMedicationCard(
+    medication: Medication,
+    onOpen: () -> Unit,
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val t = LocalAppStrings.current
+    Surface(
+        onClick = onOpen,
+        color = Paper,
+        shape = MaterialTheme.shapes.large,
+        border = BorderStroke(1.dp, WarningBorder),
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .sideStripe(WarningText, 5.dp)
+                .padding(start = 18.dp, end = 16.dp, top = 16.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(verticalAlignment = Alignment.Top) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(medication.name, style = MaterialTheme.typography.titleMedium, color = SecondaryText)
+                    val meta = listOf(medication.activeIngredient, medication.strength, medication.form)
+                        .filter(String::isNotBlank).joinToString(" · ")
+                    if (meta.isNotEmpty()) Text(meta, style = MaterialTheme.typography.bodyMedium, color = SecondaryText)
+                }
+                Icon(
+                    AppIcons.Next,
+                    contentDescription = null,
+                    tint = SecondaryText,
+                    modifier = Modifier.padding(top = 4.dp, start = 4.dp),
+                )
+            }
+            LabelChip(
+                text = t.finishedOnLabel(MedicationRules.formatDate(medication.endDate)),
+                background = WarningBackground,
+                ink = WarningText,
+            )
+            OutlineButton(
+                text = t.delete,
+                onClick = onDelete,
+                icon = AppIcons.Trash,
+                color = EmergencyText,
+            )
+        }
+    }
+}
+
 private fun notificationsEnabled(context: Context): Boolean =
     runCatching { NotificationManagerCompat.from(context).areNotificationsEnabled() }.getOrDefault(false)
 
@@ -320,6 +481,6 @@ private fun openNotificationSettings(context: Context) {
 @Composable
 private fun MedicationListViewPreview() {
     PreviewTheme {
-        MedicationListViewContent(listOf(Medication("example", "Paracetamol", times = listOf(480))), emptyList(), "Ana", "", {}, {}, true, false, {}, {})
+        MedicationListViewContent(listOf(Medication("example", "Paracetamol", times = listOf(480))), emptyList(), "Ana", "", {}, {}, {}, true, {}, {})
     }
 }

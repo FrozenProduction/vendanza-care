@@ -5,19 +5,92 @@ service cloud.firestore {
       function owner() {
         return request.auth != null && request.auth.uid == uid;
       }
-      function profile() {
+
+      function validProfile() {
         let d = request.resource.data;
-        let keys = ['nomeUtilizador', 'dataNascimento', 'email', 'createdAt'];
-        return d.keys().hasOnly(keys) && d.keys().hasAll(keys)
+        let requiredKeys = ['nomeUtilizador', 'dataNascimento', 'email', 'createdAt'];
+        let allowedKeys = [
+          'nomeUtilizador',
+          'dataNascimento',
+          'email',
+          'createdAt',
+          'language',
+          'textScale',
+          'selectedQuestions',
+          'cloudAiEnabled',
+        ];
+        return d.keys().hasAll(requiredKeys)
+          && d.keys().hasOnly(allowedKeys)
           && d.nomeUtilizador is string && d.nomeUtilizador.size() > 0 && d.nomeUtilizador.size() <= 120
           && d.dataNascimento is string && d.dataNascimento.matches('[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])')
           && d.email is string && d.email == request.auth.token.email
-          && d.createdAt is timestamp;
+          && d.createdAt is timestamp
+          && (!('language' in d) || (d.language is string && d.language in ['pt', 'en']))
+          && (!('textScale' in d) || (d.textScale is number && d.textScale >= 1.0 && d.textScale <= 2.0))
+          && (!('selectedQuestions' in d) || (d.selectedQuestions is list && d.selectedQuestions.size() <= 50))
+          && (!('cloudAiEnabled' in d) || d.cloudAiEnabled is bool);
       }
+
+      function validMedication(medId) {
+        let d = request.resource.data;
+        let requiredKeys = ['id', 'name', 'dose', 'times', 'note', 'activeIngredient', 'strength', 'form', 'updatedAt'];
+        let allowedKeys = ['id', 'name', 'dose', 'times', 'note', 'activeIngredient', 'strength', 'form', 'photoBase64', 'endDate', 'updatedAt'];
+        return d.keys().hasAll(requiredKeys)
+          && d.keys().hasOnly(allowedKeys)
+          && d.id is string && d.id == medId && d.id.size() > 0 && d.id.size() <= 100
+          && d.name is string && d.name.size() > 0 && d.name.size() <= 200
+          && d.dose is string && d.dose.size() <= 200
+          && d.times is list && d.times.size() <= 24
+          && d.note is string && d.note.size() <= 500
+          && d.activeIngredient is string && d.activeIngredient.size() <= 200
+          && d.strength is string && d.strength.size() <= 100
+          && d.form is string && d.form.size() <= 100
+          && (!('photoBase64' in d) || d.photoBase64 == null || (d.photoBase64 is string && d.photoBase64.size() <= 150000))
+          && (!('endDate' in d) || (d.endDate is string && (d.endDate == '' || d.endDate.matches('[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])'))))
+          && d.updatedAt is int && d.updatedAt >= 0;
+      }
+
+      function validDose() {
+        let d = request.resource.data;
+        let keys = ['day', 'doseKey', 'taken', 'updatedAt'];
+        return d.keys().hasAll(keys)
+          && d.keys().hasOnly(keys)
+          && d.day is string && d.day.matches('[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])')
+          && d.doseKey is string && d.doseKey.size() > 0 && d.doseKey.size() <= 120
+          && d.taken is bool
+          && d.updatedAt is int && d.updatedAt >= 0;
+      }
+
+      function validContact(contactId) {
+        let d = request.resource.data;
+        let keys = ['id', 'name', 'phone', 'updatedAt'];
+        return d.keys().hasAll(keys)
+          && d.keys().hasOnly(keys)
+          && d.id is string && d.id == contactId && d.id.size() > 0 && d.id.size() <= 100
+          && d.name is string && d.name.size() > 0 && d.name.size() <= 120
+          && d.phone is string && d.phone.size() > 0 && d.phone.size() <= 40
+          && d.updatedAt is int && d.updatedAt >= 0;
+      }
+
       allow get: if owner();
-      allow create: if owner() && profile() && request.resource.data.createdAt == request.time;
-      allow update: if owner() && profile() && request.resource.data.createdAt == resource.data.createdAt;
+      allow create: if owner() && validProfile() && request.resource.data.createdAt == request.time;
+      allow update: if owner() && validProfile() && request.resource.data.createdAt == resource.data.createdAt;
       allow delete: if owner();
+
+      match /medications/{medId} {
+        allow read, delete: if owner();
+        allow create, update: if owner() && validMedication(medId);
+      }
+
+      match /doses/{doseDocId} {
+        allow read, delete: if owner();
+        allow create, update: if owner() && validDose();
+      }
+
+      match /contacts/{contactId} {
+        allow read, delete: if owner();
+        allow create, update: if owner() && validContact(contactId);
+      }
     }
   }
 }

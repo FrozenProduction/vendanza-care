@@ -20,6 +20,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -27,6 +28,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import pt.upca.vendanzacare.domain.SubtitleCue
 import pt.upca.vendanzacare.models.GuideModule
 import pt.upca.vendanzacare.models.GuideSection
 import pt.upca.vendanzacare.models.GuideVideo
@@ -52,7 +54,13 @@ import pt.upca.vendanzacare.ui.util.LocalTtsReader
 
 /** Local guide, with chapter audio and an optional captioned video. */
 @Composable
-fun GuideDetailView(guide: GuideModule?, videoPath: (GuideVideo) -> String?, onBack: () -> Unit, onOpenQuestions: () -> Unit) {
+fun GuideDetailView(
+    guide: GuideModule?,
+    videoPath: (GuideVideo) -> String?,
+    onBack: () -> Unit,
+    onOpenQuestions: () -> Unit,
+    videoSubtitles: (GuideVideo) -> List<SubtitleCue> = { emptyList() },
+) {
     val reader = LocalTtsReader.current
     val t = LocalAppStrings.current
     // Stop narration when the guide leaves the composition.
@@ -82,7 +90,15 @@ fun GuideDetailView(guide: GuideModule?, videoPath: (GuideVideo) -> String?, onB
         item { GuideCover(guide, tone, onBack) }
 
         guide.video?.let { video ->
-            item { GuideVideoPlayer(videoPath(video), Modifier.padding(start = PageMargin, end = PageMargin, top = 16.dp)) }
+            item {
+                val resolvedPath = remember(video, t.language) { videoPath(video) }
+                val resolvedSubtitles = remember(video, t.language) { videoSubtitles(video) }
+                GuideVideoPlayer(
+                    path = resolvedPath,
+                    subtitles = resolvedSubtitles,
+                    modifier = Modifier.padding(start = PageMargin, end = PageMargin, top = 16.dp),
+                )
+            }
         }
 
         // Keep all sections on one reading surface.
@@ -132,7 +148,7 @@ private fun GuideCover(guide: GuideModule, tone: Tone, onBack: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 RoundButton(AppIcons.Back, t.back, onBack)
-                ListenButton(guideText(guide), "${guide.id}-tudo", tone = tone)
+                ListenButton(guideText(guide), "${guide.id}-tudo", tone = tone, onTinted = true)
             }
             Spacer(Modifier.height(14.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {

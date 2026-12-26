@@ -18,7 +18,12 @@ object MlKitBoxOcrReader {
             return Tasks.await(reader.process(image)).textBlocks.flatMap { block ->
                 block.lines.map { line ->
                     val bounds = line.boundingBox?.let { TextBounds(it.left, it.top, it.right, it.bottom) }
-                    val confidence = line.elements.minOfOrNull { it.confidence } ?: line.confidence
+                    val elements = line.elements
+                    val confidence = when {
+                        elements.isEmpty() -> line.confidence
+                        elements.size <= 2 -> elements.minOf { it.confidence }
+                        else -> minOf(line.confidence, elements.map { it.confidence }.average().toFloat())
+                    }
                     OcrLine(line.text, confidence.toDouble().coerceIn(0.0, 1.0), bounds)
                 }
             }

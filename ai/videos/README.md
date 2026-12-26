@@ -1,34 +1,49 @@
-# Vídeos dos guias
+# Vídeos dos guias de saúde
 
-A produção decorre num computador. O gerador lê apenas os módulos educativos incluídos em `app/app/src/main/assets/conteudo.json`. A voz portuguesa `pt-PT-RaquelNeural` é sintetizada a −15% pelo serviço online usado por edge-tts. Esta etapa usa internet, sem chave de API nem subscrição paga. As fotografias, nomes de pessoas, perguntas e listas de medicação ficam fora deste processo. [Projeto edge-tts](https://github.com/rany2/edge-tts)
+O script [generate_guide_video.py](generate_guide_video.py) gera os vídeos educativos dos 12 guias de saúde incluídos na aplicação Android. Lê apenas os textos públicos de [conteudo.json](../../app/app/src/main/assets/conteudo.json), sem aceder a dados de utilizadores.
 
-## Gerar um guia
+A narração em português europeu usa `edge-tts` com a voz `pt-PT-RaquelNeural` (velocidade `-15%`). O áudio de cada frase é concatenado em WAV PCM a 24 kHz para alinhar os timestamps das legendas WebVTT sem deriva temporal.
 
-Instale Python 3.10 ou superior e uma versão do FFmpeg com o codificador libx264. Confirme que `ffmpeg` e `ffprobe` estão no PATH. Na raiz do repositório, com um ambiente virtual ativo, execute os comandos seguintes.
+## Como funciona o pipeline visual
+
+Para cada guia, o gerador procura ilustrações em `ai/videos/illustrations/` (pasta ignorada no Git):
+
+- Se existirem três clips animados (`<id>_1.mp4`, `<id>_2.mp4`, `<id>_3.mp4`), o script remove o áudio original dos clips e sincroniza-os com a narração em português.
+- Caso contrário, utiliza as três ilustrações 16:9 (`<id>_1..3.jpeg/.png`), criando 5 a 6 planos por guia com movimentos de câmara Ken Burns (`854×480`, 20 fps), transições suaves, legenda de abertura animada e etiqueta de capítulo no canto superior esquerdo.
+- Se não houver ilustrações para um guia, recorre a cartões de texto com a fonte Atkinson Hyperlegible.
+
+Um ajuste automático de compressão (CRF) mantém cada ficheiro abaixo de 2,2 MiB. Os 12 vídeos incluídos em `app/app/src/main/res/raw/guia_<id>.mp4` ocupam 23,31 MiB no total e funcionam completamente offline.
+
+## Gerar ou atualizar vídeos
+
+Instale Python 3.10+ e garanta que `ffmpeg` e `ffprobe` (com `libx264`) estão no `PATH`. A partir da raiz do repositório:
 
 ```sh
 python -m pip install -r ai/videos/requirements.txt
-python ai/videos/generate_guide_video.py identificacao
+python ai/videos/generate_guide_video.py identificacao --bundle-android
 ```
 
-O identificador vem de `modulos[].id`. Um identificador desconhecido apresenta as opções disponíveis. O gerador mede o texto com a fonte Atkinson da aplicação, divide as frases por ecrãs de até três linhas e narra cada bloco. O Pillow desenha texto claro sobre azul-noite, em 960 × 540. O FFmpeg codifica H.264, 10 imagens por segundo, cor yuv420p e áudio AAC a 48 kbit/s. A duração de cada segmento codificado determina o início e o fim da legenda.
+Opções úteis:
 
-A geração usa uma pasta temporária do sistema. No Windows, essa pasta fica fora do diretório do projeto, por isso o FFmpeg recebe nomes de ficheiro relativos e é invocado com `cwd` na pasta temporária. Assim os caminhos não colidem com o limite de comprimento nem com as permissões do perfil.
-
-Em `output/` ficam o MP4 com legendas grandes gravadas na imagem, o SRT e o WebVTT em UTF-8. A meta de distribuição é cerca de 1–2 MB por guia, conforme a duração. O programa apresenta a dimensão real. Para uma cópia WebM opcional, use o MP4 como entrada.
-
-O guia de identificação foi gerado com a voz real: `identificacao.mp4` ficou com 71,0 s e 0,57 MB, acompanhado do SRT e do VTT. Os três ficheiros estão em `output/`, que não entra no Git nem no APK.
+- `--all`: processa todos os 12 guias de uma vez.
+- `--bundle-android`: copia o MP4 final para `app/app/src/main/res/raw/guia_<id>.mp4` (substituindo `-` por `_`, como `guia_uso_seguro.mp4`) e as legendas portuguesas para `app/app/src/main/assets/subtitles/pt/<id>.vtt`.
+- `--motion auto|kenburns|stillimage`: escolhe o modo visual (`kenburns` para movimento contínuo, `stillimage` para fotogramas estáticos com transições).
+- `--reuse-audio`: reutiliza o áudio já narrado em `res/raw/` e preserva os timestamps exatos das legendas `.vtt` em português e inglês ao re-codificar o vídeo.
 
 ```sh
-ffmpeg -i ai/videos/output/identificacao.mp4 -c:v libvpx-vp9 -b:v 0 -crf 38 -c:a libopus -b:a 40k ai/videos/output/identificacao.webm
+python ai/videos/generate_guide_video.py --all --motion kenburns --reuse-audio --bundle-android
 ```
 
-## Ver no Android
+## Legendas sincronizadas em português e inglês
 
-O [leitor de conteúdos](../../app/app/src/main/java/pt/upca/vendanzacare/services/local/AssetsContentParser.kt) procura o nome indicado em `video.ficheiro` no [ficheiro de guias](../../app/app/src/main/assets/conteudo.json). O [reprodutor](../../app/app/src/main/java/pt/upca/vendanzacare/ui/guides/detail/GuideVideoPlayer.kt) usa o MP4 local em `files/guias/`, na pasta externa da aplicação. Para a demonstração, abra o guia de identificação uma vez para criar a pasta e copie o MP4. As legendas já estão na imagem.
+As legendas não são gravadas por cima da imagem. Ficam em ficheiros WebVTT separados em `app/app/src/main/assets/subtitles/pt/` (12 ficheiros) e `app/app/src/main/assets/subtitles/en/` (12 ficheiros), com o mesmo número de blocos e os mesmos tempos de início e fim. Em modo inglês, a aplicação mantém a narração em português e mostra legendas em inglês acompanhadas da indicação "Portuguese narration · English subtitles".
 
-```sh
-adb push ai/videos/output/identificacao.mp4 /sdcard/Android/data/pt.upca.vendanzacare/files/guias/identificacao.mp4
-```
+## Reprodução no Android
 
-Volte a abrir o guia após a cópia e selecione «Ver vídeo com legendas». Se o ficheiro estiver ausente, o reprodutor indica que o vídeo está indisponível. A leitura em voz alta continua disponível se o dispositivo tiver uma voz portuguesa instalada. O ecrã não faz pedidos ao endereço `url`. A pasta de saída está excluída do Git e do APK. A validação do conteúdo pela ULSBE e a revisão da pronúncia, das pausas, do contraste e das legendas ficam pendentes antes da distribuição.
+O [AssetsContentParser](../../app/app/src/main/java/pt/upca/vendanzacare/services/local/AssetsContentParser.kt) verifica primeiro se existe um ficheiro externo em `files/guias/` e, caso não exista, carrega automaticamente o recurso `res/raw/guia_<id>`.
+
+O [GuideVideoPlayer](../../app/app/src/main/java/pt/upca/vendanzacare/ui/guides/detail/GuideVideoPlayer.kt) usa o `VideoView` nativo do Android com controlos em Jetpack Compose: barra de progresso interativa (`Slider`), saltos de `-10 s` e `+10 s`, botões Pausa/Retomar e Repetir, paragem automática da leitura TTS ao iniciar o vídeo e caixa de legendas de alto contraste abaixo do vídeo, ajustável até 200% de tamanho de texto.
+
+## Testes
+
+O conjunto `python -m unittest discover -s ai` inclui [test_video.py](../test_video.py), que valida a geração de MP4 e a coerência dos tempos WebVTT com áudio de teste local. Do lado Android, `ContentAssetsTest.kt` garante que todos os 12 vídeos cumprem o limite de tamanho e que todas as legendas PT e EN mantêm paridade exata de blocos e timestamps.

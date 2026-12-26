@@ -5,6 +5,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.test.*
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 import pt.upca.vendanzacare.domain.BrandDictionary
 import pt.upca.vendanzacare.models.Account
@@ -18,6 +19,7 @@ import pt.upca.vendanzacare.repositories.OfflineGuestAuthRepository
 import pt.upca.vendanzacare.repositories.ReminderScheduler
 import pt.upca.vendanzacare.repositories.ResultWrapper
 import pt.upca.vendanzacare.ui.account.AccountViewModel
+import pt.upca.vendanzacare.ui.account.isoDate
 import pt.upca.vendanzacare.ui.medication.MedicationViewModel
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -55,6 +57,13 @@ class MedicationViewModelTest {
         } finally {
             Dispatchers.resetMain()
         }
+    }
+
+    @Test fun isoDateAcceptsSlashAndHyphenSeparators() {
+        assertEquals("1948-03-12", isoDate("12/03/1948"))
+        assertEquals("1948-03-12", isoDate(" 12-03-1948 "))
+        assertNull(isoDate("31/02/1948"))
+        assertNull(isoDate("1948-03-12"))
     }
 
     private class FakeAuth : AuthRepository by OfflineGuestAuthRepository() {

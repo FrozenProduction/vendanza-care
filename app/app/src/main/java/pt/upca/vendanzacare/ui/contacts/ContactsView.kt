@@ -88,6 +88,7 @@ fun ContactsView(
     onSave: (Contact) -> Unit,
     onDelete: (String) -> Unit,
     onBack: () -> Unit,
+    guest: Boolean = true,
 ) {
     var editing by remember { mutableStateOf<Contact?>(null) }
     var pickerUnavailable by remember { mutableStateOf(false) }
@@ -103,7 +104,7 @@ fun ContactsView(
         }
     }
 
-    ContactsViewContent(contacts, pickerUnavailable, { editing = it }, onBack) {
+    ContactsViewContent(contacts, pickerUnavailable, { editing = it }, onBack, guest) {
         runCatching { pick.launch(Unit) }.onFailure { pickerUnavailable = true }
     }
     editing?.let { initial ->
@@ -128,6 +129,7 @@ fun ContactsViewContent(
     pickerUnavailable: Boolean,
     onEdit: (Contact) -> Unit,
     onBack: () -> Unit,
+    guest: Boolean = true,
     onPick: () -> Unit,
 ) {
     val t = LocalAppStrings.current
@@ -213,7 +215,7 @@ fun ContactsViewContent(
                     )
                 }
             }
-            item { PrivacyNote(t.contactsOnPhoneOnly) }
+            item { PrivacyNote(if (guest) t.contactsOnPhoneOnly else t.contactsSyncedInCloud) }
         }
     }
 
@@ -391,6 +393,6 @@ private class PickPhoneNumber : ActivityResultContract<Unit, Uri?>() {
 @Composable
 private fun ContactsViewPreview() {
     PreviewTheme {
-        ContactsViewContent(listOf(Contact("sample", "Centro de saúde", "000")), false, {}, {}, {})
+        ContactsViewContent(listOf(Contact("sample", "Centro de saúde", "000")), false, {}, {}, true) {}
     }
 }

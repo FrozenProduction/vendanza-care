@@ -32,6 +32,7 @@ fun ListenButton(
     modifier: Modifier = Modifier,
     tone: Tone = BlueTone,
     onDark: Boolean = false,
+    onTinted: Boolean = false,
 ) {
     val reader = LocalTtsReader.current
     val t = LocalAppStrings.current
@@ -39,6 +40,7 @@ fun ListenButton(
     val background = when {
         speaking -> if (onDark) Paper else tone.ink
         onDark -> Color.White.copy(alpha = 0.16f)
+        onTinted -> Paper
         else -> tone.background
     }
     val ink = when {
@@ -47,9 +49,10 @@ fun ListenButton(
         else -> tone.ink
     }
     val borderColor = when {
-        !onDark -> null
         speaking -> null
-        else -> BorderStroke(1.dp, Color.White.copy(alpha = 0.35f))
+        onDark -> BorderStroke(1.dp, Color.White.copy(alpha = 0.35f))
+        onTinted -> BorderStroke(1.dp, DividerColor)
+        else -> null
     }
     // Use a separate disabled palette on the dark guide header.
     val disabledBackground = if (onDark) Color(0xFF1E3248) else DisabledBackground

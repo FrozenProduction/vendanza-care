@@ -1,6 +1,7 @@
 package pt.upca.vendanzacare.repositories
 
 import kotlinx.coroutines.flow.Flow
+import pt.upca.vendanzacare.models.CloudContact
 import pt.upca.vendanzacare.models.Contact
 
 /** The person's own emergency numbers. The national ones are constants in the UI, not rows. */
@@ -12,4 +13,11 @@ interface ContactRepository {
     suspend fun save(userId: String, contact: Contact)
 
     suspend fun delete(userId: String, id: String)
+
+    /** Reconciles the local Room contacts table with a Firestore snapshot for [userId]. */
+    suspend fun syncFromCloud(
+        userId: String,
+        remote: List<CloudContact>,
+        allowUploadWhenRemoteEmpty: Boolean = false,
+    ) = Unit
 }

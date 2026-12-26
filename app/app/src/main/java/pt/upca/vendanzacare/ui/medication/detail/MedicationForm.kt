@@ -1,8 +1,7 @@
 package pt.upca.vendanzacare.ui.medication.detail
 
-import androidx.compose.foundation.layout.Arrangement
-
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -86,11 +85,11 @@ internal fun MedicationForm(
     FormStep(2, t.detailsStep) {
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             FormField(name, onName, t.name, t.nameHelp, words = true)
-            FormField(dose, onDose, t.dose, t.doseHelp)
-            HorizontalDivider(color = DividerColor)
             FormField(ingredient, onIngredient, t.ingredient)
             FormField(strength, onStrength, t.strength)
             FormField(form, onForm, t.form)
+            HorizontalDivider(color = DividerColor)
+            FormField(dose, onDose, t.dose, t.doseHelp)
             FormField(note, onNote, t.note, t.noteHelp)
         }
     }

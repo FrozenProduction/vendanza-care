@@ -1,6 +1,7 @@
 package pt.upca.vendanzacare
 
 import android.content.Context
+import android.net.Uri
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
@@ -20,6 +21,9 @@ import pt.upca.vendanzacare.database.VendanzaDatabase
 import pt.upca.vendanzacare.domain.BrandDictionary
 import pt.upca.vendanzacare.repositories.AssetsContentRepository
 import pt.upca.vendanzacare.repositories.AuthRepository
+import pt.upca.vendanzacare.repositories.CloudMedicationReader
+import pt.upca.vendanzacare.repositories.CloudSyncGateway
+import pt.upca.vendanzacare.repositories.CompatibilityChecker
 import pt.upca.vendanzacare.repositories.ContactPickerReader
 import pt.upca.vendanzacare.repositories.ContactRepository
 import pt.upca.vendanzacare.repositories.ContentRepository
@@ -27,17 +31,23 @@ import pt.upca.vendanzacare.repositories.DoseRepository
 import pt.upca.vendanzacare.repositories.FirebaseAuthRepository
 import pt.upca.vendanzacare.repositories.LocalPhotoRepository
 import pt.upca.vendanzacare.repositories.MedicationRepository
+import pt.upca.vendanzacare.repositories.NoOpCloudSyncGateway
 import pt.upca.vendanzacare.repositories.OcrReader
 import pt.upca.vendanzacare.repositories.OfflineGuestAuthRepository
 import pt.upca.vendanzacare.repositories.PhotoRepository
 import pt.upca.vendanzacare.repositories.PreferencesRepository
+import pt.upca.vendanzacare.repositories.QrCodeEncoder
 import pt.upca.vendanzacare.repositories.ReminderScheduler
 import pt.upca.vendanzacare.repositories.RoomContactRepository
 import pt.upca.vendanzacare.repositories.RoomDoseRepository
 import pt.upca.vendanzacare.repositories.RoomMedicationRepository
 import pt.upca.vendanzacare.repositories.SharedPreferencesRepository
+import pt.upca.vendanzacare.services.cloud.FirestoreSyncGateway
 import pt.upca.vendanzacare.services.local.AssetsContentParser
 import pt.upca.vendanzacare.services.local.PhoneContactsReader
+import pt.upca.vendanzacare.services.local.QrCodeGenerator
+import pt.upca.vendanzacare.services.ocr.FirebaseCompatibilityChecker
+import pt.upca.vendanzacare.services.ocr.FirebaseGeminiBoxReader
 import pt.upca.vendanzacare.services.ocr.MlKitBoxOcrReader
 import pt.upca.vendanzacare.services.reminders.AlarmReminderScheduler
 
@@ -70,28 +80,37 @@ object AppModule {
     @Provides
     fun provideContactDao(database: VendanzaDatabase): ContactDao = database.contacts()
 
-    // Room repositories share the same database and migration coordinator.
+    // Room repositories share the same database, migration coordinator and optional Firestore sync gateway.
+
+    @Provides
+    @Singleton
+    fun provideCloudSyncGateway(firestore: FirebaseFirestore?): CloudSyncGateway =
+        if (firestore != null) FirestoreSyncGateway(firestore) else NoOpCloudSyncGateway
 
     @Provides
     @Singleton
     fun provideMedicationRepository(
         dao: MedicationDao,
         bootstrap: DatabaseBootstrap,
-    ): MedicationRepository = RoomMedicationRepository(dao, bootstrap)
+        cloud: CloudSyncGateway,
+        photos: PhotoRepository.Factory,
+    ): MedicationRepository = RoomMedicationRepository(dao, bootstrap, cloud, photos)
 
     @Provides
     @Singleton
     fun provideDoseRepository(
         dao: DoseDao,
         bootstrap: DatabaseBootstrap,
-    ): DoseRepository = RoomDoseRepository(dao, bootstrap)
+        cloud: CloudSyncGateway,
+    ): DoseRepository = RoomDoseRepository(dao, bootstrap, cloud)
 
     @Provides
     @Singleton
     fun provideContactRepository(
         dao: ContactDao,
         bootstrap: DatabaseBootstrap,
-    ): ContactRepository = RoomContactRepository(dao, bootstrap)
+        cloud: CloudSyncGateway,
+    ): ContactRepository = RoomContactRepository(dao, bootstrap, cloud)
 
     @Provides
     @Singleton
@@ -128,12 +147,28 @@ object AppModule {
     fun provideAuthRepository(auth: FirebaseAuth?, firestore: FirebaseFirestore?): AuthRepository =
         if (auth != null && firestore != null) FirebaseAuthRepository(auth, firestore) else OfflineGuestAuthRepository()
 
-    // On-device OCR and the bundled brand dictionary.
+    // On-device OCR, optional Firebase AI Logic cloud reader, and the bundled brand dictionary.
 
     @Provides
-    fun provideOcrReader(@ApplicationContext context: Context): OcrReader = OcrReader { photo ->
-        MlKitBoxOcrReader.read(context, photo)
+    fun provideOcrReader(@ApplicationContext context: Context): OcrReader = OcrReader { photoUri ->
+        MlKitBoxOcrReader.read(context, Uri.parse(photoUri))
     }
+
+    @Provides
+    @Singleton
+    fun provideCloudMedicationReader(@ApplicationContext context: Context): CloudMedicationReader =
+        defaultFirebaseApp(context)?.let { app -> FirebaseGeminiBoxReader(context, app) }
+            ?: CloudMedicationReader { null }
+
+    @Provides
+    @Singleton
+    fun provideCompatibilityChecker(@ApplicationContext context: Context): CompatibilityChecker =
+        defaultFirebaseApp(context)?.let { app -> FirebaseCompatibilityChecker(app) }
+            ?: CompatibilityChecker { _, _ -> null }
+
+    @Provides
+    @Singleton
+    fun provideQrCodeEncoder(): QrCodeEncoder = QrCodeGenerator()
 
     @Provides
     @Singleton

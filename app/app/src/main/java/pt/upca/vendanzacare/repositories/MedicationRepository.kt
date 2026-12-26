@@ -1,6 +1,7 @@
 package pt.upca.vendanzacare.repositories
 
 import kotlinx.coroutines.flow.Flow
+import pt.upca.vendanzacare.models.CloudMedication
 import pt.upca.vendanzacare.models.Medication
 
 interface MedicationRepository {
@@ -14,4 +15,11 @@ interface MedicationRepository {
     suspend fun save(userId: String, medication: Medication)
 
     suspend fun delete(userId: String, id: String)
+
+    /** Reconciles the local Room cache with a Firestore snapshot for [userId]. */
+    suspend fun syncFromCloud(
+        userId: String,
+        remote: List<CloudMedication>,
+        allowUploadWhenRemoteEmpty: Boolean = false,
+    ) = Unit
 }

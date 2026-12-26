@@ -6,10 +6,14 @@ import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.media.ExifInterface
 import android.net.Uri
+import android.util.Base64
 import androidx.core.content.FileProvider
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+import pt.upca.vendanzacare.models.CloudSyncIds
 import pt.upca.vendanzacare.models.GUEST_UID
 
 class PhotoStorage(private val userId: String) {
@@ -105,6 +109,72 @@ class PhotoStorage(private val userId: String) {
         }.getOrNull()
     }
 
+    /**
+     * Compresses [photo] into a <= 480 px JPEG thumbnail (~40–60 KB) encoded as Base64 for Spark-plan Firestore sync.
+     * Records the resulting content hash against the local filename so echo snapshots do not overwrite the local file.
+     */
+    fun encodeThumbnailBase64(context: Context, photo: String?): String? {
+        val raw = thumbnail(context, photo, MAX_CLOUD_THUMB_SIDE) ?: return null
+        val longest = maxOf(raw.width, raw.height)
+        val scaled = if (longest > MAX_CLOUD_THUMB_SIDE) {
+            val ratio = MAX_CLOUD_THUMB_SIDE.toFloat() / longest.toFloat()
+            Bitmap.createScaledBitmap(
+                raw,
+                maxOf(1, (raw.width * ratio).toInt()),
+                maxOf(1, (raw.height * ratio).toInt()),
+                true,
+            )
+        } else {
+            raw
+        }
+        return try {
+            val qualities = intArrayOf(70, 55, 40)
+            var encoded: String? = null
+            for (quality in qualities) {
+                val out = ByteArrayOutputStream()
+                scaled.compress(Bitmap.CompressFormat.JPEG, quality, out)
+                val candidate = Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+                encoded = candidate
+                if (candidate.length <= MAX_PHOTO_BASE64_CHARS) break
+            }
+            val result = encoded?.takeIf { it.length <= MAX_PHOTO_BASE64_CHARS }
+            if (result != null) {
+                ownedFile(context, photo)?.name?.let { fileName ->
+                    uploadedHashes["$userId/$fileName"] = CloudSyncIds.shortHash(result)
+                }
+            }
+            result
+        } finally {
+            if (scaled !== raw) scaled.recycle()
+            raw.recycle()
+        }
+    }
+
+    /**
+     * Restores a Base64-encoded cloud thumbnail into the user's private photo folder using a deterministic
+     * content-hash filename so unchanged snapshots skip decoding and disk writes completely.
+     */
+    fun saveRestoredThumbnail(context: Context, medicationId: String, photoBase64: String): String? = runCatching {
+        if (photoBase64.isBlank() || photoBase64.length > MAX_PHOTO_BASE64_CHARS) return null
+        val hash = CloudSyncIds.shortHash(photoBase64)
+        val file = File(directory(context), "sync-${CloudSyncIds.sanitizeId(medicationId)}-$hash.jpg")
+        if (file.isFile) {
+            return FileProvider.getUriForFile(context, authority(context), file).toString()
+        }
+        val bytes = Base64.decode(photoBase64, Base64.DEFAULT)
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        file.writeBytes(bytes)
+        FileProvider.getUriForFile(context, authority(context), file).toString()
+    }.getOrNull()
+
+    /** True when [photo] already corresponds to the remote thumbnail with content hash [expectedHash]. */
+    fun matchesPhotoHash(context: Context, photo: String?, expectedHash: String): Boolean {
+        val file = ownedFile(context, photo) ?: return false
+        return file.name.endsWith("-$expectedHash.jpg") || uploadedHashes["$userId/${file.name}"] == expectedHash
+    }
+
     private fun ownedFile(context: Context, photo: String?): File? {
         if (photo.isNullOrBlank()) return null
         val uri = Uri.parse(photo)
@@ -123,5 +193,11 @@ class PhotoStorage(private val userId: String) {
         ExifInterface.ORIENTATION_ROTATE_180 -> 180
         ExifInterface.ORIENTATION_ROTATE_270 -> 270
         else -> 0
+    }
+
+    private companion object {
+        const val MAX_CLOUD_THUMB_SIDE = 480
+        const val MAX_PHOTO_BASE64_CHARS = 140_000
+        val uploadedHashes = ConcurrentHashMap<String, String>()
     }
 }

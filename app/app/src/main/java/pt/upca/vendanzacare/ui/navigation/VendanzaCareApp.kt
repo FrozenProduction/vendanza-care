@@ -23,7 +23,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -40,9 +42,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import pt.upca.vendanzacare.domain.CalendarUtils
+import pt.upca.vendanzacare.domain.EmergencyCardFormatter
 import pt.upca.vendanzacare.repositories.ResultWrapper
 import pt.upca.vendanzacare.ui.account.AccountView
+import pt.upca.vendanzacare.ui.components.EmergencyCardDialog
 import pt.upca.vendanzacare.ui.components.LocalPhotos
+import pt.upca.vendanzacare.ui.components.LocalQrEncoder
 import pt.upca.vendanzacare.ui.contacts.ContactsView
 import pt.upca.vendanzacare.ui.contacts.ContactsViewModel
 import pt.upca.vendanzacare.ui.guides.GuidesViewContent
@@ -90,7 +95,7 @@ private fun UserNavigation(
     val context = LocalContext.current
     val uid = state.uid
     val photos = remember(uid) { session.photosFor(uid) }
-    val reader = rememberTtsReader()
+    val reader = rememberTtsReader(state.language)
 
     val medication: MedicationViewModel = hiltViewModel()
     LifecycleResumeEffect(medication) {
@@ -105,6 +110,7 @@ private fun UserNavigation(
     }
     val contactsViewModel: ContactsViewModel = hiltViewModel()
     val guidesViewModel: GuidesViewModel = hiltViewModel()
+    LaunchedEffect(state.language) { guidesViewModel.setLanguage(state.language) }
     val medicationState by medication.state.collectAsStateWithLifecycle()
     val contactsState by contactsViewModel.state.collectAsStateWithLifecycle()
     val guideResult by guidesViewModel.state.collectAsStateWithLifecycle()
@@ -112,7 +118,10 @@ private fun UserNavigation(
 
     val data = (medicationState as? ResultWrapper.Success)?.data?.takeIf { it.uid == uid }
     val medications = data?.list.orEmpty()
+    val contacts = (contactsState as? ResultWrapper.Success)?.data?.takeIf { it.uid == uid }?.contacts.orEmpty()
+    val compatibilityState by medication.compatibilityState.collectAsStateWithLifecycle()
     val strings = stringsFor(state.language)
+    var showEmergencyCard by remember { mutableStateOf(false) }
 
     LaunchedEffect(data != null, medications) {
         if (data == null) return@LaunchedEffect
@@ -167,9 +176,23 @@ private fun UserNavigation(
     VendanzaCareTheme(scale = state.scale) {
         CompositionLocalProvider(
             LocalPhotos provides photos,
+            LocalQrEncoder provides session.qrCodeEncoder,
             LocalTtsReader provides reader,
             LocalAppStrings provides strings,
         ) {
+            if (showEmergencyCard) {
+                val cardData = remember(medications, contacts, state.name, state.dateOfBirth, data?.day, state.language) {
+                    EmergencyCardFormatter.buildCardData(
+                        medications = medications,
+                        contacts = contacts,
+                        patientName = state.name,
+                        dateOfBirth = state.dateOfBirth,
+                        today = data?.day ?: CalendarUtils.day(),
+                        language = state.language,
+                    )
+                }
+                EmergencyCardDialog(cardData = cardData, onClose = { showEmergencyCard = false })
+            }
             Scaffold(
                 containerColor = MaterialTheme.colorScheme.background,
                 snackbarHost = { SnackbarHost(messages) },
@@ -208,16 +231,18 @@ private fun UserNavigation(
                             onMarkDose = { day, ids, time, taken ->
                                 medication.markDose(day, ids, time, taken)
                             },
+                            onOpenEmergencyCard = { showEmergencyCard = true },
                         )
                     }
 
                     composable(Screen.Contacts.route) {
                         ContactsView(
                             readContact = contactsViewModel::readPickedContact,
-                            contacts = (contactsState as? ResultWrapper.Success)?.data?.takeIf { it.uid == uid }?.contacts.orEmpty(),
+                            contacts = contacts,
                             onSave = { contactsViewModel.save(it) },
                             onDelete = { contactsViewModel.delete(it) },
                             onBack = { nav.popBackStack() },
+                            guest = state.guest,
                         )
                     }
 
@@ -232,6 +257,7 @@ private fun UserNavigation(
                         val id = arguments.arguments?.getString(ARG_ID).orEmpty()
                         GuideDetailView(
                             videoPath = guidesViewModel::videoPath,
+                            videoSubtitles = { video -> guidesViewModel.subtitles(video, state.language) },
                             guide = guides?.guides?.firstOrNull { it.id == id },
                             onBack = { nav.popBackStack() },
                             onOpenQuestions = { nav.navigate(Screen.Questions.route) },
@@ -246,6 +272,16 @@ private fun UserNavigation(
                             dateOfBirth = state.dateOfBirth,
                             onAdd = { nav.navigate(Screen.Medication.path(NEW)) },
                             onOpen = { nav.navigate(Screen.Medication.path(it)) },
+                            onDelete = { medication.delete(it) },
+                            day = data?.day ?: CalendarUtils.day(),
+                            guest = state.guest,
+                            takenLast7Days = data?.takenLast7Days.orEmpty(),
+                            compatibilityState = compatibilityState,
+                            onCheckCompatibility = {
+                                medication.checkCompatibility(state.language, state.cloudAiEnabled)
+                            },
+                            onDismissCompatibility = { medication.clearCompatibility() },
+                            onOpenEmergencyCard = { showEmergencyCard = true },
                         )
                     }
 
@@ -256,6 +292,7 @@ private fun UserNavigation(
                             onSave = { medication.save(it) },
                             onDelete = { medication.delete(it) },
                             onBack = { nav.popBackStack() },
+                            cloudAiEnabled = state.cloudAiEnabled,
                         )
                     }
 
@@ -286,6 +323,8 @@ private fun UserNavigation(
                             onNameChange = { session.saveName(it) },
                             dateOfBirth = state.dateOfBirth,
                             onBirthDateChange = { session.saveBirthDate(it) },
+                            cloudAiEnabled = state.cloudAiEnabled,
+                            onCloudAiChange = { session.saveCloudAiEnabled(it) },
                         )
                     }
                 }

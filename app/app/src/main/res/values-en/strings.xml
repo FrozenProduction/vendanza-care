@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_nome">VendanzaCare</string>
+    <string name="canal_tomas">Medication reminders</string>
+    <string name="canal_tomas_descricao">Alerts to take your medication on time</string>
+</resources>

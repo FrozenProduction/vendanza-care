@@ -39,6 +39,8 @@ class AlarmReceiver : BroadcastReceiver() {
         val id = intent.getStringExtra(AlarmReminderScheduler.EXTRA_ID) ?: return
         val time = intent.getIntExtra(AlarmReminderScheduler.EXTRA_TIME, -1)
         val med = medications.list(uid).firstOrNull { it.id == id && time in it.times } ?: return
+        // Auto-stop reminders once a temporary treatment has passed its inclusive end date.
+        if (MedicationRules.isExpired(med, CalendarUtils.day())) return
         val (name, dose, note) = Triple(med.name, med.dose, med.note)
         val t = stringsFor(preferences.language(uid))
 

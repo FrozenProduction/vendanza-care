@@ -12,6 +12,7 @@ iconsCore = "1.7.8"
 firebaseBom = "34.1.0"
 googleServices = "4.5.0"
 mlkit = "16.0.1"
+zxingCore = "3.5.3"
 
 # PDM architecture: Dagger Hilt for dependency injection, Android Room for the local database, KSP as the
 # annotation processor for both (KAPT is legacy and does not work with AGP 9's built-in Kotlin support).
@@ -22,9 +23,11 @@ ksp = "2.2.10-2.0.2"
 
 [libraries]
 firebase-bom = { module = "com.google.firebase:firebase-bom", version.ref = "firebaseBom" }
+firebase-ai = { module = "com.google.firebase:firebase-ai" }
 firebase-auth = { module = "com.google.firebase:firebase-auth" }
 firebase-firestore = { module = "com.google.firebase:firebase-firestore" }
 mlkit-text = { module = "com.google.mlkit:text-recognition", version.ref = "mlkit" }
+zxing-core = { module = "com.google.zxing:core", version.ref = "zxingCore" }
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 androidx-lifecycle-runtime-ktx = { group = "androidx.lifecycle", name = "lifecycle-runtime-ktx", version.ref = "lifecycleRuntimeKtx" }

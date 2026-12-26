@@ -1,40 +1,40 @@
-# IA no dispositivo
+# IA no VendanzaCare
 
-O código Android divide-se entre o [leitor do ML Kit](../app/app/src/main/java/pt/upca/vendanzacare/services/ocr/MlKitBoxOcrReader.kt),
-o [extrator em Kotlin](../app/app/src/main/java/pt/upca/vendanzacare/domain/MedicationExtractor.kt) e o
-[ViewModel de leitura](../app/app/src/main/java/pt/upca/vendanzacare/ui/medication/detail/OcrReaderViewModel.kt).
-Os programas Python desta pasta preparam o dicionário, avaliam os resultados e geram vídeos dos guias.
+A componente de inteligência artificial da aplicação combina leitura assistida na nuvem (opcional) com processamento local offline no telemóvel. Os scripts Python desta pasta gerem a conversão do dicionário de medicamentos, a avaliação do extrator e a produção dos vídeos educativos dos guias.
 
-A fotografia de uma caixa ou de uma linha da guia de tratamento da receita eletrónica entra por câmara ou galeria. A aplicação guarda uma cópia privada por utilizador. O modelo latino incluído no APK devolve blocos e linhas com coordenadas e confiança. `MlKitBoxOcrReader.read` conserva o retângulo e usa a menor confiança entre as palavras da linha. O reconhecimento funciona desde a primeira utilização sem descarregar o modelo. [ML Kit Text Recognition v2](https://developers.google.com/ml-kit/vision/text-recognition/v2/android)
+## Arquitetura híbrida na aplicação Android
 
-`MedicationExtractor.extract` normaliza acentos e maiúsculas, junta os tokens de marcas compostas e compara o texto com marcas e substâncias do dicionário. A distância de Levenshtein admite até dois erros em palavras suficientemente longas. O menor valor entre confiança visual e semelhança lexical, numa escala de 0 a 1, determina a aceitação do nome. O limiar configurável começa em **0,75**. O valor é um indicador de seleção, sem calibração probabilística.
+A leitura de embalagens e guias de tratamento funciona em dois níveis, coordenados pelo [OcrReaderViewModel](../app/app/src/main/java/pt/upca/vendanzacare/ui/medication/detail/OcrReaderViewModel.kt):
 
-A dosagem impressa admite mg, ml, mcg, g e UI. As unidades e as formas têm de aparecer no texto. O extrator aceita a linha identificada e, em condições restritas, a linha imediatamente seguinte. Identidades concorrentes, concentrações compostas ou instruções de administração levam à abstenção. Os campos **dosagem impressa** e **toma indicada pela pessoa** são distintos. A pessoa ouve, corrige e confirma antes da gravação da ficha. As horas e a quantidade a tomar são introduzidas manualmente. A transcrição integral fica em memória.
+1. Leitura assistida na nuvem ([FirebaseGeminiBoxReader](../app/app/src/main/java/pt/upca/vendanzacare/services/ocr/FirebaseGeminiBoxReader.kt)): quando o utilizador mantém a opção ligada nas Definições e há internet, a imagem da caixa ou etiqueta de farmácia é enviada através do Firebase AI Logic (`firebase-ai`, modelo `gemini-3.5-flash-lite`, temperatura `0`, limite de 12 segundos e esquema JSON fechado). O modelo devolve apenas o que está explicitamente impresso (marca, princípio ativo, dosagem, forma, dose, horários sugeridos, duração em dias e nota) e não inventa posologias. Não existe nenhuma chave de API guardada no código ou no APK.
+2. Fallback automático offline ([MlKitBoxOcrReader](../app/app/src/main/java/pt/upca/vendanzacare/services/ocr/MlKitBoxOcrReader.kt) + [MedicationExtractor](../app/app/src/main/java/pt/upca/vendanzacare/domain/MedicationExtractor.kt)): se o telemóvel estiver sem rede, se a opção na nuvem estiver desligada ou se ocorrer erro ou timeout, a aplicação corre o modelo latino do ML Kit incluído no APK e aplica o extrator em Kotlin. O extrator normaliza acentos, identifica marcas e princípios ativos através de distância de Levenshtein (limiar `0,75`), reconhece medicamentos genéricos portugueses (rejeitando nomes isolados de laboratórios como Zentiva ou Generis através de `MedicationRules.sanitizeGenericBrand`), lê dosagens compostas (`mg`, `mcg`, `ml`, `UI`, `g`), formas farmacêuticas, horários impressos e duração do tratamento, ignorando expressões "em SOS" para nunca criar alarmes diários indevidos.
 
-## Privacidade e funcionamento sem rede
+Os campos sugeridos nunca substituem o que o utilizador já escreveu manualmente quando uma nova leitura vem vazia, e a ficha só é gravada depois de revista no assistente de três passos.
 
-O modelo incluído evita enviar fotografias de receitas, texto ou resultados para uma API de visão e elimina o custo por leitura. Isto reduz a exposição de dados pessoais no contexto do RGPD e permite usar a aplicação com ligação instável. O SDK pode enviar métricas técnicas de utilização e desempenho. A única coleção Firestore da aplicação é o perfil da conta, com os quatro campos `nomeUtilizador`, `dataNascimento`, `email` e `createdAt`; nenhum resultado de OCR é escrito nessa coleção. O módulo de produção de vídeos usa exclusivamente texto educativo. [Privacidade do ML Kit](https://developers.google.com/ml-kit/terms) · [Produção de vídeos](videos/README.md)
+### Verificação inteligente da lista de medicação
 
-## Dicionário português
+Quando existem dois ou mais medicamentos ativos na lista, o utilizador pode pedir uma verificação de compatibilidade e horários. O [CompatibilitySanitizer](../app/app/src/main/java/pt/upca/vendanzacare/domain/CompatibilitySanitizer.kt) remove todos os dados pessoais (nome, data de nascimento, e-mail, fotografias e notas livres) e envia ao [FirebaseCompatibilityChecker](../app/app/src/main/java/pt/upca/vendanzacare/services/ocr/FirebaseCompatibilityChecker.kt) apenas os princípios ativos, dosagens, formas e horários. O resultado apresenta sempre o aviso de que não substitui o médico ou o farmacêutico. Sem ligação ou com a leitura na nuvem desligada, a aplicação recorre localmente a `MedicationRules.findOverlaps`, que deteta duplicações pelo princípio ativo e pelo nome normalizado.
 
-A fonte de referência para atualização é o **INFARMED — Infomed**. A semente incluída em `app/app/src/main/assets/medicamentos_pt.json` deriva da tabela manual do protótipo. A sua proveniência é distinta de uma exportação oficial. As marcas e as variantes comerciais exigem revisão pela ULSBE. A consulta pública não atribui por si só licença para redistribuir a base. O INFARMED disponibiliza um processo de cedência. [Pesquisa de medicamentos](https://www.infarmed.pt/web/infarmed/servicos-on-line/pesquisa-do-medicamento) · [Cedência da base de dados](https://www.infarmed.pt/web/infarmed/profissionais-de-saude/prescricao-e-dispensa/cedencia-de-base-de-dados-de-medicamentos)
+### Pesquisa de perguntas validadas
 
-1. Obter uma exportação autorizada, registar a data, versão e condições de utilização e confirmar a permissão de distribuir o derivado. Guardar a exportação fora do repositório público.
-2. Usar CSV UTF-8 ou a folha ativa de um XLSX. Cada linha contém o nome do medicamento e a lista completa das substâncias, separadas por `+` ou `;`. Adaptar os nomes das colunas com `--brand-column` e `--substance-column`. Para XLSX instalar `openpyxl`.
-3. O conversor normaliza cabeçalhos, consolida duplicados e exclui marcas com composições divergentes. Rever a diferença do JSON, executar os testes e documentar a revisão da ULSBE antes da distribuição.
+O [QuestionMatcher](../app/app/src/main/java/pt/upca/vendanzacare/domain/QuestionMatcher.kt) compara a pergunta escrita pelo utilizador com a base de perguntas validadas (em português e inglês) e só apresenta resposta quando existe uma correspondência única acima do limiar. Caso contrário, encaminha para o médico, farmacêutico ou SNS 24.
+
+## Dicionário português de medicamentos
+
+O ficheiro [medicamentos_pt.json](../app/app/src/main/assets/medicamentos_pt.json) reúne 76 marcas comerciais de referência usadas no protótipo para mapear marcas para princípios ativos (DCI). Para atualizar o dicionário a partir de uma exportação oficial do INFARMED (Infomed), o script [build_infomed_dict.py](build_infomed_dict.py) aceita ficheiros CSV UTF-8 ou XLSX:
 
 ```sh
 python ai/build_infomed_dict.py exportacao.csv
 python ai/build_infomed_dict.py exportacao.xlsx --brand-column Nome --substance-column DCI --output revisao.json
 ```
 
+O conversor normaliza cabeçalhos, agrupa duplicados e descarta nomes ambíguos com composições diferentes. Antes de qualquer uso clínico com doentes, o mapeamento de marcas deve ser validado pela ULSBE.
+
 ## Avaliação reproduzível
 
-Para executar os oito testes, instale `openpyxl`, as [dependências de vídeo](videos/requirements.txt),
-o FFmpeg com libx264 e o ffprobe. O ensaio de vídeo usa áudio de teste gerado localmente.
-No Windows, substitua `./gradlew` por `.\gradlew.bat`.
+### 1. Extrator offline (JVM + Python)
 
-A partir da raiz, execute o [teste do extrator Kotlin](../app/app/src/test/java/pt/upca/vendanzacare/MedicationExtractorTest.kt). O teste lê o dicionário empacotado e escreve uma previsão por ID em `app/app/build/reports/ocr/predictions.json`. O [avaliador Python](eval_ocr.py) compara este ficheiro com os [rótulos de referência](data/sample_eval.json). As dez transcrições sintéticas incluem caixas, guias, ruído, baixa confiança, instruções e documentos com duas linhas de medicamentos.
+A partir da raiz do repositório (no Windows, substitua `./gradlew` por `.\gradlew.bat`):
 
 ```sh
 cd app
@@ -44,15 +44,20 @@ python -m unittest discover -s ai
 python ai/eval_ocr.py --check-targets
 ```
 
-| Medida | Denominador | Meta |
+O teste [MedicationExtractorTest.kt](../app/app/src/test/java/pt/upca/vendanzacare/MedicationExtractorTest.kt) corre o extrator sobre os 10 casos sintéticos de [data/sample_eval.json](data/sample_eval.json) e grava `app/build/reports/ocr/predictions.json`. O script [eval_ocr.py](eval_ocr.py) verifica todas as métricas e termina com erro se alguma meta falhar:
+
+| Métrica | Meta | Resultado atual (10 casos) |
 |---|---|---|
-| Exact Match | Documentos com os quatro campos iguais ao rótulo / documentos | Comunicar por tipo de documento |
-| Acerto do princípio ativo | Valores corretos / princípios rotulados não vazios | ≥ 90% |
-| Acerto da dosagem impressa | Valores corretos / dosagens rotuladas não vazias | ≥ 85% |
-| Taxa de campos vazios | Previsões vazias / total de campos | Comunicar junto dos erros |
-| Taxa de falsos positivos | Campos preenchidos quando deviam ficar vazios / campos rotulados vazios | ≤ 3% |
-| Taxa de valores errados | Todos os preenchimentos incorretos / total de campos | ≤ 3% |
+| Exact Match (4 campos base) | Registo por tipo | 100% (10/10) |
+| Acerto do princípio ativo | >= 90% | 100% |
+| Acerto da dosagem impressa | >= 85% | 100% |
+| Taxa de falsos positivos | <= 3% | 0,0% |
+| Taxa de valores errados | <= 3% | 0,0% |
 
-Uma abstenção perante um valor conhecido conta como falha de acerto. O programa apresenta as contagens de erros, os denominadores, as métricas globais e os resultados por tipo de documento. Com `--check-targets`, um incumprimento em qualquer grupo termina com código 1.
+### 2. Benchmark comparativo em dispositivo físico (15 casos)
 
-Para avaliar o percurso completo, recolher localmente previsões do leitor Android em fotografias autorizadas e desidentificadas de caixas **e guias reais**. Usar os mesmos quatro campos por ID e executar `python ai/eval_ocr.py --truth rotulos.json --predictions leituras.json --check-targets` a partir da raiz. Manter os dados reais fora do Git. A calibração do limiar e o ensaio final devem usar conjuntos distintos. As transcrições sintéticas verificam a extração de campos e não medem a qualidade ótica da câmara, a precisão clínica ou o desempenho em receita manuscrita.
+O teste instrumentado [DualEngineAiBenchmarkTest.kt](../app/app/src/androidTest/java/pt/upca/vendanzacare/DualEngineAiBenchmarkTest.kt) avalia lado a lado o leitor na nuvem (`gemini-3.5-flash-lite`) e o leitor offline (ML Kit + `MedicationExtractor`) em 15 cenários realistas em português: 6 genéricos `MG` (incluindo associação `875 mg + 125 mg`), 5 marcas comerciais (incluindo dosagem em microgramas), 2 etiquetas de farmácia (`12/12h` 10 dias e `8/8h` 7 dias), 1 guia de tratamento (`em jejum`, 14 dias), 1 caso `em SOS` (abstenção de alarmes) e 1 imagem sem medicamento (abstenção total).
+
+Num ensaio em dispositivo físico Android 15 (Xiaomi 12 Pro), ambos os motores obtiveram 100% de acerto nos 15 casos (0 erros de laboratório isolado como marca), com latência média de 1 409 ms na nuvem e 179 ms offline.
+
+Para a produção de vídeos educativos dos guias, consulte [ai/videos/README.md](videos/README.md).

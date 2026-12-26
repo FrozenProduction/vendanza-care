@@ -1,9 +1,12 @@
 package pt.upca.vendanzacare.services.local
 
 import android.content.Context
+import android.net.Uri
 import java.io.File
 import org.json.JSONObject
 import pt.upca.vendanzacare.domain.BrandDictionary
+import pt.upca.vendanzacare.domain.SubtitleCue
+import pt.upca.vendanzacare.domain.WebVttParser
 import pt.upca.vendanzacare.models.GuideModule
 import pt.upca.vendanzacare.models.GuideSection
 import pt.upca.vendanzacare.models.GuideVideo
@@ -19,10 +22,14 @@ data class GuideContent(
 
 object AssetsContentParser {
 
-    fun read(context: Context): GuideContent {
+    fun read(context: Context, language: String = "pt"): GuideContent {
+        val english = language == "en"
+        val guidesFile = if (english) "conteudo_en.json" else "conteudo.json"
+        val questionsFile = if (english) "perguntas_en.json" else "perguntas.json"
+        val fallbackTopic = if (english) "General" else "Geral"
         return GuideContent(
-            guides = runCatching { readGuides(text(context, "conteudo.json")) }.getOrElse { emptyList() },
-            questions = runCatching { readQuestions(text(context, "perguntas.json")) }.getOrElse { emptyList() },
+            guides = runCatching { readGuides(text(context, guidesFile)) }.getOrElse { emptyList() },
+            questions = runCatching { readQuestions(text(context, questionsFile), fallbackTopic) }.getOrElse { emptyList() },
         )
     }
 
@@ -37,6 +44,28 @@ object AssetsContentParser {
     fun videoFile(context: Context, video: GuideVideo): File? = video.file?.takeIf { it.matches(Regex("[a-zA-Z0-9_-]+[.]mp4")) }
         ?.let { name -> context.getExternalFilesDir("guias")?.let { File(it, name) } }
         ?.takeIf { it.isFile }
+
+    /**
+     * Resolves an offline video URI: external override in `files/guias/` first, then bundled
+     * `res/raw/guia_<safe_id>` so all 12 guides play offline without manual file pushes.
+     */
+    fun videoUri(context: Context, video: GuideVideo): String? {
+        videoFile(context, video)?.let { return Uri.fromFile(it).toString() }
+        val fileName = video.file?.takeIf { it.matches(Regex("[a-zA-Z0-9_-]+[.]mp4")) } ?: return null
+        val rawName = "guia_" + fileName.removeSuffix(".mp4").replace("-", "_")
+        val resId = context.resources.getIdentifier(rawName, "raw", context.packageName)
+        return if (resId != 0) "android.resource://${context.packageName}/$resId" else null
+    }
+
+    /** Loads synchronized WebVTT subtitle cues from `assets/subtitles/<lang>/<file>`, falling back to `pt`. */
+    fun subtitles(context: Context, video: GuideVideo, language: String = "pt"): List<SubtitleCue> {
+        val fileName = video.captions?.takeIf { it.matches(Regex("[a-zA-Z0-9_-]+[.]vtt")) } ?: return emptyList()
+        val lang = if (language == "en") "en" else "pt"
+        val raw = runCatching { text(context, "subtitles/$lang/$fileName") }.getOrNull()
+            ?: runCatching { text(context, "subtitles/pt/$fileName") }.getOrNull()
+            ?: return emptyList()
+        return WebVttParser.parse(raw)
+    }
 
     private fun text(context: Context, name: String): String =
         context.assets.open(name).bufferedReader().use { it.readText() }
@@ -71,7 +100,7 @@ object AssetsContentParser {
         }
     }
 
-    private fun readQuestions(json: String): List<Question> {
+    private fun readQuestions(json: String, fallbackTopic: String): List<Question> {
         val list = JSONObject(json).optJSONArray("perguntas") ?: return emptyList()
         return (0 until list.length()).map { i ->
             val o = list.getJSONObject(i)
@@ -80,7 +109,7 @@ object AssetsContentParser {
                 text = o.getString("texto"),
                 answer = if (o.isNull("resposta")) null else o.getString("resposta").ifBlank { null },
                 approvedByULSBE = o.optBoolean("validadaULSBE", false),
-                topic = o.optString("tema", "Geral"),
+                topic = o.optString("tema", fallbackTopic),
             )
         }
     }

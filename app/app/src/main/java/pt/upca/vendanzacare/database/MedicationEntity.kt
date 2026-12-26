@@ -16,4 +16,5 @@ data class MedicationEntity(
     @ColumnInfo(name = "principioAtivo") val activeIngredient: String = "",
     @ColumnInfo(name = "dosagem") val strength: String = "",
     @ColumnInfo(name = "forma") val form: String = "",
+    @ColumnInfo(name = "fimTratamento", defaultValue = "") val endDate: String = "",
 )

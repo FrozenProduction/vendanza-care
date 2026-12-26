@@ -1,7 +1,9 @@
 package pt.upca.vendanzacare.ui.components
 
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -37,7 +39,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import pt.upca.vendanzacare.ui.theme.BlueTone
 import pt.upca.vendanzacare.ui.theme.DividerColor
@@ -53,6 +58,16 @@ internal val DisabledBackground = Color(0xFFEFEBE3)
 
 internal val DisabledInk = Color(0xFF4D5A63)
 
+private val PressScaleSpring = spring<Float>(
+    dampingRatio = Spring.DampingRatioNoBouncy,
+    stiffness = Spring.StiffnessMediumLow,
+)
+
+private val PressOffsetSpring = spring<Dp>(
+    dampingRatio = Spring.DampingRatioNoBouncy,
+    stiffness = Spring.StiffnessMediumLow,
+)
+
 @Composable
 internal fun ButtonBase(
     onClick: () -> Unit,
@@ -66,11 +81,20 @@ internal fun ButtonBase(
     padding: PaddingValues = PaddingValues(horizontal = 24.dp, vertical = 14.dp),
     content: @Composable RowScope.() -> Unit,
 ) {
+    val haptic = LocalHapticFeedback.current
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed) 0.97f else 1f, label = "buttonScale")
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.97f else 1f,
+        animationSpec = PressScaleSpring,
+        label = "buttonScale",
+    )
     val raised = elevation && enabled
-    val offset by animateDpAsState(if (pressed && raised) ButtonElevation - 1.dp else 0.dp, label = "pressOffset")
+    val offset by animateDpAsState(
+        targetValue = if (pressed && raised) ButtonElevation - 1.dp else 0.dp,
+        animationSpec = PressOffsetSpring,
+        label = "pressOffset",
+    )
     val baseColor = lerp(background, Color.Black, 0.3f)
 
     Box(
@@ -93,7 +117,10 @@ internal fun ButtonBase(
             },
     ) {
         Surface(
-            onClick = onClick,
+            onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onClick()
+            },
             enabled = enabled,
             shape = CircleShape,
             color = if (enabled) background else disabledColors.first,
@@ -141,11 +168,12 @@ fun SecondaryButton(
     enabled: Boolean = true,
     arrow: Boolean = false,
     borderColor: Color? = null,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 22.dp, vertical = 14.dp),
 ) {
     ButtonBase(
         onClick, modifier, tone.background, tone.ink, enabled,
         borderColor = borderColor?.let { BorderStroke(1.5.dp, it) },
-        padding = PaddingValues(horizontal = 22.dp, vertical = 14.dp),
+        padding = contentPadding,
     ) { ButtonContent(text, icon, arrow) }
 }
 
@@ -194,13 +222,21 @@ fun LargeButton(
     tone: Tone = BlueTone,
     highlight: Boolean = false,
 ) {
+    val haptic = LocalHapticFeedback.current
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed) 0.97f else 1f, label = "buttonScale")
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.97f else 1f,
+        animationSpec = PressScaleSpring,
+        label = "buttonScale",
+    )
     val background = if (highlight) tone.ink else tone.background
     val ink = if (highlight) Color.White else MidnightBlue
     Surface(
-        onClick = onClick,
+        onClick = {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            onClick()
+        },
         shape = MaterialTheme.shapes.large,
         color = background,
         contentColor = ink,

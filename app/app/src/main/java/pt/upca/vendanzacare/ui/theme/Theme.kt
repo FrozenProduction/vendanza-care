@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import pt.upca.vendanzacare.domain.MAX_TEXT_SCALE
 import pt.upca.vendanzacare.ui.components.TouchTarget
 
 private val LightColors = lightColorScheme(

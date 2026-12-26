@@ -14,6 +14,12 @@ interface DoseDao {
     @Query("SELECT chave FROM tomas WHERE userId = :userId AND dia = :day AND tomada = 1")
     suspend fun takenDoses(userId: String, day: String): List<String>
 
+    @Query("SELECT * FROM tomas WHERE userId = :userId AND dia >= :cutoff AND tomada = 1")
+    fun observeFrom(userId: String, cutoff: String): Flow<List<DoseEntity>>
+
+    @Query("SELECT * FROM tomas WHERE userId = :userId AND dia >= :cutoff AND tomada = 1")
+    suspend fun listFrom(userId: String, cutoff: String): List<DoseEntity>
+
     @Upsert
     suspend fun mark(scheduledDose: DoseEntity)
 

@@ -1,40 +1,67 @@
 # VendanzaCare for Android
 
-Open this directory in Android Studio. It contains `settings.gradle.kts`, the Gradle wrapper and the single `:app` module. The application ID is `pt.upca.vendanzacare`. The Gradle daemon uses JDK 21. Install Android SDK Platform 37 to build. The app targets API 37 and runs on Android 7.0 (API 24) or later.
+Open this directory (`app/`) in Android Studio. It holds `settings.gradle.kts`, the Gradle wrapper, and the `:app` module (`pt.upca.vendanzacare`). Building requires JDK 21 and Android SDK Platform 37. The app runs on Android 7.0 (API 24) and above.
 
 ## Build and test
 
-Run from this directory. On Windows, use `.\gradlew.bat` in place of `./gradlew`.
+Run commands from this folder. On Windows PowerShell, use `.\gradlew.bat` instead of `./gradlew`.
 
 ```sh
 ./gradlew testDebugUnitTest assembleDebug assembleDebugAndroidTest
 ```
 
-This runs the JVM tests and builds two APKs under `app/build/outputs/apk/`.
+This runs all JVM unit tests and builds both APKs under `app/build/outputs/apk/`:
 
-- `debug/app-debug.apk` contains the app.
-- `androidTest/debug/app-debug-androidTest.apk` contains the instrumentation tests.
+- `debug/app-debug.apk`: the Android application (including the bundled ML Kit model, 12 guide videos, and 24 PT/EN subtitle files).
+- `androidTest/debug/app-debug-androidTest.apk`: the on-device instrumentation tests.
 
-With a device or emulator connected, run `./gradlew connectedDebugAndroidTest` to execute the instrumentation suite. Android Studio manages the machine-specific SDK location in `local.properties`.
+To run the on-device tests on a connected Android phone or emulator:
 
-The JVM suite reads [synthetic OCR cases](../ai/data/sample_eval.json) from the repository and writes `app/build/reports/ocr/predictions.json` for the [Python evaluation](../ai/README.md). Keep the sibling `ai/` directory when running the tests.
+```sh
+./gradlew connectedDebugAndroidTest
+```
 
-## Guest mode and optional accounts
+On devices that block `-g` permission auto-grants during ADB install (such as MIUI/HyperOS), install both APKs with `adb install -r` and invoke `androidx.test.runner.AndroidJUnitRunner` directly:
 
-A fresh checkout builds in guest mode with the OCR model bundled in the APK. For accounts, register the Android application ID in Firebase, enable email/password authentication and create a Firestore database. Deploy the [profile access rules](../docs/firestore.rules). Place the private configuration at `app/google-services.json` relative to this directory and rebuild. Git ignores the file.
+```sh
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+adb shell am instrument -w -e class pt.upca.vendanzacare.LocalStorageTest pt.upca.vendanzacare.test/androidx.test.runner.AndroidJUnitRunner
+```
 
-The user profile is the only Firestore document the app reads or writes. Medication, dose records, contacts, private images and preferences stay on the device, scoped to the current UID. The guest uses `local_guest`.
+The JVM test suite reads [ai/data/sample_eval.json](../ai/data/sample_eval.json) and writes `app/build/reports/ocr/predictions.json` for the Python evaluator in [ai/](../ai/README.md), so keep the sibling `ai/` directory alongside `app/`.
 
-## Source guide
+## Running in guest mode vs. enabling Firebase
 
-The [Kotlin package](app/src/main/java/pt/upca/vendanzacare/) contains `VendanzaApp.kt` (Hilt application), `AppModule.kt` (dependency providers) and `MainActivity.kt` (Compose host).
+A fresh clone compiles and runs out of the box without any Firebase credentials. All local features work immediately under `local_guest`, including Room storage, reminders, offline ML Kit box reading, local compatibility checks, offline emergency QR codes, and all 12 bundled guide videos with PT/EN subtitles.
+
+To enable optional accounts, cloud sync, and cloud-assisted AI on your own Firebase project (Spark free tier):
+
+1. Register `pt.upca.vendanzacare` in Firebase Console and place the downloaded `google-services.json` at `app/app/google-services.json` (gitignored).
+2. Enable **Authentication** (Email/Password), **Cloud Firestore**, and **Firebase AI Logic** (Gemini Developer API).
+3. Publish the security rules from [docs/firestore.rules](../docs/firestore.rules) in Firestore.
+4. Rebuild the app. The Gradle script applies the Google Services plugin automatically when `google-services.json` is present.
+
+No raw Gemini API key is placed in `local.properties` or source code; cloud AI requests authenticate through Firebase AI Logic.
+
+## Source layout
+
+Under [app/src/main/java/pt/upca/vendanzacare/](app/src/main/java/pt/upca/vendanzacare/), the root package contains `VendanzaApp.kt` (Hilt entry point and sync/alarm observer), `AppModule.kt` (dependency wiring), and `MainActivity.kt` (Compose host).
 
 | Package | Contents |
 | --- | --- |
-| `models/`, `domain/` | Framework-independent values, `UiError`, scheduling, question matching and medication extraction |
-| `database/` | Room entities, DAOs, database bootstrap and legacy migration |
-| `repositories/` | Contracts, implementations and `ResultWrapper` |
-| `services/` | `local/` for assets, files and contacts, `ocr/` for ML Kit, `reminders/` for alarms and receivers |
-| `ui/` | Features in `account/`, `contacts/`, `guides/`, `home/`, `medication/`, `questions/` and `settings/`. Shared state and presentation code in `session/`, `navigation/`, `components/`, `theme/` and `util/` |
+| `models/` | Pure Kotlin values: `Medication`, `Contact`, `OcrExtraction`, `CloudSyncModels`, `CompatibilityReport`, `UiError`, and guide/account models |
+| `domain/` | Pure Kotlin rules: `MedicationRules`, `MedicationExtractor`, `AdherenceCalculator`, `EmergencyCardFormatter`, `CompatibilitySanitizer`, `WebVttParser`, `TextScalePolicy`, `AlarmPolicy`, `QuestionMatcher`, `BrandDictionary` |
+| `database/` | Room v2 `VendanzaDatabase` (`MIGRATION_1_2`), `MedicationEntity`, `DoseEntity`, `ContactEntity`, DAOs, and `DatabaseBootstrap` |
+| `repositories/` | Repository interfaces, Room and SharedPreferences implementations, `CloudSyncCoordinator`, and `ResultWrapper` |
+| `services/` | `cloud/` (`FirestoreSyncGateway`), `local/` (`AssetsContentParser`, `PhotoStorage`, `QrCodeGenerator`, `PhoneContactsReader`, `LocalStoragePaths`), `ocr/` (`FirebaseGeminiBoxReader`, `FirebaseCompatibilityChecker`, `MlKitBoxOcrReader`), and `reminders/` (`AlarmReminderScheduler`, `AlarmReceiver`, `DoseActionReceiver`, `BootReceiver`) |
+| `ui/` | Feature screens and ViewModels under `account/`, `contacts/`, `guides/`, `home/`, `medication/`, `questions/`, and `settings/`, plus `session/`, `navigation/`, `components/`, `theme/`, and `util/` |
 
-The [navigation host](app/src/main/java/pt/upca/vendanzacare/ui/navigation/VendanzaCareApp.kt) shares ViewModel state across screens. For example, Home and Medication use the same `MedicationViewModel`. The PT/EN interface copy is in [AppStrings.kt](app/src/main/java/pt/upca/vendanzacare/ui/util/AppStrings.kt). The [assets directory](app/src/main/assets/) contains `conteudo.json`, `perguntas.json` and `medicamentos_pt.json`. See the [architecture and privacy decisions](../architecture.md).
+Key resource and asset directories:
+
+- [app/src/main/assets/](app/src/main/assets/): `conteudo.json`, `conteudo_en.json`, `perguntas.json`, `perguntas_en.json`, `medicamentos_pt.json`, and `subtitles/{pt,en}/*.vtt`
+- `app/src/main/res/raw/`: 12 bundled guide videos (`guia_<id>.mp4`)
+- `app/src/main/res/values-en/`: English Android notification strings
+- [AppStrings.kt](app/src/main/java/pt/upca/vendanzacare/ui/util/AppStrings.kt): `@Immutable interface AppStrings` with `PortugueseStrings` and `EnglishStrings`
+
+For layer boundaries, sync rules, and safety decisions, read [architecture.md](../architecture.md).

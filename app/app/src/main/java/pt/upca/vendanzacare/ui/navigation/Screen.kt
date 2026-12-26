@@ -1,10 +1,5 @@
 package pt.upca.vendanzacare.ui.navigation
 
-import androidx.compose.runtime.getValue
-import pt.upca.vendanzacare.models.Account
-import pt.upca.vendanzacare.models.GuideModule
-import pt.upca.vendanzacare.models.Medication
-
 sealed class Screen(val route: String) {
     data object Account : Screen("conta")
     data object Home : Screen("inicio")

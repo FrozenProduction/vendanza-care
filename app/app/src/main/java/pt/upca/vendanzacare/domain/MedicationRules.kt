@@ -2,8 +2,10 @@ package pt.upca.vendanzacare.domain
 
 import java.text.Normalizer
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 import pt.upca.vendanzacare.models.Medication
 import pt.upca.vendanzacare.models.MedicationOverlap
 import pt.upca.vendanzacare.models.ScheduledDose
@@ -68,6 +70,21 @@ object MedicationRules {
         return String.format(Locale.ROOT, "%02d:%02d", h, m)
     }
 
+    /**
+     * Generates sorted daily minutes starting at [startMinute] repeating every [intervalHours]
+     * (e.g. `480` every `8` h -> `[0, 480, 960]`). Returns empty list for unsupported intervals.
+     */
+    fun generateIntervalTimes(startMinute: Int, intervalHours: Int): List<Int> {
+        if (startMinute !in 0 until MINUTES_PER_DAY) return emptyList()
+        if (intervalHours !in 1..24 || 24 % intervalHours != 0) return emptyList()
+        val stepMinutes = intervalHours * 60
+        val count = 24 / intervalHours
+        return (0 until count)
+            .map { index -> (startMinute + index * stepMinutes) % MINUTES_PER_DAY }
+            .distinct()
+            .sorted()
+    }
+
     /** Minutes until [time], wrapping to tomorrow if the time has passed. */
     fun minutesUntil(currentMinute: Int, time: Int): Int =
         if (time >= currentMinute) time - currentMinute else time + MINUTES_PER_DAY - currentMinute
@@ -124,6 +141,30 @@ object MedicationRules {
         "tartarato", "fumarato", "succinato", "sodico", "potassico", "calcico", "magnesico",
     )
 
+    /** Portuguese generic (MG) manufacturers that must never stand alone as a medication brand name. */
+    val GENERIC_MANUFACTURERS = setOf(
+        "zentiva", "generis", "ciclum", "mylan", "ratiopharm", "teva",
+        "bluepharma", "sandoz", "krka", "alter", "farmoz", "labesfal",
+        "tolife", "basi", "aurovitas", "viatris", "stada", "cinfa",
+    )
+
+    /**
+     * Rejects Portuguese generic manufacturer logos returned on their own as a brand name
+     * (e.g. "Zentiva", "Generis MG") so the active ingredient becomes the display name instead.
+     * Combined names such as "Paracetamol Zentiva" and commercial brands are preserved.
+     */
+    fun sanitizeGenericBrand(brand: String): String {
+        val trimmed = brand.trim()
+        if (trimmed.isEmpty()) return ""
+        val tokens = normalize(trimmed)
+            .replace(Regex("[^a-z0-9]+"), " ")
+            .trim()
+            .split(Regex("\\s+"))
+            .filter { it.isNotEmpty() && it != "mg" && it != "generico" && it != "medicamento" }
+        if (tokens.size == 1 && tokens.first() in GENERIC_MANUFACTURERS) return ""
+        return trimmed
+    }
+
     fun activeIngredients(name: String, dictionary: BrandDictionary): List<String> =
         name.split('+', '/', ',', ';')
             .flatMap { part -> ingredientsInPart(part, dictionary) }
@@ -140,7 +181,7 @@ object MedicationRules {
 
         val name = words
             .takeWhile { !DOSE.matches(it) && it !in UNITS }
-            .filter { p -> p.any { it.isLetter() } && p !in SALTS }
+            .filter { p -> p.any { it.isLetter() } && p !in SALTS && p !in GENERIC_MANUFACTURERS && p != "mg" }
         return if (name.isEmpty()) emptyList() else listOf(name.joinToString(" "))
     }
 
@@ -156,7 +197,10 @@ object MedicationRules {
             .replace(Regex("\\p{Mn}+"), "")
 
     fun findOverlaps(medications: List<Medication>, dictionary: BrandDictionary): List<MedicationOverlap> {
-        val ingredients = medications.map { activeIngredients(it.name, dictionary) }
+        val ingredients = medications.map { m ->
+            val fromField = if (m.activeIngredient.isNotBlank()) activeIngredients(m.activeIngredient, dictionary) else emptyList()
+            fromField.ifEmpty { activeIngredients(m.name, dictionary) }
+        }
         val result = mutableListOf<MedicationOverlap>()
         for (i in medications.indices) {
             for (j in i + 1 until medications.size) {
@@ -186,21 +230,68 @@ object MedicationRules {
 
     /** Formats the weekday, day and month using Lisbon time by default. */
     fun todayLabel(millis: Long, locale: String = "pt-PT", zone: String = "Europe/Lisbon"): String {
-        val format = SimpleDateFormat("EEEE, d 'de' MMMM", Locale.forLanguageTag(locale))
+        val tag = Locale.forLanguageTag(locale)
+        val pattern = if (tag.language == "en") "EEEE, d MMMM" else "EEEE, d 'de' MMMM"
+        val format = SimpleDateFormat(pattern, tag)
         format.timeZone = java.util.TimeZone.getTimeZone(zone)
-        return format.format(Date(millis)).replaceFirstChar { it.uppercase(Locale.forLanguageTag(locale)) }
+        return format.format(Date(millis)).replaceFirstChar { it.uppercase(tag) }
     }
 
     /** Converts `yyyy-MM-dd` to `dd/MM/yyyy` and preserves the input if parsing fails. */
     fun formatDate(iso: String): String = runCatching {
         val input = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).apply {
-            timeZone = java.util.TimeZone.getTimeZone("UTC")
+            timeZone = TimeZone.getTimeZone("UTC")
             // Reject impossible dates instead of rolling them into the next month.
             isLenient = false
         }
         val output = SimpleDateFormat("dd/MM/yyyy", Locale.ROOT).apply {
-            timeZone = java.util.TimeZone.getTimeZone("UTC")
+            timeZone = TimeZone.getTimeZone("UTC")
         }
         output.format(input.parse(iso) ?: return iso)
     }.getOrDefault(iso)
+
+    private val ISO_DATE_REGEX = Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}")
+
+    private fun parseIsoDateUtc(iso: String): Calendar? {
+        if (!ISO_DATE_REGEX.matches(iso)) return null
+        val format = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).apply {
+            timeZone = TimeZone.getTimeZone("UTC")
+            isLenient = false
+        }
+        val parsed = runCatching { format.parse(iso) }.getOrNull() ?: return null
+        return Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply { time = parsed }
+    }
+
+    /** True when [iso] is a real calendar date in strict `YYYY-MM-DD` format. */
+    fun isValidIsoDate(iso: String): Boolean = parseIsoDateUtc(iso) != null
+
+    /** Adds [days] (positive or negative) to a strict `YYYY-MM-DD` date; returns `""` on invalid input. */
+    fun addDays(isoDate: String, days: Int): String {
+        val calendar = parseIsoDateUtc(isoDate) ?: return ""
+        calendar.add(Calendar.DAY_OF_YEAR, days)
+        val output = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).apply {
+            timeZone = TimeZone.getTimeZone("UTC")
+        }
+        return output.format(calendar.time)
+    }
+
+    /**
+     * True when [medication] has a valid [Medication.endDate] strictly before [today].
+     * Continuous treatments (empty `endDate`) never expire.
+     */
+    fun isExpired(medication: Medication, today: String): Boolean {
+        if (medication.endDate.isBlank()) return false
+        if (!isValidIsoDate(medication.endDate) || !isValidIsoDate(today)) return false
+        return today > medication.endDate
+    }
+
+    /** True when [medication] is still active on [today] (continuous or `today <= endDate`). */
+    fun isActive(medication: Medication, today: String): Boolean = !isExpired(medication, today)
+
+    /** True when [medication] expired within the last [withinDays] days relative to [today]. */
+    fun isRecentlyFinished(medication: Medication, today: String, withinDays: Int = 14): Boolean {
+        if (withinDays < 0 || !isExpired(medication, today)) return false
+        val cutoff = addDays(today, -withinDays)
+        return cutoff.isNotEmpty() && medication.endDate >= cutoff
+    }
 }

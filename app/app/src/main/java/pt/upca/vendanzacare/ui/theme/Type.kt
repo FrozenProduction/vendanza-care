@@ -45,5 +45,3 @@ val AppTypography = Typography(
     labelMedium = textStyleFor(15, 19, FontWeight.SemiBold, 0.01),
     labelSmall = textStyleFor(14, 18, FontWeight.Bold, 0.04),
 )
-
-const val MAX_TEXT_SCALE = 2.0f

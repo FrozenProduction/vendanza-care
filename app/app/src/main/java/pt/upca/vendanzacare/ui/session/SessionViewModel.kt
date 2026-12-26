@@ -11,12 +11,15 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import pt.upca.vendanzacare.domain.normalizeTextScale
 import pt.upca.vendanzacare.models.Account
 import pt.upca.vendanzacare.models.GUEST_UID
 import pt.upca.vendanzacare.models.UiError
 import pt.upca.vendanzacare.repositories.AuthRepository
+import pt.upca.vendanzacare.repositories.CloudSyncCoordinator
 import pt.upca.vendanzacare.repositories.PhotoRepository
 import pt.upca.vendanzacare.repositories.PreferencesRepository
+import pt.upca.vendanzacare.repositories.QrCodeEncoder
 import pt.upca.vendanzacare.repositories.ResultWrapper
 
 @HiltViewModel
@@ -24,6 +27,8 @@ class SessionViewModel @Inject constructor(
     private val photos: PhotoRepository.Factory,
     private val auth: AuthRepository,
     private val preferences: PreferencesRepository,
+    private val sync: CloudSyncCoordinator,
+    val qrCodeEncoder: QrCodeEncoder,
 ) : ViewModel() {
 
     /** What the interface needs about the person currently using the app. */
@@ -36,6 +41,7 @@ class SessionViewModel @Inject constructor(
         val language: String,
         val email: String = "",
         val selected: Set<String> = emptySet(),
+        val cloudAiEnabled: Boolean = true,
     )
 
     private val _state = MutableStateFlow<ResultWrapper<SessionState>>(ResultWrapper.Loading)
@@ -64,6 +70,23 @@ class SessionViewModel @Inject constructor(
                 }
             }
         }
+        viewModelScope.launch {
+            sync.preferencesSynced.collect { syncedUid ->
+                val current = (_state.value as? ResultWrapper.Success)?.data ?: return@collect
+                if (current.uid != syncedUid) return@collect
+                val refreshed = withContext(Dispatchers.IO) {
+                    current.copy(
+                        scale = preferences.textScale(syncedUid),
+                        language = preferences.language(syncedUid),
+                        selected = preferences.selectedQuestions(syncedUid),
+                        cloudAiEnabled = preferences.cloudAiEnabled(syncedUid),
+                    )
+                }
+                if ((_state.value as? ResultWrapper.Success)?.data?.uid == syncedUid) {
+                    _state.value = ResultWrapper.Success(refreshed)
+                }
+            }
+        }
     }
 
     fun photosFor(userId: String) = photos.forUser(userId)
@@ -73,14 +96,29 @@ class SessionViewModel @Inject constructor(
         if (current.uid == auth.account.value.uid) _state.value = ResultWrapper.Success(update(current))
     }
 
+    private fun pushPref(uid: String, guest: Boolean, key: String, value: Any) {
+        if (guest) return
+        viewModelScope.launch(Dispatchers.IO) { sync.pushPreferences(uid, mapOf(key to value)) }
+    }
+
     fun saveScale(value: Float) = edit { current ->
-        preferences.saveTextScale(current.uid, value)
-        current.copy(scale = value)
+        val normalized = normalizeTextScale(value)
+        preferences.saveTextScale(current.uid, normalized)
+        pushPref(current.uid, current.guest, "textScale", normalized.toDouble())
+        current.copy(scale = normalized)
     }
 
     fun saveLanguage(value: String) = edit { current ->
-        preferences.saveLanguage(current.uid, value)
-        current.copy(language = value)
+        val normalized = if (value == "en") "en" else "pt"
+        preferences.saveLanguage(current.uid, normalized)
+        pushPref(current.uid, current.guest, "language", normalized)
+        current.copy(language = normalized)
+    }
+
+    fun saveCloudAiEnabled(enabled: Boolean) = edit { current ->
+        preferences.saveCloudAiEnabled(current.uid, enabled)
+        pushPref(current.uid, current.guest, "cloudAiEnabled", enabled)
+        current.copy(cloudAiEnabled = enabled)
     }
 
     fun saveName(value: String) = edit { current ->
@@ -96,11 +134,13 @@ class SessionViewModel @Inject constructor(
     fun toggleQuestion(id: String) = edit { current ->
         val selected = if (id in current.selected) current.selected - id else current.selected + id
         preferences.saveSelectedQuestions(current.uid, selected)
+        pushPref(current.uid, current.guest, "selectedQuestions", selected.sorted())
         current.copy(selected = selected)
     }
 
     fun clearQuestions() = edit { current ->
         preferences.saveSelectedQuestions(current.uid, emptySet())
+        pushPref(current.uid, current.guest, "selectedQuestions", emptyList<String>())
         current.copy(selected = emptySet())
     }
 
@@ -116,6 +156,7 @@ class SessionViewModel @Inject constructor(
             language = preferences.language(account.uid),
             email = account.email,
             selected = preferences.selectedQuestions(account.uid),
+            cloudAiEnabled = preferences.cloudAiEnabled(account.uid),
         )
     }
 }

@@ -11,6 +11,9 @@ interface PhotoRepository {
     fun deleteOwned(photo: String?)
     fun clear(inUse: Collection<String?>)
     fun thumbnail(photo: String?, side: Int): Bitmap?
+    fun encodeThumbnailBase64(photo: String?): String? = null
+    fun saveRestoredThumbnail(medicationId: String, photoBase64: String): String? = null
+    fun matchesPhotoHash(photo: String?, expectedHash: String): Boolean = false
 
     fun interface Factory {
         fun forUser(userId: String): PhotoRepository

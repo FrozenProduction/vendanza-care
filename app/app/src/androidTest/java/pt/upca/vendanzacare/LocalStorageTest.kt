@@ -9,6 +9,9 @@ import android.graphics.Paint
 import android.net.Uri
 import androidx.core.content.FileProvider
 import androidx.room.Room
+import androidx.sqlite.db.SupportSQLiteDatabase
+import androidx.sqlite.db.SupportSQLiteOpenHelper
+import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
@@ -144,6 +147,91 @@ class LocalStorageTest {
                 for (name in listOf("medicacao", "prefs", "contactos", "tomas", "bd"))
                     context.deleteSharedPreferences("vendanzacare_${name}_$uid")
             }
+        }
+    }
+
+    @Test fun migratesDatabaseFromVersion1ToVersion2PreservingMedications() = runBlocking {
+        val dbName = "migration-test-${UUID.randomUUID()}.db"
+        val helper = FrameworkSQLiteOpenHelperFactory().create(
+            SupportSQLiteOpenHelper.Configuration.builder(context)
+                .name(dbName)
+                .callback(object : SupportSQLiteOpenHelper.Callback(1) {
+                    override fun onCreate(db: SupportSQLiteDatabase) {
+                        db.execSQL(
+                            """
+                            CREATE TABLE IF NOT EXISTS `medicamentos` (
+                                `userId` TEXT NOT NULL,
+                                `id` TEXT NOT NULL,
+                                `nome` TEXT NOT NULL,
+                                `dose` TEXT NOT NULL,
+                                `horas` TEXT NOT NULL,
+                                `nota` TEXT NOT NULL,
+                                `foto` TEXT,
+                                `principioAtivo` TEXT NOT NULL,
+                                `dosagem` TEXT NOT NULL,
+                                `forma` TEXT NOT NULL,
+                                PRIMARY KEY(`userId`, `id`)
+                            )
+                            """.trimIndent(),
+                        )
+                        db.execSQL(
+                            """
+                            CREATE TABLE IF NOT EXISTS `tomas` (
+                                `userId` TEXT NOT NULL,
+                                `dia` TEXT NOT NULL,
+                                `chave` TEXT NOT NULL,
+                                `idMedicamento` TEXT NOT NULL,
+                                `hora` INTEGER NOT NULL,
+                                `tomada` INTEGER NOT NULL,
+                                PRIMARY KEY(`userId`, `dia`, `chave`)
+                            )
+                            """.trimIndent(),
+                        )
+                        db.execSQL(
+                            """
+                            CREATE TABLE IF NOT EXISTS `contactos` (
+                                `userId` TEXT NOT NULL,
+                                `id` TEXT NOT NULL,
+                                `nome` TEXT NOT NULL,
+                                `numero` TEXT NOT NULL,
+                                `ordem` INTEGER NOT NULL,
+                                PRIMARY KEY(`userId`, `id`)
+                            )
+                            """.trimIndent(),
+                        )
+                        db.execSQL(
+                            """
+                            INSERT INTO `medicamentos`
+                            (`userId`, `id`, `nome`, `dose`, `horas`, `nota`, `foto`, `principioAtivo`, `dosagem`, `forma`)
+                            VALUES ('local_guest', 'v1-med', 'Paracetamol', '1 comp', '480,1200', 'com água', NULL, 'paracetamol', '500 mg', 'comprimidos')
+                            """.trimIndent(),
+                        )
+                    }
+
+                    override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+                })
+                .build(),
+        )
+        helper.writableDatabase.close()
+        helper.close()
+
+        val migrated = Room.databaseBuilder(context, VendanzaDatabase::class.java, dbName)
+            .addMigrations(VendanzaDatabase.MIGRATION_1_2)
+            .build()
+        try {
+            val existing = migrated.medications().findById(GUEST_UID, "v1-med")
+            assertNotNull(existing)
+            assertEquals("Paracetamol", existing!!.name)
+            assertEquals("480,1200", existing.times)
+            assertEquals("", existing.endDate)
+
+            val repo = RoomMedicationRepository(migrated.medications(), {})
+            val temporary = Medication("v2-abx", "Amoxicilina", times = listOf(480, 1200), endDate = "2026-12-31")
+            repo.save(GUEST_UID, temporary)
+            assertEquals("2026-12-31", repo.findById(GUEST_UID, "v2-abx")?.endDate)
+        } finally {
+            migrated.close()
+            context.deleteDatabase(dbName)
         }
     }
 }
