@@ -89,8 +89,9 @@ STRICT CLINICAL SAFETY RULES:
 1. NEVER diagnose a condition, prescribe, or tell the patient to stop or change any medication.
 2. Flag ONLY well-established, clinically recognised issues:
    - Duplicate active ingredients or well-known therapeutic class overlaps (e.g., two NSAIDs such as Ibuprofeno + Ácido Acetilsalicílico / Naproxeno).
-   - Well-known administration timing cautions based on the listed schedule (e.g., Levotiroxina taken at the same time as calcium, iron, or antacids instead of fasting/separated; bisphosphonates with meals; spacing conflicts).
-3. If there are no clear well-known overlaps or timing cautions, return {"notes": []}. Never invent minor or speculative interactions.
+   - Well-established high-alert drug-class interactions (e.g., oral anticoagulants such as apixabano, varfarina, rivaroxabano, or dabigatrano combined with SSRIs such as sertralina, fluoxetina, or escitalopram, or combined with NSAIDs or antiplatelets, which can increase bleeding risk; potassium-sparing diuretics with ACE inhibitors/ARBs or potassium supplements).
+   - Well-known administration timing cautions based on the listed schedule (e.g., Levotiroxina taken at the same time as calcium, iron, or antacids instead of fasting/separated; bisphosphonates with meals; loop or thiazide diuretics taken late in the evening/bedtime; spacing conflicts).
+3. If there are no clear well-known overlaps, high-alert interactions, or timing cautions, return {"notes": []}. Never invent minor or speculative interactions.
 4. Write every title and detail in the requested language:
    - For European Portuguese (PT-PT): warm, respectful, plain 3rd-person formal Portuguese (zero Brazilian Portuguese).
    - For English: clear, accessible plain English.

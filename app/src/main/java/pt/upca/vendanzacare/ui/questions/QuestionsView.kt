@@ -25,6 +25,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -40,7 +42,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import pt.upca.vendanzacare.domain.QuestionMatcher
@@ -109,6 +113,11 @@ fun QuestionsViewContent(
     onBack: () -> Unit,
 ) {
     val t = LocalAppStrings.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val submitSearch = {
+        keyboard?.hide()
+        onSearch()
+    }
     val groups = questions.groupBy { it.topic }
 
     Column(Modifier.fillMaxSize()) {
@@ -134,11 +143,14 @@ fun QuestionsViewContent(
                         SectionTitle(t.searchAnswers)
                         Spacer(Modifier.height(12.dp))
                         OutlinedTextField(
-                            query,
-                            onQueryChange,
-                            Modifier.fillMaxWidth(),
+                            value = query,
+                            onValueChange = onQueryChange,
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
                             textStyle = MaterialTheme.typography.bodyLarge,
                             label = { Text(t.questionField, style = MaterialTheme.typography.bodyMedium) },
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            keyboardActions = KeyboardActions(onSearch = { if (query.isNotBlank()) submitSearch() }),
                             // Keep the input distinct from the tinted header.
                             colors = OutlinedTextFieldDefaults.colors(
                                 unfocusedContainerColor = Paper,
@@ -148,7 +160,7 @@ fun QuestionsViewContent(
                         Spacer(Modifier.height(10.dp))
                         PrimaryButton(
                             text = t.search,
-                            onClick = onSearch,
+                            onClick = submitSearch,
                             modifier = Modifier.fillMaxWidth(),
                             enabled = query.isNotBlank(),
                         )

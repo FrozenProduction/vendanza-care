@@ -159,6 +159,18 @@ object MedicationRules {
         return trimmed
     }
 
+    /** Capitalizes stylized all-lowercase brand logos (e.g. `venopress` -> `Venopress`), preserving mixed-case brands. */
+    fun formatBrandCasing(brand: String): String {
+        val trimmed = brand.trim()
+        if (trimmed.isEmpty()) return ""
+        val locale = Locale.forLanguageTag("pt-PT")
+        return if (trimmed == trimmed.lowercase(locale)) {
+            trimmed.replaceFirstChar { it.titlecase(locale) }
+        } else {
+            trimmed
+        }
+    }
+
     fun activeIngredients(name: String, dictionary: BrandDictionary): List<String> =
         name.split('+', '/', ',', ';')
             .flatMap { part -> ingredientsInPart(part, dictionary) }

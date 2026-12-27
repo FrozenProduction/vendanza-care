@@ -38,6 +38,9 @@ object AppIcons {
     val Share by lazy {
         icon("M12 3.5v11", "M7.5 8 12 3.5 16.5 8", "M5 12.5v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6")
     }
+    val Import by lazy {
+        icon("M12 3.5v11", "M7.5 10 12 14.5 16.5 10", "M5 12.5v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6")
+    }
     val Phone by lazy {
         icon(
             "M5 3.5h3.5l1.8 4.5-2.3 1.4a11 11 0 0 0 6.1 6.1l1.4-2.3 4.5 1.8V19a2 2 0 0 1-2 2A16.5 16.5 0 0 1 3 5.5a2 2 0 0 1 2-2z",

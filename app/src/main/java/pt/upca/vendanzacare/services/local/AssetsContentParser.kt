@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import java.io.File
 import org.json.JSONObject
+import pt.upca.vendanzacare.R
 import pt.upca.vendanzacare.domain.BrandDictionary
 import pt.upca.vendanzacare.domain.SubtitleCue
 import pt.upca.vendanzacare.domain.WebVttParser
@@ -46,13 +47,28 @@ object AssetsContentParser {
         ?.let { name -> context.getExternalFilesDir("guias")?.let { File(it, name) } }
         ?.takeIf { it.isFile }
 
+    /** Static mapping keeps all bundled guide MP4s reachable under R8 resource shrinking. */
+    private val BUNDLED_VIDEOS = mapOf(
+        "cirurgia.mp4" to R.raw.guia_cirurgia,
+        "comunicacao.mp4" to R.raw.guia_comunicacao,
+        "criancas.mp4" to R.raw.guia_criancas,
+        "erros.mp4" to R.raw.guia_erros,
+        "identificacao.mp4" to R.raw.guia_identificacao,
+        "infecoes.mp4" to R.raw.guia_infecoes,
+        "medicacao.mp4" to R.raw.guia_medicacao,
+        "participacao.mp4" to R.raw.guia_participacao,
+        "prevencao.mp4" to R.raw.guia_prevencao,
+        "quedas.mp4" to R.raw.guia_quedas,
+        "uso-seguro.mp4" to R.raw.guia_uso_seguro,
+        "vacinacao.mp4" to R.raw.guia_vacinacao,
+    )
+
     /** Resolves an external video override in `files/guias/` or falls back to bundled `res/raw/`. */
     fun videoUri(context: Context, video: GuideVideo): String? {
         videoFile(context, video)?.let { return Uri.fromFile(it).toString() }
         val fileName = video.file?.takeIf { it.matches(Regex("[a-zA-Z0-9_-]+[.]mp4")) } ?: return null
-        val rawName = "guia_" + fileName.removeSuffix(".mp4").replace("-", "_")
-        val resId = context.resources.getIdentifier(rawName, "raw", context.packageName)
-        return if (resId != 0) "android.resource://${context.packageName}/$resId" else null
+        val resId = BUNDLED_VIDEOS[fileName] ?: return null
+        return "android.resource://${context.packageName}/$resId"
     }
 
     /** Loads WebVTT cues from `assets/subtitles/<lang>/<file>`, falling back to Portuguese. */

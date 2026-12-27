@@ -1,5 +1,6 @@
 package pt.upca.vendanzacare.ui.guides
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -13,12 +14,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -30,7 +32,6 @@ import androidx.compose.ui.unit.dp
 import pt.upca.vendanzacare.models.GuideModule
 import pt.upca.vendanzacare.ui.components.AppIcons
 import pt.upca.vendanzacare.ui.components.EmptyState
-import pt.upca.vendanzacare.ui.components.GroupedCard
 import pt.upca.vendanzacare.ui.components.ListenButton
 import pt.upca.vendanzacare.ui.components.PageMargin
 import pt.upca.vendanzacare.ui.components.SquareIcon
@@ -50,26 +51,25 @@ import pt.upca.vendanzacare.ui.util.PreviewTheme
 @Composable
 fun GuidesViewContent(guides: List<GuideModule>, onOpen: (String) -> Unit) {
     val t = LocalAppStrings.current
+    val listenText = remember(t.guidesIntro, guides) {
+        (listOf(t.guidesIntro) + guides.map { it.title }).joinToString(". ")
+    }
     LazyColumn(
         modifier = Modifier.fillMaxWidth(),
         contentPadding = PaddingValues(bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(0.dp),
     ) {
-        item {
+        item(key = "header", contentType = "header") {
             EditorialHeader(
                 title = t.guidesTitle,
                 subtitle = t.guidesIntro,
                 onListen = {
-                    ListenButton(
-                        (listOf(t.guidesIntro) + guides.map { it.title }).joinToString(". "),
-                        "guias",
-                        onDark = true,
-                    )
+                    ListenButton(listenText, "guias", onDark = true)
                 },
             )
         }
         if (guides.isEmpty()) {
-            item {
+            item(key = "empty", contentType = "empty") {
                 EmptyState(
                     t.contentUnavailable,
                     t.contentUnavailableText,
@@ -77,14 +77,21 @@ fun GuidesViewContent(guides: List<GuideModule>, onOpen: (String) -> Unit) {
                 )
             }
         } else {
-            item {
-                GroupedCard(Modifier.padding(start = PageMargin, end = PageMargin, top = 18.dp)) {
-                    // Preserve the guide order from the bundled asset.
-                    guides.forEachIndexed { index, guide ->
-                        if (index > 0) HorizontalDivider(color = DividerColor)
-                        GuideRow(guide, onOpen = { onOpen(guide.id) })
-                    }
-                }
+            // Virtualize each guide item so off-screen rows recycle smoothly during 120 Hz scrolls.
+            itemsIndexed(
+                items = guides,
+                key = { _, guide -> guide.id },
+                contentType = { _, _ -> "guide" },
+            ) { index, guide ->
+                GuideRow(
+                    guide = guide,
+                    onOpen = { onOpen(guide.id) },
+                    modifier = Modifier.padding(
+                        start = PageMargin,
+                        end = PageMargin,
+                        top = if (index == 0) 18.dp else 10.dp,
+                    ),
+                )
             }
         }
     }
@@ -126,12 +133,18 @@ private fun EditorialHeader(title: String, subtitle: String, onListen: @Composab
 
 /** The entire row opens the guide. Hide the badge at large text sizes to leave space for the title. */
 @Composable
-private fun GuideRow(guide: GuideModule, onOpen: () -> Unit) {
+private fun GuideRow(
+    guide: GuideModule,
+    onOpen: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val tone = guideTone(guide.icon)
     Surface(
         onClick = onOpen,
         color = Paper,
-        modifier = Modifier
+        shape = MaterialTheme.shapes.large,
+        border = BorderStroke(1.dp, DividerColor),
+        modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 76.dp),
     ) {

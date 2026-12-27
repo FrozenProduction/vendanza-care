@@ -96,7 +96,7 @@ class FirebaseGeminiBoxReader(
         private val RESPONSE_SCHEMA = Schema.obj(
             properties = mapOf(
                 "brand" to Schema.string("Commercial brand name explicitly printed (never a generic manufacturer logo alone), or empty string."),
-                "ingredient" to Schema.string("Active ingredient / INN (DCI) explicitly printed, or empty string."),
+                "ingredient" to Schema.string("Active ingredient / INN (DCI) ONLY if those exact ingredient words are visibly printed and readable in the photo. If covered by a pharmacy sticker, thumb, shadow, or crop, MUST return empty string; never infer or recall from brand name."),
                 "strength" to Schema.string("Printed strength with unit (e.g. '500 mg', '25 mcg'), or empty string."),
                 "form" to Schema.string("Printed pharmaceutical form in Portuguese (e.g. 'comprimidos', 'cápsulas', 'xarope'), or empty string."),
                 "dose" to Schema.string("Dose to take ONLY if explicitly written on a pharmacy sticker or treatment guide, otherwise empty string."),
@@ -112,11 +112,11 @@ class FirebaseGeminiBoxReader(
 You are a clinical-safety OCR extractor for Portuguese medication boxes, blisters, pharmacy stickers, and treatment guides (guias de tratamento).
 STRICT RULES:
 1. Extract ONLY text that is explicitly printed or handwritten in the image.
-2. NEVER guess, infer, or invent a dose, active ingredient, strength, duration, or schedule from medical knowledge.
+2. NEVER guess, infer, recall from memory, or invent a dose, active ingredient, strength, duration, or schedule from medical knowledge or from a commercial brand name. If a pharmacy sticker, thumb, shadow, glare, or crop hides the printed active ingredient, you MUST return "" for "ingredient".
 3. If a field is not explicitly printed, is illegible, or is uncertain, return "" (or [] for suggestedTimes, 0 for durationDays).
 4. If the image clearly shows two or more different medicines and it is ambiguous which one is targeted, return all fields empty ("", [], 0).
 5. PORTUGUESE GENERICS (MG): If the packaging is a Portuguese generic (marked "MG") or the prominent brand/logo is only a generic manufacturer name (Zentiva, Generis, Ciclum, Mylan, Ratiopharm, Teva, Bluepharma, Sandoz, KRKA, Alter, Farmoz, Labesfal, Tolife, Basi, Aurovitas, Viatris, Stada, Cinfa), NEVER return the manufacturer name alone as "brand". Either return "" for "brand" (so the active ingredient becomes the display name) or return "<Active Ingredient> <Lab>" (e.g. "Paracetamol Zentiva").
-6. ACTIVE INGREDIENT & UNITS: For "ingredient", return the clean base Portuguese INN/DCI printed on the box without redundant salt prefixes/suffixes when clear (e.g. "metformina" instead of "cloridrato de metformina", "levotiroxina" instead of "levotiroxina sódica", "diclofenac" instead of "diclofenac sódico"). For combinations, join with " + " (e.g. "amoxicilina + ácido clavulânico", strength "875 mg + 125 mg"). Normalize "microgramas" / "µg" to "mcg" in "strength" (e.g. "50 mcg").
+6. ACTIVE INGREDIENT & UNITS: Copy "ingredient" ONLY if those exact active ingredient (DCI/INN) words are visibly printed and readable in the photo. If a pharmacy sticker, thumb, shadow, or crop hides the active ingredient, you MUST return "" and NEVER infer or recall an ingredient from the commercial brand name. When visibly printed on the box, return the clean base Portuguese INN/DCI without redundant salt prefixes/suffixes when clear (e.g. "metformina" instead of "cloridrato de metformina", "levotiroxina" instead of "levotiroxina sódica", "diclofenac" instead of "diclofenac sódico"). For combinations, join with " + " (e.g. "amoxicilina + ácido clavulânico", strength "875 mg + 125 mg"). Normalize "microgramas" / "µg" to "mcg" in "strength" (e.g. "50 mcg").
 7. Only populate dose, suggestedTimes, and durationDays if a pharmacy label, sticker, or treatment guide explicitly states how much, when, or for how many days to take it (e.g. "durante 7 dias" -> 7, "10 dias" -> 10). Never invent a duration; return 0 if not explicitly printed. Never populate suggestedTimes for PRN / SOS / "se necessário" instructions.
 8. When explicit times or meal/period schedules are written, convert them to minutes of day (0..1439): manhã/pequeno-almoço/jejum -> 480, almoço -> 780, jantar -> 1200, deitar/noite -> 1320, 12/12h -> [480, 1200], 8/8h -> [0, 480, 960].
 9. Return strictly valid JSON matching the schema with no markdown or extra commentary.
@@ -127,7 +127,7 @@ STRICT RULES:
 
         internal fun parseResponse(rawJson: String): OcrExtraction? = runCatching {
             val json = JSONObject(rawJson)
-            val brand = sanitizeGenericBrand(cleanField(json.optString("brand", "")))
+            val brand = MedicationRules.formatBrandCasing(sanitizeGenericBrand(cleanField(json.optString("brand", ""))))
             val ingredient = cleanField(json.optString("ingredient", ""))
             val strength = cleanField(json.optString("strength", ""))
             val form = cleanField(json.optString("form", ""))

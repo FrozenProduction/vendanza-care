@@ -12,6 +12,9 @@ interface DoseRepository {
     /** Emits a map of ISO day -> taken dose keys for all days on or after [cutoffDay]. */
     fun observeFrom(userId: String, cutoffDay: String): Flow<Map<String, Set<String>>> = flowOf(emptyMap())
 
+    /** Returns a one-shot map of ISO day -> taken dose keys for all days on or after [cutoffDay]. */
+    suspend fun listFrom(userId: String, cutoffDay: String): Map<String, Set<String>> = emptyMap()
+
     suspend fun takenDoses(userId: String, day: String): Set<String>
 
     suspend fun mark(userId: String, day: String, keys: Collection<String>, taken: Boolean)

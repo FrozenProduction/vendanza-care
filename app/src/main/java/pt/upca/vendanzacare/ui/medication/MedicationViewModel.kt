@@ -119,11 +119,16 @@ class MedicationViewModel internal constructor(
     fun markDose(day: String, ids: List<String>, time: Int, taken: Boolean) {
         val uid = auth.account.value.uid
         viewModelScope.launch {
-            runCatching {
-                doses.mark(uid, day, ids.map { MedicationRules.doseKey(it, time) }, taken)
+            try {
+                withContext(ioDispatcher) {
+                    doses.mark(uid, day, ids.map { MedicationRules.doseKey(it, time) }, taken)
+                }
                 if (taken && uid == auth.account.value.uid) ids.forEach { reminders.dismissNotification(it, time) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                _error.value = UiError.DOSE_WRITE_FAILED
             }
-                .onFailure { _error.value = UiError.DOSE_WRITE_FAILED }
         }
     }
 
@@ -132,8 +137,13 @@ class MedicationViewModel internal constructor(
         val uid = auth.account.value.uid
         clearCompatibility()
         viewModelScope.launch {
-            runCatching { medications.save(uid, medication) }
-                .onFailure { _error.value = UiError.MEDICATION_SAVE_FAILED }
+            try {
+                withContext(ioDispatcher) { medications.save(uid, medication) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                _error.value = UiError.MEDICATION_SAVE_FAILED
+            }
         }
     }
 
@@ -141,8 +151,13 @@ class MedicationViewModel internal constructor(
         val uid = auth.account.value.uid
         clearCompatibility()
         viewModelScope.launch {
-            runCatching { medications.delete(uid, id) }
-                .onFailure { _error.value = UiError.MEDICATION_DELETE_FAILED }
+            try {
+                withContext(ioDispatcher) { medications.delete(uid, id) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                _error.value = UiError.MEDICATION_DELETE_FAILED
+            }
         }
     }
 

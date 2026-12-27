@@ -85,4 +85,75 @@ class AdherenceCalculatorTest {
         assertTrue(invalid.days.isEmpty())
         assertEquals(0, invalid.weeklyPercent)
     }
+
+    @Test
+    fun startsTrackingOnDayOneSoPriorEmptyDaysDoNotDilutePercentage() {
+        val today = "2026-12-27"
+        val meds = listOf(
+            Medication("m1", "A", times = listOf(480, 780, 1200)),
+            Medication("m2", "B", times = listOf(480, 1200)),
+            Medication("m3", "C", times = listOf(480, 1200)),
+            Medication("m4", "D", times = listOf(480, 1200)),
+            Medication("m5", "E", times = listOf(480, 1320)),
+        ) // 11 expected doses per day
+        val takenToday = setOf(
+            MedicationRules.doseKey("m1", 480),
+            MedicationRules.doseKey("m1", 780),
+            MedicationRules.doseKey("m2", 480),
+            MedicationRules.doseKey("m3", 480),
+            MedicationRules.doseKey("m4", 480),
+            MedicationRules.doseKey("m5", 480),
+        )
+        // Orphan key on an earlier day must not push tracking start backward.
+        val takenByDay = mapOf(
+            "2026-12-22" to setOf("deleted-med@480"),
+            today to takenToday,
+        )
+
+        val report = AdherenceCalculator.calculate(meds, takenByDay, today, language = "pt")
+        assertEquals(7, report.days.size)
+        for (i in 0..5) {
+            assertEquals(AdherenceStatus.NO_DOSES, report.days[i].status)
+            assertEquals(0, report.days[i].expectedCount)
+            assertEquals(0, report.days[i].takenCount)
+        }
+        assertEquals(AdherenceStatus.PARTIAL, report.days[6].status)
+        assertEquals(11, report.totalExpected)
+        assertEquals(6, report.totalTaken)
+        assertEquals(55, report.weeklyPercent) // 6/11 = 54.5% -> 55%
+    }
+
+    @Test
+    fun countsOnlyDaysFromEarliestRecordedDoseAcrossMultiDayHistoryAndZeroDosesToday() {
+        val today = "2026-12-27"
+        val med = Medication("m1", "Metformina", times = listOf(480, 1200))
+        val k1 = MedicationRules.doseKey("m1", 480)
+        val k2 = MedicationRules.doseKey("m1", 1200)
+
+        // Zero doses logged yet -> only today counts as expected (MISSED), prior 6 days are NO_DOSES.
+        val dayOneZero = AdherenceCalculator.calculate(listOf(med), emptyMap(), today)
+        assertTrue(dayOneZero.hasScheduledDoses)
+        assertEquals(2, dayOneZero.totalExpected)
+        assertEquals(0, dayOneZero.totalTaken)
+        assertEquals(0, dayOneZero.weeklyPercent)
+        assertTrue(dayOneZero.days.take(6).all { it.status == AdherenceStatus.NO_DOSES })
+        assertEquals(AdherenceStatus.MISSED, dayOneZero.days.last().status)
+
+        // 3-day history: Dec 25 complete (2/2), Dec 26 missed (0/2), Dec 27 partial (1/2) -> 3/6 = 50%.
+        val threeDay = AdherenceCalculator.calculate(
+            listOf(med),
+            mapOf(
+                "2026-12-25" to setOf(k1, k2),
+                "2026-12-27" to setOf(k1),
+            ),
+            today,
+        )
+        assertTrue(threeDay.days.take(4).all { it.status == AdherenceStatus.NO_DOSES })
+        assertEquals(AdherenceStatus.COMPLETE, threeDay.days[4].status) // Dec 25
+        assertEquals(AdherenceStatus.MISSED, threeDay.days[5].status)   // Dec 26
+        assertEquals(AdherenceStatus.PARTIAL, threeDay.days[6].status)  // Dec 27
+        assertEquals(6, threeDay.totalExpected)
+        assertEquals(3, threeDay.totalTaken)
+        assertEquals(50, threeDay.weeklyPercent)
+    }
 }

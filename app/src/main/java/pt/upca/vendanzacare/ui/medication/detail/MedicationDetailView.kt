@@ -91,10 +91,11 @@ fun MedicationDetailView(
     var chooseFirstDose by remember { mutableStateOf(false) }
     var chooseEndDate by remember { mutableStateOf(false) }
     var preparing by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
     var capture by rememberSaveable(key) { mutableStateOf("") }
     val scope = rememberCoroutineScope()
 
-    val busy = preparing || reading is ResultWrapper.Loading
+    val busy = preparing || saving || reading is ResultWrapper.Loading
     val times = savedTimes.split(',').mapNotNull { it.toIntOrNull() }.distinct().sorted()
 
     fun changeTimes(updated: List<Int>) {
@@ -227,34 +228,42 @@ fun MedicationDetailView(
     }
 
     fun saveMedication() {
+        if (saving) return
         if (name.trim().length < 2) {
             error = t.invalidName
             step = STEP_DETAILS
             return
         }
-        val confirmedPhoto = when (photo) {
-            "" -> null
-            medication?.photo -> photo
-            else -> photos.confirm(photo) ?: run {
-                error = t.photoFailed
-                return
-            }
-        }
-        onSave(
-            Medication(
-                id = medication?.id ?: UUID.randomUUID().toString(),
-                name = name.trim(),
-                dose = dose.trim(),
-                times = times,
-                note = note.trim(),
-                photo = confirmedPhoto,
-                activeIngredient = ingredient.trim(),
-                strength = strength.trim(),
-                form = form.trim(),
-                endDate = endDate.trim(),
-            ),
+        val currentPhoto = photo
+        val existingPhoto = medication?.photo
+        val draftMedication = Medication(
+            id = medication?.id ?: UUID.randomUUID().toString(),
+            name = name.trim(),
+            dose = dose.trim(),
+            times = times,
+            note = note.trim(),
+            photo = currentPhoto.ifEmpty { null },
+            activeIngredient = ingredient.trim(),
+            strength = strength.trim(),
+            form = form.trim(),
+            endDate = endDate.trim(),
         )
-        onBack()
+        if (currentPhoto.isEmpty() || currentPhoto == existingPhoto) {
+            onSave(draftMedication)
+            onBack()
+            return
+        }
+        saving = true
+        scope.launch {
+            val confirmedPhoto = withContext(Dispatchers.IO) { photos.confirm(currentPhoto) }
+            saving = false
+            if (confirmedPhoto == null) {
+                error = t.photoFailed
+                return@launch
+            }
+            onSave(draftMedication.copy(photo = confirmedPhoto))
+            onBack()
+        }
     }
 
     MedicationDetailViewContent(

@@ -32,6 +32,13 @@ class RoomDoseRepository(
         )
     }
 
+    override suspend fun listFrom(userId: String, cutoffDay: String): Map<String, Set<String>> {
+        bootstrap.ensureMigrated(userId)
+        return dao.listFrom(userId, cutoffDay)
+            .groupBy({ it.day }, { it.key })
+            .mapValues { (_, keys) -> keys.toSet() }
+    }
+
     override suspend fun takenDoses(userId: String, day: String): Set<String> {
         bootstrap.ensureMigrated(userId)
         return dao.takenDoses(userId, day).toSet()

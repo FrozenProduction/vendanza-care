@@ -58,6 +58,7 @@ import pt.upca.vendanzacare.domain.MedicationRules
 import pt.upca.vendanzacare.domain.NORMAL_TEXT_SCALE
 import pt.upca.vendanzacare.domain.normalizeTextScale
 import pt.upca.vendanzacare.models.AppLanguages
+import pt.upca.vendanzacare.models.GuestImportSummary
 import pt.upca.vendanzacare.ui.account.isoDate
 import pt.upca.vendanzacare.ui.components.ActionLink
 import pt.upca.vendanzacare.ui.components.AppDialog
@@ -98,6 +99,8 @@ fun SettingsView(
     onBirthDateChange: (String) -> Unit,
     cloudAiEnabled: Boolean = true,
     onCloudAiChange: (Boolean) -> Unit = {},
+    guestImport: GuestImportSummary = GuestImportSummary(),
+    onRequestGuestImport: () -> Unit = {},
 ) {
     val t = LocalAppStrings.current
     val context = LocalContext.current
@@ -110,7 +113,8 @@ fun SettingsView(
     }
 
     SettingsViewContent(guest, email, onOpenAccount, scale, onScaleChange, language, onLanguageChange,
-        name, onNameChange, dateOfBirth, { datePickerOpen = true }, cloudAiEnabled, onCloudAiChange, version)
+        name, onNameChange, dateOfBirth, { datePickerOpen = true }, cloudAiEnabled, onCloudAiChange,
+        version, guestImport, onRequestGuestImport)
     if (datePickerOpen) {
         val parts = dateOfBirth.split("-")
         var day by rememberSaveable { mutableStateOf(parts.getOrNull(2).orEmpty()) }
@@ -145,6 +149,8 @@ fun SettingsViewContent(
     cloudAiEnabled: Boolean,
     onCloudAiChange: (Boolean) -> Unit,
     version: String,
+    guestImport: GuestImportSummary = GuestImportSummary(),
+    onRequestGuestImport: () -> Unit = {},
 ) {
     val t = LocalAppStrings.current
     Column(
@@ -235,6 +241,12 @@ fun SettingsViewContent(
             HorizontalDivider(color = DividerColor)
             Box(Modifier.padding(horizontal = 18.dp)) {
                 ActionLink(if (guest) t.openAccount else t.manageAccount, onOpenAccount, AppIcons.Person)
+            }
+            if (!guest && guestImport.hasData) {
+                HorizontalDivider(color = DividerColor)
+                Box(Modifier.padding(horizontal = 18.dp)) {
+                    ActionLink(t.guestImportSettingsLink, onRequestGuestImport, AppIcons.Import)
+                }
             }
         }
 

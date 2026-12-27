@@ -6,7 +6,9 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -16,9 +18,12 @@ import pt.upca.vendanzacare.models.Account
 import pt.upca.vendanzacare.models.AppLanguages
 import pt.upca.vendanzacare.models.FirestoreSchema
 import pt.upca.vendanzacare.models.GUEST_UID
+import pt.upca.vendanzacare.models.GuestImportResult
+import pt.upca.vendanzacare.models.GuestImportSummary
 import pt.upca.vendanzacare.models.UiError
 import pt.upca.vendanzacare.repositories.AuthRepository
 import pt.upca.vendanzacare.repositories.CloudSyncCoordinator
+import pt.upca.vendanzacare.repositories.GuestDataImporter
 import pt.upca.vendanzacare.repositories.PhotoRepository
 import pt.upca.vendanzacare.repositories.PreferencesRepository
 import pt.upca.vendanzacare.repositories.QrCodeEncoder
@@ -30,6 +35,7 @@ class SessionViewModel @Inject constructor(
     private val auth: AuthRepository,
     private val preferences: PreferencesRepository,
     private val sync: CloudSyncCoordinator,
+    private val guestImporter: GuestDataImporter,
     val qrCodeEncoder: QrCodeEncoder,
 ) : ViewModel() {
 
@@ -49,6 +55,15 @@ class SessionViewModel @Inject constructor(
     private val _state = MutableStateFlow<ResultWrapper<SessionState>>(ResultWrapper.Loading)
     val state = _state.asStateFlow()
 
+    private val _guestImport = MutableStateFlow(GuestImportSummary())
+    val guestImport: StateFlow<GuestImportSummary> = _guestImport.asStateFlow()
+
+    private val _importState = MutableStateFlow<ResultWrapper<GuestImportResult>?>(null)
+    val importState: StateFlow<ResultWrapper<GuestImportResult>?> = _importState.asStateFlow()
+
+    private var inspectJob: Job? = null
+    private var importJob: Job? = null
+
     init {
         viewModelScope.launch {
             auth.account.collectLatest { account ->
@@ -60,10 +75,13 @@ class SessionViewModel @Inject constructor(
                         ))
                     }
                 } else {
+                    importJob?.cancel()
+                    _importState.value = null
                     _state.value = ResultWrapper.Loading
                     try {
                         val session = withContext(Dispatchers.IO) { sessionState(account) }
                         _state.value = ResultWrapper.Success(session)
+                        refreshGuestImport(account.uid)
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (failure: Exception) {
@@ -74,24 +92,84 @@ class SessionViewModel @Inject constructor(
         }
         viewModelScope.launch {
             sync.preferencesSynced.collect { syncedUid ->
-                val current = (_state.value as? ResultWrapper.Success)?.data ?: return@collect
-                if (current.uid != syncedUid) return@collect
-                val refreshed = withContext(Dispatchers.IO) {
-                    current.copy(
-                        scale = preferences.textScale(syncedUid),
-                        language = preferences.language(syncedUid),
-                        selected = preferences.selectedQuestions(syncedUid),
-                        cloudAiEnabled = preferences.cloudAiEnabled(syncedUid),
-                    )
-                }
-                if ((_state.value as? ResultWrapper.Success)?.data?.uid == syncedUid) {
-                    _state.value = ResultWrapper.Success(refreshed)
-                }
+                refreshCurrentPreferences(syncedUid)
             }
         }
     }
 
     fun photosFor(userId: String) = photos.forUser(userId)
+
+    fun refreshGuestImport() {
+        refreshGuestImport(auth.account.value.uid)
+    }
+
+    private fun refreshGuestImport(uid: String) {
+        inspectJob?.cancel()
+        if (uid == GUEST_UID || uid.isBlank()) {
+            _guestImport.value = GuestImportSummary()
+            return
+        }
+        inspectJob = viewModelScope.launch {
+            val summary = try {
+                guestImporter.inspect(uid)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                GuestImportSummary()
+            }
+            if (auth.account.value.uid == uid) {
+                _guestImport.value = summary
+            }
+        }
+    }
+
+    fun importGuestData() {
+        val uid = auth.account.value.uid
+        if (uid == GUEST_UID || uid.isBlank() || _importState.value is ResultWrapper.Loading) return
+        importJob?.cancel()
+        _importState.value = ResultWrapper.Loading
+        importJob = viewModelScope.launch {
+            try {
+                val result = guestImporter.importToAccount(uid)
+                if (result.importedSettings) {
+                    refreshCurrentPreferences(uid)
+                }
+                val updated = runCatching { guestImporter.inspect(uid) }.getOrDefault(GuestImportSummary())
+                if (auth.account.value.uid == uid) {
+                    _guestImport.value = updated
+                    _importState.value = ResultWrapper.Success(result)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                if (auth.account.value.uid == uid) {
+                    _importState.value = ResultWrapper.Error(UiError.GUEST_IMPORT_FAILED)
+                }
+            }
+        }
+    }
+
+    fun clearGuestImportResult() {
+        if (_importState.value !is ResultWrapper.Loading) {
+            _importState.value = null
+        }
+    }
+
+    private suspend fun refreshCurrentPreferences(targetUid: String) {
+        val current = (_state.value as? ResultWrapper.Success)?.data ?: return
+        if (current.uid != targetUid) return
+        val refreshed = withContext(Dispatchers.IO) {
+            current.copy(
+                scale = preferences.textScale(targetUid),
+                language = preferences.language(targetUid),
+                selected = preferences.selectedQuestions(targetUid),
+                cloudAiEnabled = preferences.cloudAiEnabled(targetUid),
+            )
+        }
+        if ((_state.value as? ResultWrapper.Success)?.data?.uid == targetUid) {
+            _state.value = ResultWrapper.Success(refreshed)
+        }
+    }
 
     private inline fun edit(update: (SessionState) -> SessionState) {
         val current = (_state.value as? ResultWrapper.Success)?.data ?: return

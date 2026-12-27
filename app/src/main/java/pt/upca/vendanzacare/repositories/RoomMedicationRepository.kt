@@ -1,9 +1,14 @@
 package pt.upca.vendanzacare.repositories
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import pt.upca.vendanzacare.database.DatabaseBootstrap
 import pt.upca.vendanzacare.database.MedicationDao
 import pt.upca.vendanzacare.database.MedicationEntity
@@ -18,6 +23,10 @@ class RoomMedicationRepository internal constructor(
     private val cloud: CloudSyncGateway = NoOpCloudSyncGateway,
     private val photos: PhotoRepository.Factory? = null,
 ) : MedicationRepository {
+
+    /** Guards local Room reconciliation and pending save counts; never held across cloud calls. */
+    private val localMutex = Mutex()
+    private val pendingSaves = mutableMapOf<Pair<String, String>, Int>()
 
     constructor(
         dao: MedicationDao,
@@ -43,29 +52,46 @@ class RoomMedicationRepository internal constructor(
 
     override suspend fun save(userId: String, medication: Medication) {
         ensureMigrated(userId)
-        val existing = dao.findById(userId, medication.id)
-        dao.save(toEntity(userId, medication))
-        if (userId != GUEST_UID && cloud.enabled) {
-            val photoChanged = existing == null || existing.photo != medication.photo
-            val includePhotoField = photoChanged && (medication.photo != null || existing?.photo != null)
-            val encodedPhoto = if (photoChanged && !medication.photo.isNullOrBlank()) {
-                photos?.forUser(userId)?.encodeThumbnailBase64(medication.photo)
-            } else {
-                null
-            }
-            runCatching {
-                cloud.upsertMedication(
-                    userId = userId,
-                    medication = toCloud(medication, encodedPhoto),
-                    includePhotoField = includePhotoField,
-                )
+        val existing = localMutex.withLock { dao.findById(userId, medication.id) }
+        val shouldSync = userId != GUEST_UID && cloud.enabled
+        val photoChanged = existing == null || existing.photo != medication.photo
+        val includePhotoField = photoChanged && (medication.photo != null || existing?.photo != null)
+        // Encode the thumbnail before saving to Room so a snapshot cannot race ahead of cloud upload.
+        val encodedPhoto = if (shouldSync && photoChanged && !medication.photo.isNullOrBlank()) {
+            photos?.forUser(userId)?.encodeThumbnailBase64(medication.photo)
+        } else {
+            null
+        }
+
+        if (!shouldSync) {
+            localMutex.withLock { dao.save(toEntity(userId, medication)) }
+            return
+        }
+
+        localMutex.withLock {
+            markPendingLocked(userId, medication.id)
+            dao.save(toEntity(userId, medication))
+        }
+        try {
+            cloud.upsertMedication(
+                userId = userId,
+                medication = toCloud(medication, encodedPhoto),
+                includePhotoField = includePhotoField,
+            )
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Throwable) {
+            // Keep the local Room save when offline or cloud write fails.
+        } finally {
+            withContext(NonCancellable) {
+                localMutex.withLock { clearPendingLocked(userId, medication.id) }
             }
         }
     }
 
     override suspend fun delete(userId: String, id: String) {
         ensureMigrated(userId)
-        dao.delete(userId, id)
+        localMutex.withLock { dao.delete(userId, id) }
         if (userId != GUEST_UID && cloud.enabled) {
             runCatching { cloud.deleteMedication(userId, id) }
         }
@@ -78,13 +104,22 @@ class RoomMedicationRepository internal constructor(
     ) {
         if (userId == GUEST_UID) return
         ensureMigrated(userId)
-        val localById = dao.list(userId).associateBy { it.id }
         val userPhotos = photos?.forUser(userId)
 
-        if (allowUploadWhenRemoteEmpty && remote.isEmpty() && localById.isNotEmpty()) {
+        val (existingById, pendingIds, initialUploads) = localMutex.withLock {
+            val localById = dao.list(userId).associateBy { it.id }
+            val inFlight = pendingIdsLocked(userId)
+            val uploads = if (allowUploadWhenRemoteEmpty && remote.isEmpty() && localById.isNotEmpty()) {
+                localById.values.filterNot { it.id in inFlight }.map(::toModel)
+            } else {
+                null
+            }
+            Triple(localById, inFlight, uploads)
+        }
+
+        if (initialUploads != null) {
             if (cloud.enabled) {
-                for (entity in localById.values) {
-                    val med = toModel(entity)
+                for (med in initialUploads) {
                     val encoded = if (!med.photo.isNullOrBlank()) userPhotos?.encodeThumbnailBase64(med.photo) else null
                     runCatching {
                         cloud.upsertMedication(userId, toCloud(med, encoded), includePhotoField = encoded != null)
@@ -94,10 +129,11 @@ class RoomMedicationRepository internal constructor(
             return
         }
 
-        val remoteIds = remote.map { it.id }.toSet()
+        val resolvedPhotos = mutableMapOf<String, String?>()
         for (item in remote) {
-            val existing = localById[item.id]
-            val localPhoto = when {
+            if (item.id in pendingIds) continue
+            val existing = existingById[item.id]
+            resolvedPhotos[item.id] = when {
                 item.photoBase64.isNullOrBlank() -> null
                 existing?.photo != null && userPhotos?.matchesPhotoHash(
                     existing.photo,
@@ -105,29 +141,59 @@ class RoomMedicationRepository internal constructor(
                 ) == true -> existing.photo
                 else -> userPhotos?.saveRestoredThumbnail(item.id, item.photoBase64) ?: existing?.photo
             }
-            val updated = MedicationEntity(
-                userId = userId,
-                id = item.id,
-                name = item.name,
-                dose = item.dose,
-                times = item.times.distinct().sorted().joinToString(","),
-                note = item.note,
-                photo = localPhoto,
-                activeIngredient = item.activeIngredient,
-                strength = item.strength,
-                form = item.form,
-                endDate = item.endDate,
-            )
-            if (existing != updated) {
-                dao.save(updated)
-            }
         }
-        for (localId in localById.keys) {
-            if (localId !in remoteIds) {
-                dao.delete(userId, localId)
+
+        localMutex.withLock {
+            val localById = dao.list(userId).associateBy { it.id }
+            val remoteIds = remote.map { it.id }.toSet()
+            for (item in remote) {
+                if (isPendingLocked(userId, item.id)) continue
+                val existing = localById[item.id]
+                val updated = MedicationEntity(
+                    userId = userId,
+                    id = item.id,
+                    name = item.name,
+                    dose = item.dose,
+                    times = item.times.distinct().sorted().joinToString(","),
+                    note = item.note,
+                    photo = resolvedPhotos[item.id],
+                    activeIngredient = item.activeIngredient,
+                    strength = item.strength,
+                    form = item.form,
+                    endDate = item.endDate,
+                )
+                if (existing != updated) {
+                    dao.save(updated)
+                }
+            }
+            for (localId in localById.keys) {
+                if (localId !in remoteIds && !isPendingLocked(userId, localId)) {
+                    dao.delete(userId, localId)
+                }
             }
         }
     }
+
+    private fun markPendingLocked(userId: String, id: String) {
+        val key = userId to id
+        pendingSaves[key] = (pendingSaves[key] ?: 0) + 1
+    }
+
+    private fun clearPendingLocked(userId: String, id: String) {
+        val key = userId to id
+        val remaining = (pendingSaves[key] ?: 0) - 1
+        if (remaining > 0) pendingSaves[key] = remaining else pendingSaves.remove(key)
+    }
+
+    private fun isPendingLocked(userId: String, id: String): Boolean =
+        (pendingSaves[userId to id] ?: 0) > 0
+
+    private fun pendingIdsLocked(userId: String): Set<String> =
+        pendingSaves.entries
+            .asSequence()
+            .filter { (key, count) -> key.first == userId && count > 0 }
+            .map { it.key.second }
+            .toSet()
 
     private fun toModel(e: MedicationEntity) = Medication(
         id = e.id,

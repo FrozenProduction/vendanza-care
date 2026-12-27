@@ -20,6 +20,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -33,7 +34,9 @@ import androidx.core.content.ContextCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavController
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -46,6 +49,7 @@ import pt.upca.vendanzacare.domain.EmergencyCardFormatter
 import pt.upca.vendanzacare.repositories.ResultWrapper
 import pt.upca.vendanzacare.ui.account.AccountView
 import pt.upca.vendanzacare.ui.components.EmergencyCardDialog
+import pt.upca.vendanzacare.ui.components.GuestImportConfirmDialog
 import pt.upca.vendanzacare.ui.components.LocalPhotos
 import pt.upca.vendanzacare.ui.components.LocalQrEncoder
 import pt.upca.vendanzacare.ui.contacts.ContactsView
@@ -61,8 +65,10 @@ import pt.upca.vendanzacare.ui.questions.QuestionsView
 import pt.upca.vendanzacare.ui.session.SessionViewModel
 import pt.upca.vendanzacare.ui.settings.SettingsView
 import pt.upca.vendanzacare.ui.theme.VendanzaCareTheme
+import pt.upca.vendanzacare.ui.util.AppStrings
 import pt.upca.vendanzacare.ui.util.LocalAppStrings
 import pt.upca.vendanzacare.ui.util.LocalTtsReader
+import pt.upca.vendanzacare.ui.util.TtsReader
 import pt.upca.vendanzacare.ui.util.rememberTtsReader
 import pt.upca.vendanzacare.ui.util.stringsFor
 
@@ -96,8 +102,9 @@ private fun UserNavigation(
     val reader = rememberTtsReader(state.language)
 
     val medication: MedicationViewModel = hiltViewModel()
-    LifecycleResumeEffect(medication) {
+    LifecycleResumeEffect(medication, session) {
         medication.refreshDay()
+        session.refreshGuestImport()
         onPauseOrDispose { }
     }
     LaunchedEffect(medication) {
@@ -118,8 +125,12 @@ private fun UserNavigation(
     val medications = data?.list.orEmpty()
     val contacts = (contactsState as? ResultWrapper.Success)?.data?.takeIf { it.uid == uid }?.contacts.orEmpty()
     val compatibilityState by medication.compatibilityState.collectAsStateWithLifecycle()
+    val guestImport by session.guestImport.collectAsStateWithLifecycle()
+    val importState by session.importState.collectAsStateWithLifecycle()
     val strings = stringsFor(state.language)
     var showEmergencyCard by remember { mutableStateOf(false) }
+    var showGuestImportDialog by remember { mutableStateOf(false) }
+    var importStartedFromDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(data != null, medications) {
         if (data == null) return@LaunchedEffect
@@ -157,11 +168,26 @@ private fun UserNavigation(
             contactsViewModel.clearNotice()
         }
     }
+    LaunchedEffect(importState, importStartedFromDialog) {
+        if (!importStartedFromDialog) return@LaunchedEffect
+        when (val result = importState) {
+            is ResultWrapper.Success -> {
+                showGuestImportDialog = false
+                importStartedFromDialog = false
+                session.clearGuestImportResult()
+                messages.showSnackbar(strings.guestImportSuccess)
+            }
+            is ResultWrapper.Error -> {
+                showGuestImportDialog = false
+                importStartedFromDialog = false
+                session.clearGuestImportResult()
+                messages.showSnackbar(strings.messageFor(result.reason))
+            }
+            else -> Unit
+        }
+    }
     val nav = rememberNavController()
-    val input by nav.currentBackStackEntryAsState()
-    val route = input?.destination?.route
-
-    LaunchedEffect(route) { reader.stop() }
+    NavDestinationTtsEffect(nav = nav, reader = reader)
 
     fun switchTab(destination: String) {
         nav.navigate(destination) {
@@ -191,13 +217,22 @@ private fun UserNavigation(
                 }
                 EmergencyCardDialog(cardData = cardData, onClose = { showEmergencyCard = false })
             }
+            if (showGuestImportDialog && !state.guest) {
+                GuestImportConfirmDialog(
+                    summary = guestImport,
+                    importing = importState is ResultWrapper.Loading,
+                    onConfirm = {
+                        importStartedFromDialog = true
+                        session.importGuestData()
+                    },
+                    onDismiss = { showGuestImportDialog = false },
+                )
+            }
             Scaffold(
                 containerColor = MaterialTheme.colorScheme.background,
                 snackbarHost = { SnackbarHost(messages) },
                 bottomBar = {
-                    if (route != null && route in Screen.base) {
-                        BottomNavBar(route = route, strings = strings, onChange = { switchTab(it) })
-                    }
+                    AppBottomBar(nav = nav, strings = strings, onChange = ::switchTab)
                 },
             ) { insets ->
                 // Wait for medication state belonging to the active user before showing the navigation graph.
@@ -280,6 +315,9 @@ private fun UserNavigation(
                             },
                             onDismissCompatibility = { medication.clearCompatibility() },
                             onOpenEmergencyCard = { showEmergencyCard = true },
+                            guestMedicationCount = guestImport.medicationCount,
+                            importingGuest = importState is ResultWrapper.Loading,
+                            onRequestGuestImport = { showGuestImportDialog = true },
                         )
                     }
 
@@ -305,7 +343,13 @@ private fun UserNavigation(
                     }
 
                     composable(Screen.Account.route) {
-                        AccountView(onBack = { nav.popBackStack() })
+                        AccountView(
+                            onBack = { nav.popBackStack() },
+                            guestImport = guestImport,
+                            importState = importState,
+                            onImportGuestData = { session.importGuestData() },
+                            onClearImportResult = { session.clearGuestImportResult() },
+                        )
                     }
 
                     composable(Screen.Settings.route) {
@@ -323,10 +367,37 @@ private fun UserNavigation(
                             onBirthDateChange = { session.saveBirthDate(it) },
                             cloudAiEnabled = state.cloudAiEnabled,
                             onCloudAiChange = { session.saveCloudAiEnabled(it) },
+                            guestImport = guestImport,
+                            onRequestGuestImport = { showGuestImportDialog = true },
                         )
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun AppBottomBar(
+    nav: NavHostController,
+    strings: AppStrings,
+    onChange: (String) -> Unit,
+) {
+    val input by nav.currentBackStackEntryAsState()
+    val route = input?.destination?.route
+    if (route != null && route in Screen.base) {
+        BottomNavBar(route = route, strings = strings, onChange = onChange)
+    }
+}
+
+@Composable
+private fun NavDestinationTtsEffect(
+    nav: NavHostController,
+    reader: TtsReader,
+) {
+    DisposableEffect(nav, reader) {
+        val listener = NavController.OnDestinationChangedListener { _, _, _ -> reader.stop() }
+        nav.addOnDestinationChangedListener(listener)
+        onDispose { nav.removeOnDestinationChangedListener(listener) }
     }
 }

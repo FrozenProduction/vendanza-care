@@ -8,11 +8,11 @@ The Gradle module `:app` uses package [`pt.upca.vendanzacare`](app/src/main/java
 
 | Package | Responsibility |
 | --- | --- |
-| `models/` | Pure Kotlin data types and shared constants (`AppLanguages`, `NationalContacts`, `FirestoreSchema`) for accounts, medications, doses, contacts, guides, OCR results, cloud sync payloads, compatibility reports, and `UiError` |
+| `models/` | Pure Kotlin data types and shared constants (`AppLanguages`, `NationalContacts`, `FirestoreSchema`, `GuestImportModels`) for accounts, guest imports, medications, doses, contacts, guides, OCR results, cloud sync payloads, compatibility reports, and `UiError` |
 | `domain/` | Framework-independent scheduling, interval generation, expiry rules, generic brand sanitization, ingredient overlap checks, 7-day adherence calculation, emergency card formatting, compatibility PII stripping, WebVTT parsing, text scale policy, question matching, and offline OCR extraction |
 | `database/` | Room version 2 (`vendanzacare.db`), `MedicationEntity`, `DoseEntity`, `ContactEntity`, DAOs, explicit `MIGRATION_1_2`, and legacy preferences bootstrap |
-| `repositories/` | Interfaces consumed by ViewModels, Room and SharedPreferences adapters, `CloudSyncCoordinator`, photo/QR/OCR/compatibility contracts, and `ResultWrapper` |
-| `services/` | `cloud/` for `FirestoreSyncGateway`, `local/` for asset loading, contacts, photo storage, and ZXing QR generation, `ocr/` for `CloudAiConfig`, `FirebaseGeminiBoxReader`, `FirebaseCompatibilityChecker`, and `MlKitBoxOcrReader`, and `reminders/` for `AlarmManager` scheduling and broadcast receivers |
+| `repositories/` | Interfaces consumed by ViewModels, Room and SharedPreferences adapters, `CloudSyncCoordinator`, `GuestDataImporter` (`DefaultGuestDataImporter`), photo/QR/OCR/compatibility contracts, and `ResultWrapper` |
+| `services/` | `cloud/` for `FirestoreSyncGateway`, `local/` for `AssetsContentParser` (including static `R.raw` bundled-video mapping), contacts, `PhotoStorage` (including `copyPhotoFromGuest`), and ZXing QR generation, `ocr/` for `CloudAiConfig`, `FirebaseGeminiBoxReader`, `FirebaseCompatibilityChecker`, and `MlKitBoxOcrReader`, and `reminders/` for `AlarmManager` scheduling and broadcast receivers |
 | `ui/` | Feature screens and ViewModels (`account/`, `contacts/`, `guides/`, `home/`, `medication/`, `questions/`, `settings/`) plus shared `session/`, `navigation/`, `components/`, `theme/`, and `util/` |
 
 [`VendanzaApp`](app/src/main/java/pt/upca/vendanzacare/VendanzaApp.kt) initializes Hilt, observes the active user session, starts or stops cloud sync, and keeps dose alarms synchronized with local medication changes. [`AppModule`](app/src/main/java/pt/upca/vendanzacare/AppModule.kt) provides Room, DAOs, repositories, optional Firebase clients (with safe no-op fallbacks when `google-services.json` is absent), and Android service adapters. `MainActivity` hosts the Jetpack Compose navigation graph.
@@ -34,7 +34,9 @@ VendanzaCare supports two distinct operating modes:
 | Room `vendanzacare.db` (v2) | Tables `medicamentos` (with `fimTratamento`), `tomas`, and `contactos`. Every primary key starts with `userId` and every query filters by active UID. |
 | Scoped files and SharedPreferences | Confirmed photos in `files/fotos/<uid>/`, camera drafts in `cache/fotos/<uid>/`, and per-UID preferences |
 
-`FirestoreSyncGateway` streams real-time updates through `callbackFlow`, `addSnapshotListener`, and `awaitClose`. `PhotoStorage` hashes image bytes so thumbnails are Base64-encoded and uploaded only when a photo changes, and decoded on restore only when missing or updated. Access validation lives in [docs/firestore.rules](docs/firestore.rules). Android auto-backup is disabled in the manifest.
+`FirestoreSyncGateway` streams real-time updates through `callbackFlow`, `addSnapshotListener`, and `awaitClose`. `RoomMedicationRepository` and `RoomContactRepository` protect local Room reconciliation with `localMutex` and in-flight pending-save tracking (never held across network calls), preventing incoming Firestore snapshots from deleting an in-flight local save or deadlocking offline. `PhotoStorage` hashes image bytes so thumbnails are Base64-encoded before local save and uploaded only when a photo changes, and decoded on restore only when missing or updated. Access validation lives in [docs/firestore.rules](docs/firestore.rules). Android auto-backup is disabled in the manifest.
+
+Users who start in guest mode can explicitly import their local records into a signed-in account through `DefaultGuestDataImporter`. The import copies verified `local_guest` JPEGs via `PhotoStorage.copyPhotoFromGuest` without re-compression, deduplicates medications and contacts, remaps 14-day dose keys to target medication IDs, merges `selectedQuestions` capped at 50 entries to match [docs/firestore.rules](docs/firestore.rules), and leaves all `local_guest` data untouched.
 
 ## Room schema evolution
 
@@ -50,14 +52,14 @@ Adding or editing a medication uses a 3-step wizard (`MedicationDetailView.kt`):
 
 Medication reading runs in hybrid mode:
 
-- When `cloudAiEnabled` is on and Firebase is configured, `FirebaseGeminiBoxReader` calls Firebase AI Logic (`firebase-ai`, `GenerativeBackend.googleAI()`, `gemini-3.5-flash-lite`) with `temperature = 0f`, a 12-second timeout, and a strict JSON schema. Its prompt extracts only explicitly printed text and forbids inventing doses or schedules. `MedicationRules.sanitizeGenericBrand` prevents Portuguese generic manufacturer logos (such as Zentiva or Generis) from replacing the medicine name.
+- When `cloudAiEnabled` is on and Firebase is configured, `FirebaseGeminiBoxReader` calls Firebase AI Logic (`firebase-ai`, `GenerativeBackend.googleAI()`, `gemini-3.5-flash-lite`) with `temperature = 0f`, a 12-second timeout, and a strict JSON schema. Its prompt extracts only visibly printed text, enforces an occlusion guard (returning an empty active ingredient if hidden by a pharmacy sticker or shadow instead of recalling it from the brand name), and forbids inventing doses or schedules. `MedicationRules.sanitizeGenericBrand` prevents Portuguese generic manufacturer logos (such as Zentiva or Generis) from replacing the medicine name, and `MedicationRules.formatBrandCasing` normalizes all-lowercase brand logos.
 - When offline, disabled, timed out, or empty, `OcrReaderViewModel` automatically falls back to on-device `MlKitBoxOcrReader` plus `domain/MedicationExtractor` (76-brand Portuguese dictionary, combination ingredient matching, unit/form parsing, and printed schedule/duration extraction with PRN/SOS guards).
 
 Three safety and adherence tools build on the same medication data:
 
 - Treatment expiry: medications with `today > endDate` stop scheduling alarms, leave the Home screen, and appear under finished treatments with a one-tap delete action.
-- Compatibility and timing check: when at least two active medications exist, `CompatibilitySanitizer` strips all personal identity, photos, and personal notes before calling `FirebaseCompatibilityChecker` (`gemini-3.5-flash-lite`, non-diagnostic disclaimer). Offline or disabled, it falls back locally to `MedicationRules.findOverlaps`, which compares both `activeIngredient` and normalized medication names.
-- Offline emergency card and 7-day adherence strip: `EmergencyCardFormatter` and `QrCodeGenerator` (`com.google.zxing:core`) render a scannable offline QR payload (`<= 900` chars) and shareable summary covering active and recently finished (`<= 14` days) treatments plus the primary emergency contact. `AdherenceCalculator` computes a 7-day adherence summary directly from the existing `tomas` table.
+- Compatibility and timing check: when at least two active medications exist, `CompatibilitySanitizer` strips all personal identity, photos, and personal notes before calling `FirebaseCompatibilityChecker` (`gemini-3.5-flash-lite`, non-diagnostic disclaimer). Alongside duplicate active ingredients and timing cautions, the prompt flags established high-alert drug-class interactions (such as oral anticoagulants taken with SSRIs or NSAIDs). Offline or disabled, it falls back locally to `MedicationRules.findOverlaps`, which compares both `activeIngredient` and normalized medication names.
+- Offline emergency card and 7-day adherence strip: `EmergencyCardFormatter` and `QrCodeGenerator` (`com.google.zxing:core`) render a scannable offline QR payload (`<= 900` chars) and shareable summary covering active and recently finished (`<= 14` days) treatments plus the primary emergency contact. `AdherenceCalculator` computes a 7-day adherence summary directly from the existing `tomas` table, starting from the earliest day with a recorded taken dose in the window (or today on Day 1) so prior untracked days remain neutral instead of deflating adherence.
 
 ## Reminders and day rollover
 
@@ -78,7 +80,7 @@ The UI uses Atkinson Hyperlegible Next, 56 dp touch targets, and three text scal
 From the repository root:
 
 ```sh
-./gradlew testDebugUnitTest assembleDebug assembleDebugAndroidTest
+./gradlew testDebugUnitTest assembleDebug assembleDebugAndroidTest assembleRelease
 ```
 
-This runs all 13 JVM unit test suites (domain rules, text scale policy, architecture import boundaries, OCR extraction, ViewModels, cloud sync, compatibility sanitizer, emergency card, adherence, and PT/EN content/subtitle parity) and builds both debug APKs. On a connected device, run `LocalStorageTest` (ML Kit OCR, legacy migration, multi-user isolation, and real SQLite Room v1-to-v2 migration) and `DualEngineAiBenchmarkTest` (15-case Cloud AI vs. local ML Kit benchmark). See [README.md](README.md) and [ai/README.md](ai/README.md).
+This runs all 14 JVM unit test suites (84 unit tests covering domain rules, text scale policy, architecture import boundaries, OCR extraction, ViewModels, cloud sync and concurrent save protection, guest-to-account import in `GuestDataImporterTest`, compatibility sanitizer, emergency card, adherence, and PT/EN content/subtitle parity) and builds both debug APKs plus the R8-optimized release APK (`app-release.apk`, keeping all 12 bundled guide videos via the static `R.raw` map in `AssetsContentParser`). On a connected device, run `LocalStorageTest` (ML Kit OCR, legacy migration, multi-user isolation, and real SQLite Room v1-to-v2 migration) and `DualEngineAiBenchmarkTest` (15-case Cloud AI vs. local ML Kit benchmark). See [README.md](README.md) and [ai/README.md](ai/README.md).

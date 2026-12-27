@@ -52,6 +52,13 @@ class SharedPreferencesRepository(private val context: Context) : PreferencesRep
         prefs(userId).edit().putBoolean(CLOUD_AI_KEY, enabled).apply()
     }
 
+    override fun hasGuestSettingsImported(userId: String): Boolean =
+        prefs(userId).getBoolean(GUEST_IMPORTED_KEY, false)
+
+    override fun markGuestSettingsImported(userId: String) {
+        prefs(userId).edit().putBoolean(GUEST_IMPORTED_KEY, true).apply()
+    }
+
     private companion object {
         const val FILE_NAME = "vendanzacare_prefs"
         const val SCALE_KEY = "escala_texto"
@@ -60,5 +67,6 @@ class SharedPreferencesRepository(private val context: Context) : PreferencesRep
         const val BIRTH_DATE_KEY = "nascimento"
         const val QUESTIONS_KEY = "perguntas"
         const val CLOUD_AI_KEY = "ia_nuvem"
+        const val GUEST_IMPORTED_KEY = "convidado_importado"
     }
 }

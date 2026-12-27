@@ -22,13 +22,16 @@ import pt.upca.vendanzacare.domain.BrandDictionary
 import pt.upca.vendanzacare.repositories.AssetsContentRepository
 import pt.upca.vendanzacare.repositories.AuthRepository
 import pt.upca.vendanzacare.repositories.CloudMedicationReader
+import pt.upca.vendanzacare.repositories.CloudSyncCoordinator
 import pt.upca.vendanzacare.repositories.CloudSyncGateway
 import pt.upca.vendanzacare.repositories.CompatibilityChecker
 import pt.upca.vendanzacare.repositories.ContactPickerReader
 import pt.upca.vendanzacare.repositories.ContactRepository
 import pt.upca.vendanzacare.repositories.ContentRepository
+import pt.upca.vendanzacare.repositories.DefaultGuestDataImporter
 import pt.upca.vendanzacare.repositories.DoseRepository
 import pt.upca.vendanzacare.repositories.FirebaseAuthRepository
+import pt.upca.vendanzacare.repositories.GuestDataImporter
 import pt.upca.vendanzacare.repositories.LocalPhotoRepository
 import pt.upca.vendanzacare.repositories.MedicationRepository
 import pt.upca.vendanzacare.repositories.NoOpCloudSyncGateway
@@ -117,6 +120,24 @@ object AppModule {
     fun providePreferencesRepository(
         @ApplicationContext context: Context,
     ): PreferencesRepository = SharedPreferencesRepository(context)
+
+    @Provides
+    @Singleton
+    fun provideGuestDataImporter(
+        medications: MedicationRepository,
+        doses: DoseRepository,
+        contacts: ContactRepository,
+        preferences: PreferencesRepository,
+        photos: PhotoRepository.Factory,
+        sync: CloudSyncCoordinator,
+    ): GuestDataImporter = DefaultGuestDataImporter(
+        medications = medications,
+        doses = doses,
+        contacts = contacts,
+        preferences = preferences,
+        photos = photos,
+        sync = sync,
+    )
 
     @Provides
     @Singleton

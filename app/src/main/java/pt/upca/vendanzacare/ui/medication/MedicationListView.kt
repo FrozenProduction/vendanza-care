@@ -103,6 +103,9 @@ fun MedicationListView(
     onCheckCompatibility: () -> Unit = {},
     onDismissCompatibility: () -> Unit = {},
     onOpenEmergencyCard: () -> Unit = {},
+    guestMedicationCount: Int = 0,
+    importingGuest: Boolean = false,
+    onRequestGuestImport: () -> Unit = {},
 ) {
     val context = LocalContext.current
     var remindersEnabled by remember { mutableStateOf(notificationsEnabled(context)) }
@@ -131,6 +134,9 @@ fun MedicationListView(
         compatibilityState = compatibilityState,
         onCheckCompatibility = onCheckCompatibility,
         onDismissCompatibility = onDismissCompatibility,
+        guestMedicationCount = guestMedicationCount,
+        importingGuest = importingGuest,
+        onRequestGuestImport = onRequestGuestImport,
     )
 }
 
@@ -152,6 +158,9 @@ fun MedicationListViewContent(
     compatibilityState: ResultWrapper<CompatibilityReport>? = null,
     onCheckCompatibility: () -> Unit = {},
     onDismissCompatibility: () -> Unit = {},
+    guestMedicationCount: Int = 0,
+    importingGuest: Boolean = false,
+    onRequestGuestImport: () -> Unit = {},
 ) {
     val t = LocalAppStrings.current
     val activeMedications = remember(medications, day) {
@@ -176,17 +185,23 @@ fun MedicationListViewContent(
             .groupBy({ it.first }, { it.second })
     }
 
-    val identity = listOf(name, MedicationRules.formatDate(dateOfBirth)).filter(String::isNotBlank).joinToString(" · ")
-    val lines = activeMedications.map { m ->
-        m.name to listOf(
-            listOf(m.activeIngredient, m.strength, m.form).filter(String::isNotBlank).joinToString(" · "),
-            m.dose,
-            m.times.joinToString(" · ") { MedicationRules.formatTime(it) }.ifBlank { t.noTimes },
-            if (m.endDate.isNotBlank()) t.takeUntilLabel(MedicationRules.formatDate(m.endDate)) else "",
-            m.note,
-        ).filter(String::isNotBlank).joinToString("\n")
+    val identity = remember(name, dateOfBirth) {
+        listOf(name, MedicationRules.formatDate(dateOfBirth)).filter(String::isNotBlank).joinToString(" · ")
     }
-    val text = (listOf(t.myMedication, identity) + lines.flatMap { listOf(it.first, it.second) }).joinToString(". ")
+    val lines = remember(activeMedications, t) {
+        activeMedications.map { m ->
+            m.name to listOf(
+                listOf(m.activeIngredient, m.strength, m.form).filter(String::isNotBlank).joinToString(" · "),
+                m.dose,
+                m.times.joinToString(" · ") { MedicationRules.formatTime(it) }.ifBlank { t.noTimes },
+                if (m.endDate.isNotBlank()) t.takeUntilLabel(MedicationRules.formatDate(m.endDate)) else "",
+                m.note,
+            ).filter(String::isNotBlank).joinToString("\n")
+        }
+    }
+    val text = remember(t.myMedication, identity, lines) {
+        (listOf(t.myMedication, identity) + lines.flatMap { listOf(it.first, it.second) }).joinToString(". ")
+    }
     compatibilityState?.let { CompatibilityDialog(state = it, onClose = onDismissCompatibility) }
 
     LazyColumn(
@@ -195,7 +210,7 @@ fun MedicationListViewContent(
         verticalArrangement = Arrangement.spacedBy(0.dp),
     ) {
         // Keep the list actions together in the header.
-        item {
+        item(key = "header", contentType = "header") {
             Column(Modifier.fillMaxWidth().background(Paper)) {
                 ScreenTitle(
                     title = t.myMedication,
@@ -235,7 +250,7 @@ fun MedicationListViewContent(
         }
 
         if (adherence.hasScheduledDoses) {
-            item {
+            item(key = "adherence", contentType = "adherence") {
                 AdherenceStrip(
                     adherence = adherence,
                     modifier = Modifier.padding(start = PageMargin, end = PageMargin, top = 16.dp),
@@ -244,7 +259,7 @@ fun MedicationListViewContent(
         }
 
         if (activeMedications.isNotEmpty() && !remindersEnabled) {
-            item {
+            item(key = "reminders-disabled", contentType = "banner") {
                 HighlightCard(
                     text = t.remindersDisabled,
                     icon = AppIcons.Bell,
@@ -255,17 +270,28 @@ fun MedicationListViewContent(
         }
 
         if (medications.isEmpty()) {
-            item {
-                EmptyState(
-                    title = t.emptyListTitle,
-                    detail = t.emptyListText,
-                    icon = AppIcons.Pill,
-                    modifier = Modifier.padding(horizontal = PageMargin, vertical = 24.dp),
-                )
+            item(key = "empty", contentType = "empty") {
+                Column(Modifier.fillMaxWidth().padding(horizontal = PageMargin, vertical = 24.dp)) {
+                    EmptyState(
+                        title = t.emptyListTitle,
+                        detail = t.emptyListText,
+                        icon = AppIcons.Pill,
+                    )
+                    if (!guest && guestMedicationCount > 0) {
+                        SecondaryButton(
+                            text = t.importGuestMedicationsButton(guestMedicationCount),
+                            onClick = onRequestGuestImport,
+                            icon = AppIcons.Import,
+                            tone = TealTone,
+                            enabled = !importingGuest,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
             }
         }
 
-        items(activeMedications, key = { it.id }) { medication ->
+        items(activeMedications, key = { it.id }, contentType = { "medication" }) { medication ->
             MedicationCard(
                 medication = medication,
                 duplicates = duplicates[medication.id].orEmpty(),
@@ -275,13 +301,13 @@ fun MedicationListViewContent(
         }
 
         if (expiredMedications.isNotEmpty()) {
-            item {
+            item(key = "finished-header", contentType = "section-header") {
                 SectionTitle(
                     t.finishedTreatments,
                     modifier = Modifier.padding(start = PageMargin, end = PageMargin, top = 22.dp, bottom = 2.dp),
                 )
             }
-            items(expiredMedications, key = { "expired-${it.id}" }) { medication ->
+            items(expiredMedications, key = { "expired-${it.id}" }, contentType = { "finished-medication" }) { medication ->
                 FinishedMedicationCard(
                     medication = medication,
                     onOpen = { onOpen(medication.id) },
@@ -291,7 +317,12 @@ fun MedicationListViewContent(
             }
         }
 
-        item { PrivacyNote(if (guest) t.listOnPhoneOnly else t.cloudSyncPrivacyNote, Modifier.padding(top = 16.dp)) }
+        item(key = "privacy", contentType = "privacy") {
+            PrivacyNote(
+                if (guest) t.listOnPhoneOnly else t.cloudSyncPrivacyNote,
+                Modifier.padding(start = PageMargin, end = PageMargin, top = 16.dp),
+            )
+        }
     }
 }
 

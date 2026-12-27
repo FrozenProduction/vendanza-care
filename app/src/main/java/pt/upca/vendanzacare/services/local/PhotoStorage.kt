@@ -73,6 +73,35 @@ class PhotoStorage(private val userId: String) {
         return FileProvider.getUriForFile(context, authority(context), permanent).toString()
     }
 
+    /**
+     * Copies a verified local-guest photo into this signed-in user's permanent photo directory
+     * without re-compressing the JPEG, leaving the guest file intact.
+     */
+    fun copyPhotoFromGuest(context: Context, sourcePhoto: String): String? {
+        if (userId == GUEST_UID || sourcePhoto.isBlank()) return null
+        return runCatching {
+            val uri = Uri.parse(sourcePhoto)
+            if (uri.authority != authority(context)) return null
+            val name = uri.lastPathSegment ?: return null
+            if (File(name).name != name) return null
+
+            val guestDirectory = LocalStoragePaths.photoDirectory(context, GUEST_UID)
+            val sourceFile = File(guestDirectory, name)
+            if (!sourceFile.isFile) return null
+            if (sourceFile.canonicalFile.parentFile != guestDirectory.canonicalFile) return null
+            if (FileProvider.getUriForFile(context, authority(context), sourceFile) != uri) return null
+
+            val destination = File(directory(context), "foto-${UUID.randomUUID()}.jpg")
+            try {
+                sourceFile.copyTo(destination, overwrite = false)
+            } catch (error: Throwable) {
+                destination.delete()
+                throw error
+            }
+            FileProvider.getUriForFile(context, authority(context), destination).toString()
+        }.getOrNull()
+    }
+
     /** Deletes a photo this class created. Anything else (an old gallery URI) is left alone. */
     fun deleteOwned(context: Context, photo: String?) {
         ownedFile(context, photo)?.delete()

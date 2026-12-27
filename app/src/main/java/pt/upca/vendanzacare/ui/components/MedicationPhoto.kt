@@ -20,8 +20,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import pt.upca.vendanzacare.repositories.PhotoRepository
 
-/** Target decode size in pixels for medication thumbnails. */
-private const val MAX_SIDE = 640
+/** Default decode size in pixels for list and home thumbnails. */
+private const val DEFAULT_DECODE_SIDE = 256
 
 /** Bounded in-memory thumbnail cache to avoid repeated disk decoding during scrolling and tab switches. */
 private const val MAX_CACHED_THUMBNAILS = 24
@@ -34,16 +34,17 @@ fun MedicationPhoto(
     uri: String?,
     modifier: Modifier = Modifier.size(64.dp),
     form: Shape = RoundedCornerShape(14.dp),
+    decodeSide: Int = DEFAULT_DECODE_SIDE,
 ) {
     if (uri.isNullOrBlank()) return
 
     val photos = LocalPhotos.current
-    val cacheKey = "$uri@$MAX_SIDE"
+    val cacheKey = "$uri@$decodeSide"
     val cached = remember(cacheKey) { thumbnailCache.get(cacheKey) }
     val image by produceState<ImageBitmap?>(initialValue = cached, photos, cacheKey) {
         if (value == null) {
             val decoded = withContext(Dispatchers.IO) {
-                photos.thumbnail(uri, MAX_SIDE)?.asImageBitmap()
+                photos.thumbnail(uri, decodeSide)?.asImageBitmap()
             }
             if (decoded != null) thumbnailCache.put(cacheKey, decoded)
             value = decoded

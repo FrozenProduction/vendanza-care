@@ -5,6 +5,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import pt.upca.vendanzacare.domain.CompatibilityFallbackLabels
 import pt.upca.vendanzacare.domain.EmergencyCardLabels
 import pt.upca.vendanzacare.models.AppLanguages
+import pt.upca.vendanzacare.models.GuestImportSummary
 import pt.upca.vendanzacare.models.UiError
 
 @Immutable
@@ -103,6 +104,19 @@ interface AppStrings {
     val offline: String
     val accountExists: String
     val accountError: String
+
+    // Guest-to-account import
+    val guestImportTitle: String
+    val guestImportButton: String
+    val guestImportSettingsLink: String
+    val guestImportEmptyListOne: String
+    val guestImportEmptyListMany: String
+    val guestImportConfirmTitle: String
+    val guestImportConfirmBody: String
+    val guestImportConfirmAction: String
+    val guestImportInProgress: String
+    val guestImportSuccess: String
+    val guestImportFailed: String
 
     // Navigation
     val start: String
@@ -322,6 +336,7 @@ interface AppStrings {
         UiError.CONTENT_UNAVAILABLE -> contentUnavailable
         UiError.PREFERENCES_UNAVAILABLE -> preferencesUnavailable
         UiError.OCR_FAILED -> ocrFailed
+        UiError.GUEST_IMPORT_FAILED -> guestImportFailed
         null -> ""
     }
 
@@ -354,6 +369,9 @@ interface AppStrings {
     }
     fun questionCount(n: Int) = if (n == 1) shareOneQuestion else String.format(shareQuestions, n)
     fun deletionTitleFor(name: String) = String.format(deletionTitle, name)
+    fun importGuestMedicationsButton(count: Int) =
+        if (count == 1) guestImportEmptyListOne else String.format(guestImportEmptyListMany, count)
+    fun guestImportSummaryText(summary: GuestImportSummary): String
 }
 
 object PortugueseStrings : AppStrings {
@@ -387,7 +405,7 @@ object PortugueseStrings : AppStrings {
     override val nextStep = "Seguinte"
     override val previousStep = "Anterior"
     override val done = "Concluir"
-    override val addPhoto = "Adicionar fotografia"
+    override val addPhoto = "Tirar foto"
     override val ingredient = "Princípio ativo"
     override val strength = "Dosagem impressa"
     override val form = "Forma"
@@ -395,7 +413,7 @@ object PortugueseStrings : AppStrings {
     override val ocrEmpty = "Não foi possível identificar um único medicamento. Pode preencher os campos ou fotografar apenas uma caixa de cada vez."
     override val ocrReviewCloud = "Leitura concluída. Confirme o nome, a dosagem e a forma com a caixa ou a guia."
     override val ocrReviewOffline = "Leitura local concluída. Confirme o nome, a dosagem e a forma com a caixa ou a guia."
-    override val suggestedTimesNotice = "Sugerido pela leitura — confirme ou ajuste os horários."
+    override val suggestedTimesNotice = "Sugerido pela leitura: confirme ou ajuste os horários."
     override val ocrFailed = "Não foi possível ler a fotografia. Tente outra vez com mais luz."
     override val timeInMinutes = "Hora e minutos"
     override val timeExample = "Por exemplo, 08:30"
@@ -448,6 +466,17 @@ object PortugueseStrings : AppStrings {
     override val offline = "Sem ligação. Tente novamente ou continue como convidado."
     override val accountExists = "Este e-mail já tem conta. Escolha Entrar."
     override val accountError = "Não foi possível entrar ou criar a conta. Verifique o e-mail e a palavra-passe."
+    override val guestImportTitle = "Dados do modo convidado"
+    override val guestImportButton = "Importar para esta conta"
+    override val guestImportSettingsLink = "Importar dados do modo convidado"
+    override val guestImportEmptyListOne = "Importar 1 medicamento do modo convidado"
+    override val guestImportEmptyListMany = "Importar %d medicamentos do modo convidado"
+    override val guestImportConfirmTitle = "Importar dados do modo convidado?"
+    override val guestImportConfirmBody = "Os itens encontrados neste telemóvel serão copiados para a sua conta e sincronizados na nuvem. Os dados do modo convidado ficam intactos neste telemóvel."
+    override val guestImportConfirmAction = "Importar agora"
+    override val guestImportInProgress = "A importar e sincronizar…"
+    override val guestImportSuccess = "Dados importados e sincronizados com a sua conta."
+    override val guestImportFailed = "Não foi possível importar os dados agora. Tente novamente."
     override val language = AppLanguages.PT
     override val locale = "pt-PT"
 
@@ -490,7 +519,7 @@ object PortugueseStrings : AppStrings {
     override val emergencyCardActive = "Medicação ativa"
     override val emergencyCardRecent = "Terminada recentemente (últimos 14 dias)"
     override val emergencyCardContact = "Contacto de urgência"
-    override val qrTapToEnlarge = "Código QR offline — toque para ampliar"
+    override val qrTapToEnlarge = "Código QR offline: toque para ampliar"
     override val qrFullScreenTitle = "Código QR de urgência"
     override val qrFullScreenHint = "Mostre este código ao médico ou enfermeiro. Funciona sem internet."
     override val shareSummary = "Partilhar resumo"
@@ -559,7 +588,7 @@ object PortugueseStrings : AppStrings {
     override val listOnPhoneOnly = "A lista fica só neste telemóvel."
     override val medicationsInList = "%d medicamentos nesta lista."
     override val oneMedicationInList = "1 medicamento nesta lista."
-    override val noTimes = "Sem horas definidas — não há lembretes"
+    override val noTimes = "Sem horas definidas: não há lembretes"
     override val addMedication = "Adicionar medicamento"
     override val remindersDisabled = "Os lembretes estão desligados neste telemóvel. Ligue as notificações nas " +
         "definições do Android para receber os avisos das tomas."
@@ -589,7 +618,7 @@ object PortugueseStrings : AppStrings {
     override val everyHours = "%1\$d/%1\$d h"
     override val endDateOptional = "Data limite (opcional)"
     override val endDateHelp = "Para tratamentos com fim, como antibióticos. Os lembretes param automaticamente após esta data."
-    override val suggestedEndDateNotice = "Duração sugerida pela leitura — confirme ou ajuste a data limite."
+    override val suggestedEndDateNotice = "Duração sugerida pela leitura: confirme ou ajuste a data limite."
     override val noLimit = "Sem limite"
     override val daysCount = "%d dias"
     override val takeUntil = "Tomar até %s"
@@ -667,6 +696,30 @@ object PortugueseStrings : AppStrings {
             "$medA e $medB contêm $ingredient. Confirme com o seu médico ou farmacêutico antes de fazer qualquer alteração."
         },
     )
+
+    override fun guestImportSummaryText(summary: GuestImportSummary): String {
+        val parts = buildList {
+            if (summary.medicationCount > 0) {
+                add(if (summary.medicationCount == 1) "1 medicamento" else "${summary.medicationCount} medicamentos")
+            }
+            if (summary.doseCount > 0) {
+                add(if (summary.doseCount == 1) "1 toma" else "${summary.doseCount} tomas")
+            }
+            if (summary.contactCount > 0) {
+                add(if (summary.contactCount == 1) "1 contacto" else "${summary.contactCount} contactos")
+            }
+            if (summary.hasSettings) add("definições")
+        }
+        if (parts.isEmpty()) return ""
+        val participle = when {
+            parts.size == 1 && summary.medicationCount == 1 -> "guardado"
+            parts.size == 1 && summary.contactCount == 1 -> "guardado"
+            parts.size == 1 && summary.doseCount == 1 -> "guardada"
+            summary.medicationCount == 0 && summary.contactCount == 0 -> "guardadas"
+            else -> "guardados"
+        }
+        return "Encontrámos ${joinNaturally(parts, " e ")} $participle no modo convidado deste telemóvel."
+    }
 }
 
 object EnglishStrings : AppStrings {
@@ -700,7 +753,7 @@ object EnglishStrings : AppStrings {
     override val nextStep = "Next"
     override val previousStep = "Previous"
     override val done = "Done"
-    override val addPhoto = "Add photo"
+    override val addPhoto = "Take photo"
     override val ingredient = "Active ingredient"
     override val strength = "Printed strength"
     override val form = "Form"
@@ -708,7 +761,7 @@ object EnglishStrings : AppStrings {
     override val ocrEmpty = "Could not identify a single medicine. You can enter the details or photograph one box at a time."
     override val ocrReviewCloud = "Scan complete. Check the name, strength and form against the box or treatment guide."
     override val ocrReviewOffline = "On-device scan complete. Check the name, strength and form against the box or treatment guide."
-    override val suggestedTimesNotice = "Suggested from scan — please confirm or adjust the times."
+    override val suggestedTimesNotice = "Suggested from scan: confirm or adjust the times."
     override val ocrFailed = "Could not read the photo. Try again with more light."
     override val timeInMinutes = "Hours and minutes"
     override val timeExample = "For example, 08:30"
@@ -761,6 +814,17 @@ object EnglishStrings : AppStrings {
     override val offline = "No connection. Try again or continue as a guest."
     override val accountExists = "This email already has an account. Choose Sign in."
     override val accountError = "Could not sign in or create the account. Check your email and password."
+    override val guestImportTitle = "Guest mode data"
+    override val guestImportButton = "Import into this account"
+    override val guestImportSettingsLink = "Import guest mode data"
+    override val guestImportEmptyListOne = "Import 1 medicine from guest mode"
+    override val guestImportEmptyListMany = "Import %d medicines from guest mode"
+    override val guestImportConfirmTitle = "Import guest mode data?"
+    override val guestImportConfirmBody = "The items found on this phone will be copied into your account and synced to the cloud. Your guest mode data stays untouched on this phone."
+    override val guestImportConfirmAction = "Import now"
+    override val guestImportInProgress = "Importing and syncing…"
+    override val guestImportSuccess = "Data imported and synced to your account."
+    override val guestImportFailed = "Could not import your data right now. Please try again."
     override val language = AppLanguages.EN
     override val locale = "en-GB"
 
@@ -803,7 +867,7 @@ object EnglishStrings : AppStrings {
     override val emergencyCardActive = "Active medication"
     override val emergencyCardRecent = "Recently finished (last 14 days)"
     override val emergencyCardContact = "Emergency contact"
-    override val qrTapToEnlarge = "Offline QR code — tap to enlarge"
+    override val qrTapToEnlarge = "Offline QR code: tap to enlarge"
     override val qrFullScreenTitle = "Emergency QR code"
     override val qrFullScreenHint = "Show this code to your doctor or nurse. Works offline."
     override val shareSummary = "Share summary"
@@ -872,7 +936,7 @@ object EnglishStrings : AppStrings {
     override val listOnPhoneOnly = "The list stays on this phone only."
     override val medicationsInList = "%d medicines in this list."
     override val oneMedicationInList = "1 medicine in this list."
-    override val noTimes = "No times set — no reminders"
+    override val noTimes = "No times set: no reminders"
     override val addMedication = "Add medicine"
     override val remindersDisabled = "Reminders are turned off on this phone. Allow notifications in Android settings " +
         "to get dose alerts."
@@ -902,7 +966,7 @@ object EnglishStrings : AppStrings {
     override val everyHours = "Every %dh"
     override val endDateOptional = "End date (optional)"
     override val endDateHelp = "For short courses such as antibiotics. Reminders stop automatically after this date."
-    override val suggestedEndDateNotice = "Duration suggested from scan — please confirm or adjust the end date."
+    override val suggestedEndDateNotice = "Duration suggested from scan: confirm or adjust the end date."
     override val noLimit = "No limit"
     override val daysCount = "%d days"
     override val takeUntil = "Take until %s"
@@ -958,6 +1022,29 @@ object EnglishStrings : AppStrings {
     override fun emergencyCardLabels() = EmergencyCardLabels()
 
     override fun compatibilityFallbackLabels() = CompatibilityFallbackLabels()
+
+    override fun guestImportSummaryText(summary: GuestImportSummary): String {
+        val parts = buildList {
+            if (summary.medicationCount > 0) {
+                add(if (summary.medicationCount == 1) "1 medicine" else "${summary.medicationCount} medicines")
+            }
+            if (summary.doseCount > 0) {
+                add(if (summary.doseCount == 1) "1 dose" else "${summary.doseCount} doses")
+            }
+            if (summary.contactCount > 0) {
+                add(if (summary.contactCount == 1) "1 contact" else "${summary.contactCount} contacts")
+            }
+            if (summary.hasSettings) add("settings")
+        }
+        if (parts.isEmpty()) return ""
+        return "We found ${joinNaturally(parts, " and ")} saved in guest mode on this phone."
+    }
+}
+
+private fun joinNaturally(parts: List<String>, conjunction: String): String = when (parts.size) {
+    0 -> ""
+    1 -> parts.first()
+    else -> parts.dropLast(1).joinToString(", ") + conjunction + parts.last()
 }
 
 val LocalAppStrings = staticCompositionLocalOf<AppStrings> { PortugueseStrings }

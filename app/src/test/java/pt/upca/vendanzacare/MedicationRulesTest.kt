@@ -346,4 +346,17 @@ class MedicationRulesTest {
         assertTrue(MedicationRules.isExpired(ended15DaysAgo, today))
         assertFalse(MedicationRules.isRecentlyFinished(ended15DaysAgo, today, withinDays = 14))
     }
+
+    @Test
+    fun formatsStylizedAllLowercaseBrandLogosWithoutAlteringMixedCaseBrands() {
+        assertEquals("Venopress", MedicationRules.formatBrandCasing("venopress"))
+        assertEquals("Ben-u-ron", MedicationRules.formatBrandCasing("  ben-u-ron  "))
+        assertEquals("Ácido fólico", MedicationRules.formatBrandCasing("ácido fólico"))
+        assertEquals("Adalgur N", MedicationRules.formatBrandCasing("Adalgur N"))
+        assertEquals("Progeffik", MedicationRules.formatBrandCasing("Progeffik"))
+        assertEquals("Sertralina Generis", MedicationRules.formatBrandCasing("Sertralina Generis"))
+        assertEquals("AAS", MedicationRules.formatBrandCasing("AAS"))
+        assertEquals("", MedicationRules.formatBrandCasing(""))
+        assertEquals("", MedicationRules.formatBrandCasing("   "))
+    }
 }

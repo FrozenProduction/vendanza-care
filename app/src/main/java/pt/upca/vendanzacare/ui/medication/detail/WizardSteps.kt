@@ -118,7 +118,7 @@ internal fun PhotoWizardStep(
 
     if (!state.busy) {
         if (state.photo.isNotBlank()) {
-            PrimaryButton(text = t.nextStep, icon = AppIcons.Next, onClick = onNext)
+            PrimaryButton(text = t.nextStep, arrow = true, onClick = onNext)
         } else {
             OutlineButton(
                 text = t.enterManually,
@@ -179,7 +179,7 @@ internal fun DetailsWizardStep(
         Text(state.error, style = MaterialTheme.typography.bodyLarge, color = EmergencyText)
     }
 
-    PrimaryButton(enabled = !state.busy, text = t.nextStep, icon = AppIcons.Next, onClick = onNext)
+    PrimaryButton(enabled = !state.busy, text = t.nextStep, arrow = true, onClick = onNext)
 
     if (!state.editMode) {
         OutlineButton(

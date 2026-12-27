@@ -9,6 +9,7 @@ class LocalPhotoRepository(private val context: Context, userId: String) : Photo
     override fun newCapture() = storage.newCapture(context)
     override fun importPhoto(source: Uri) = storage.importPhoto(context, source)
     override fun confirm(photo: String) = storage.confirm(context, photo)
+    override fun copyPhotoFromGuest(sourcePhoto: String) = storage.copyPhotoFromGuest(context, sourcePhoto)
     override fun deleteOwned(photo: String?) = storage.deleteOwned(context, photo)
     override fun clear(inUse: Collection<String?>) = storage.clear(context, inUse)
     override fun thumbnail(photo: String?, side: Int) = storage.thumbnail(context, photo, side)

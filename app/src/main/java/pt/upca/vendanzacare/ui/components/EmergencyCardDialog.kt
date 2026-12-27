@@ -173,8 +173,8 @@ fun EmergencyCardDialog(
                     if (cardData.activeMedications.isEmpty()) {
                         Text(t.noActiveMedications, style = MaterialTheme.typography.bodyMedium, color = SecondaryText)
                     } else {
-                        for (med in cardData.activeMedications) {
-                            HorizontalDivider(color = DividerColor)
+                        cardData.activeMedications.forEachIndexed { index, med ->
+                            if (index > 0) HorizontalDivider(color = DividerColor)
                             EmergencyMedicationRow(med, finished = false)
                         }
                     }
@@ -182,8 +182,8 @@ fun EmergencyCardDialog(
                     if (cardData.recentlyFinishedMedications.isNotEmpty()) {
                         Spacer(Modifier.height(4.dp))
                         SectionTitle(t.emergencyCardRecent)
-                        for (med in cardData.recentlyFinishedMedications) {
-                            HorizontalDivider(color = DividerColor)
+                        cardData.recentlyFinishedMedications.forEachIndexed { index, med ->
+                            if (index > 0) HorizontalDivider(color = DividerColor)
                             EmergencyMedicationRow(med, finished = true)
                         }
                     }

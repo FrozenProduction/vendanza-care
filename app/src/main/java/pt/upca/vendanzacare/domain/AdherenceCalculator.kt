@@ -68,14 +68,22 @@ object AdherenceCalculator {
             return WeeklyAdherence(emptyList(), 0, 0, 0)
         }
         val en = AppLanguages.normalize(language) == AppLanguages.EN
-        val days = (-(WINDOW_DAYS - 1)..0).map { offset ->
+        val rawWindow = (-(WINDOW_DAYS - 1)..0).map { offset ->
             val dayIso = MedicationRules.addDays(today, offset)
             val expectedKeys = medications
                 .filter { MedicationRules.isActive(it, dayIso) && it.times.isNotEmpty() }
                 .flatMap { med -> med.times.map { minute -> MedicationRules.doseKey(med.id, minute) } }
                 .toSet()
-            val expectedCount = expectedKeys.size
             val takenCount = takenByDay[dayIso].orEmpty().intersect(expectedKeys).size
+            Triple(dayIso, expectedKeys.size, takenCount) to (offset == 0)
+        }
+        val trackingStartDay = rawWindow.firstOrNull { it.first.third > 0 }?.first?.first ?: today
+
+        val days = rawWindow.map { (dayData, isToday) ->
+            val (dayIso, rawExpected, rawTaken) = dayData
+            val beforeTracking = dayIso < trackingStartDay
+            val expectedCount = if (beforeTracking) 0 else rawExpected
+            val takenCount = if (beforeTracking) 0 else rawTaken
             val status = when {
                 expectedCount == 0 -> AdherenceStatus.NO_DOSES
                 takenCount >= expectedCount -> AdherenceStatus.COMPLETE
@@ -88,7 +96,7 @@ object AdherenceCalculator {
                 expectedCount = expectedCount,
                 takenCount = takenCount,
                 status = status,
-                isToday = offset == 0,
+                isToday = isToday,
             )
         }
         val totalExpected = days.sumOf { it.expectedCount }

@@ -69,7 +69,7 @@ class AlarmReceiver : BroadcastReceiver() {
             .setLocalOnly(true)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setSmallIcon(R.drawable.ic_stat_marca)
-            .setColor(BRAND_COLOR)
+            .setColor(ContextCompat.getColor(context, R.color.turquesa_cuidado))
             .setLargeIcon(thumbnail)
             .setContentTitle(t.notificationTitleFor(name))
             .setContentText(if (time >= 0) "${MedicationRules.formatTime(time)} · $detail" else detail)
@@ -114,10 +114,5 @@ class AlarmReceiver : BroadcastReceiver() {
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-    }
-
-    private companion object {
-        /** Teal accent for the notification icon and app name. */
-        const val BRAND_COLOR = 0xFF00786B.toInt()
     }
 }

@@ -35,17 +35,22 @@ import java.util.Locale
 import pt.upca.vendanzacare.domain.MedicationRules
 import pt.upca.vendanzacare.models.Account
 import pt.upca.vendanzacare.models.GUEST_UID
+import pt.upca.vendanzacare.models.GuestImportResult
+import pt.upca.vendanzacare.models.GuestImportSummary
 import pt.upca.vendanzacare.repositories.ResultWrapper
 import pt.upca.vendanzacare.ui.components.ActionLink
 import pt.upca.vendanzacare.ui.components.AppIcons
 import pt.upca.vendanzacare.ui.components.GroupedCard
+import pt.upca.vendanzacare.ui.components.GuestImportConfirmDialog
 import pt.upca.vendanzacare.ui.components.Header
 import pt.upca.vendanzacare.ui.components.ListenButton
 import pt.upca.vendanzacare.ui.components.OutlineButton
 import pt.upca.vendanzacare.ui.components.PageMargin
 import pt.upca.vendanzacare.ui.components.PrimaryButton
+import pt.upca.vendanzacare.ui.components.SecondaryButton
 import pt.upca.vendanzacare.ui.components.StatusMessage
 import pt.upca.vendanzacare.ui.theme.BlueTone
+import pt.upca.vendanzacare.ui.theme.CareTeal
 import pt.upca.vendanzacare.ui.theme.DividerColor
 import pt.upca.vendanzacare.ui.theme.EmergencyBackground
 import pt.upca.vendanzacare.ui.theme.EmergencyText
@@ -53,6 +58,7 @@ import pt.upca.vendanzacare.ui.theme.GreenTone
 import pt.upca.vendanzacare.ui.theme.MidnightBlue
 import pt.upca.vendanzacare.ui.theme.Paper
 import pt.upca.vendanzacare.ui.theme.SecondaryText
+import pt.upca.vendanzacare.ui.theme.TealTone
 import pt.upca.vendanzacare.ui.theme.Tone
 import pt.upca.vendanzacare.ui.theme.VendanzaBlue
 import pt.upca.vendanzacare.ui.theme.WarningBackground
@@ -63,6 +69,10 @@ import pt.upca.vendanzacare.ui.util.PreviewTheme
 @Composable
 fun AccountView(
     onBack: () -> Unit,
+    guestImport: GuestImportSummary = GuestImportSummary(),
+    importState: ResultWrapper<GuestImportResult>? = null,
+    onImportGuestData: () -> Unit = {},
+    onClearImportResult: () -> Unit = {},
     viewModel: AccountViewModel = hiltViewModel(),
 ) {
     val account by viewModel.account.collectAsStateWithLifecycle()
@@ -78,6 +88,14 @@ fun AccountView(
     var validationMessage by remember { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
     var cloudConsent by rememberSaveable { mutableStateOf(false) }
+    var confirmImport by remember { mutableStateOf(false) }
+    val latestImportState by rememberUpdatedState(importState)
+
+    DisposableEffect(Unit) {
+        onDispose {
+            if (latestImportState !is ResultWrapper.Loading) onClearImportResult()
+        }
+    }
 
     LaunchedEffect(result) {
         if (result is ResultWrapper.Success) password = ""
@@ -85,6 +103,9 @@ fun AccountView(
     AccountViewContent(
         account = account, result = result, loginEnabled = viewModel.loginEnabled,
         form = AccountForm(registration, email, password, name, birthDateText, validationMessage, showPassword, cloudConsent),
+        guestImport = guestImport,
+        importState = importState,
+        onRequestImport = { confirmImport = true },
         onBack = onBack, onSignOut = viewModel::signOut,
         onEmail = { email = it }, onPassword = { password = it }, onName = { name = it.take(120) },
         onBirthDate = { birthDateText = it }, onTogglePassword = { showPassword = !showPassword },
@@ -118,6 +139,17 @@ fun AccountView(
             cloudConsent = false
         },
     )
+    if (confirmImport && !guest && guestImport.hasData) {
+        GuestImportConfirmDialog(
+            summary = guestImport,
+            importing = false,
+            onConfirm = {
+                confirmImport = false
+                onImportGuestData()
+            },
+            onDismiss = { confirmImport = false },
+        )
+    }
 }
 
 internal data class AccountForm(
@@ -138,6 +170,9 @@ internal fun AccountViewContent(
     onName: (String) -> Unit, onBirthDate: (String) -> Unit, onTogglePassword: () -> Unit,
     onToggleConsent: () -> Unit,
     onSubmit: () -> Unit, onSwitchMode: () -> Unit,
+    guestImport: GuestImportSummary = GuestImportSummary(),
+    importState: ResultWrapper<GuestImportResult>? = null,
+    onRequestImport: () -> Unit = {},
 ) {
     val t = LocalAppStrings.current
     val guest = account.uid == GUEST_UID
@@ -154,6 +189,7 @@ internal fun AccountViewContent(
     val title = if (!guest) t.accountTitle else if (registration) t.create else t.signIn
     val instruction = if (guest) t.accountInstructions else t.profileInstructions
     val accountNotice = t.messageFor(account.notice)
+    val guestImportSummary = if (!guest && guestImport.hasData) t.guestImportSummaryText(guestImport) else ""
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
         Header(title, onBack) {
             ListenButton(listOf(
@@ -163,6 +199,7 @@ internal fun AccountViewContent(
                 name,
                 birthDateText,
                 if (guest && registration) t.cloudConsentLabel else "",
+                guestImportSummary,
                 notice,
                 accountNotice,
             ).filter(String::isNotBlank).joinToString(". "), "conta")
@@ -231,6 +268,58 @@ internal fun AccountViewContent(
             if (guest) {
                 Box(Modifier.padding(top = 4.dp)) { ActionLink(t.continueAsGuest, onBack, AppIcons.Person) }
             } else {
+                if (guestImport.hasData || importState != null) {
+                    GroupedCard(borderColor = CareTeal.copy(alpha = 0.35f)) {
+                        Box(Modifier.fillMaxWidth().background(TealTone.background).padding(16.dp)) {
+                            Text(t.guestImportTitle, style = MaterialTheme.typography.titleSmall, color = CareTeal)
+                        }
+                        HorizontalDivider(color = DividerColor)
+                        Column(
+                            Modifier.padding(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            if (guestImportSummary.isNotBlank()) {
+                                Text(guestImportSummary, style = MaterialTheme.typography.bodyLarge, color = MidnightBlue)
+                            }
+                            when (importState) {
+                                ResultWrapper.Loading -> Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    CircularProgressIndicator(
+                                        color = CareTeal,
+                                        strokeWidth = 3.dp,
+                                        modifier = Modifier.size(28.dp),
+                                    )
+                                    Text(
+                                        t.guestImportInProgress,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = MidnightBlue,
+                                    )
+                                }
+                                is ResultWrapper.Success -> StatusMessage(
+                                    text = t.guestImportSuccess,
+                                    tone = GreenTone,
+                                    icon = AppIcons.Check,
+                                )
+                                is ResultWrapper.Error -> StatusMessage(
+                                    text = t.messageFor(importState.reason),
+                                    tone = Tone(EmergencyBackground, EmergencyText),
+                                    icon = AppIcons.Alert,
+                                )
+                                null -> Unit
+                            }
+                            if (guestImport.hasData && importState !is ResultWrapper.Loading) {
+                                SecondaryButton(
+                                    text = t.guestImportButton,
+                                    onClick = onRequestImport,
+                                    icon = AppIcons.Import,
+                                    tone = TealTone,
+                                )
+                            }
+                        }
+                    }
+                }
                 OutlineButton(t.signOut, onSignOut, color = EmergencyText)
             }
         }

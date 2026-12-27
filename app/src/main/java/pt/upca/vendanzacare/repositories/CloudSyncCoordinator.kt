@@ -32,6 +32,11 @@ class CloudSyncCoordinator @Inject constructor(
         runCatching { cloud.updatePreferences(userId, fields) }
     }
 
+    /** Notifies listeners that local preferences for [userId] changed outside direct SessionViewModel writes. */
+    fun notifyPreferencesChanged(userId: String) {
+        if (userId != GUEST_UID) _preferencesSynced.tryEmit(userId)
+    }
+
     /** Starts live Firestore listeners for [userId] until cancelled. */
     suspend fun syncUser(userId: String) {
         if (userId == GUEST_UID || !cloud.enabled) return

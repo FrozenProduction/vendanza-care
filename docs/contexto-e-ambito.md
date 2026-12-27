@@ -25,7 +25,7 @@ O VendanzaCare não substitui nem replica o MyHSMM. É uma camada complementar d
 | Literacia e prevenção | 12 guias de saúde com leitura TTS offline (PT/EN) e 12 vídeos ilustrados com legendas sincronizadas | Diagnóstico clínico ou resposta automática a sintomas |
 | Medicação e adesão | Assistente em 3 passos com leitura híbrida (IA na nuvem + ML Kit offline), intervalos fixos, data limite de tratamento, lembretes, resumo de 7 dias e aviso de princípio ativo repetido | Alteração de posologia, prescrição ou recomendação para suspender medicamentos |
 | Preparação de consultas e urgência | Cartão de urgência com código QR offline ampliável, partilha de resumo, 17 perguntas para levar à consulta e atalhos para 112, SNS 24 e Centro Antivenenos | Integração direta com o processo clínico eletrónico (SPMS) ou chat clínico em tempo real |
-| Verificação de compatibilidade | Alertas informativos de duplicação de princípio ativo e cuidados de horário (com fallback offline e aviso obrigatório para falar com o médico ou farmacêutico) | Parecer médico ou farmacêutico vinculativo |
+| Verificação de compatibilidade | Alertas informativos de duplicação de princípio ativo, cuidados de horário e interações de maior risco entre classes farmacológicas (com fallback offline e aviso obrigatório para falar com o médico ou farmacêutico) | Parecer médico ou farmacêutico vinculativo |
 
 Os conteúdos educativos e o dicionário de marcas comerciais destinam-se a validação clínica pela ULSBE antes de qualquer distribuição alargada a utentes.
 
@@ -35,6 +35,6 @@ A aplicação separa o uso local do uso com conta.
 
 Em modo convidado, todas as funcionalidades de literacia, medicação, alarmes, cartão QR e leitura ML Kit correm sem internet e sem qualquer envio de dados para a nuvem.
 
-Com conta opcional, o registo exige consentimento explícito (Artigo 9.º do RGPD) para guardar e sincronizar o perfil, a lista de medicação (com miniaturas comprimidas das caixas), as tomas dos últimos 14 dias, os contactos e as definições no Cloud Firestore (região europeia `eur3`). Assim, o utente consegue recuperar a sua lista se trocar ou perder o telemóvel. As regras de acesso estão versionadas em [firestore.rules](firestore.rules).
+Com conta opcional, o registo exige consentimento explícito (Artigo 9.º do RGPD) para guardar e sincronizar o perfil, a lista de medicação (com miniaturas comprimidas das caixas), as tomas dos últimos 14 dias, os contactos e as definições no Cloud Firestore (região europeia `eur3`). Quem inicia a utilização em modo convidado pode depois importar de forma explícita a medicação, as fotografias, as tomas recentes, os contactos e as definições para a conta, sem apagar os dados guardados no modo convidado. Assim, o utente consegue recuperar a sua lista se trocar ou perder o telemóvel. As regras de acesso estão versionadas em [firestore.rules](firestore.rules).
 
 Quando a leitura assistida por IA está ligada, a verificação de compatibilidade da lista remove nome, data de nascimento, e-mail, fotografias e notas pessoais antes de enviar apenas os princípios ativos, dosagens, formas e horários.

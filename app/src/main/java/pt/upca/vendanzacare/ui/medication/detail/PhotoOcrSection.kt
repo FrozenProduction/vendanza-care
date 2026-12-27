@@ -48,6 +48,7 @@ internal fun PhotoOcrSection(
                 MedicationPhoto(
                     uri = photo,
                     form = MaterialTheme.shapes.medium,
+                    decodeSide = PREVIEW_DECODE_SIDE,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(180.dp),
@@ -86,6 +87,7 @@ internal fun PhotoOcrSection(
             MedicationPhoto(
                 uri = photo,
                 form = MaterialTheme.shapes.medium,
+                decodeSide = PREVIEW_DECODE_SIDE,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(220.dp),
@@ -99,9 +101,17 @@ internal fun PhotoOcrSection(
                 Spacer(Modifier.height(8.dp))
                 SecondaryButton(t.fromGallery, onChoose, Modifier.fillMaxWidth(), icon = AppIcons.Picture)
             } else {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    buttons(Modifier.weight(1f))
-                    SecondaryButton(t.fromGallery, onChoose, Modifier.weight(1f), icon = AppIcons.Picture)
+                Row(
+                    modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    buttons(Modifier.weight(1f).fillMaxHeight())
+                    SecondaryButton(
+                        t.fromGallery,
+                        onChoose,
+                        Modifier.weight(1f).fillMaxHeight(),
+                        icon = AppIcons.Picture,
+                    )
                 }
             }
             Spacer(Modifier.height(8.dp))
@@ -137,6 +147,7 @@ internal fun CompactPhotoCard(
                     MedicationPhoto(
                         uri = photo,
                         form = MaterialTheme.shapes.medium,
+                        decodeSide = PREVIEW_DECODE_SIDE,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(150.dp),
@@ -168,12 +179,27 @@ internal fun CompactPhotoCard(
                     SecondaryButton(t.addPhoto, onRetake, Modifier.fillMaxWidth(), icon = AppIcons.Camera)
                     OutlineButton(t.fromGallery, onGallery, icon = AppIcons.Picture, color = SecondaryText)
                 } else {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SecondaryButton(t.addPhoto, onRetake, Modifier.weight(1f), icon = AppIcons.Camera)
-                        SecondaryButton(t.fromGallery, onGallery, Modifier.weight(1f), icon = AppIcons.Picture)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        SecondaryButton(
+                            t.addPhoto,
+                            onRetake,
+                            Modifier.weight(1f).fillMaxHeight(),
+                            icon = AppIcons.Camera,
+                        )
+                        SecondaryButton(
+                            t.fromGallery,
+                            onGallery,
+                            Modifier.weight(1f).fillMaxHeight(),
+                            icon = AppIcons.Picture,
+                        )
                     }
                 }
             }
         }
     }
 }
+
+private const val PREVIEW_DECODE_SIDE = 640

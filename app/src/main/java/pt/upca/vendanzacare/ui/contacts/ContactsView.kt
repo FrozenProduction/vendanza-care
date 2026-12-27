@@ -10,6 +10,7 @@ import androidx.activity.result.contract.ActivityResultContract
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -36,6 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,6 +49,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import java.util.UUID
+import kotlinx.coroutines.launch
 import pt.upca.vendanzacare.domain.MedicationRules
 import pt.upca.vendanzacare.models.Contact
 import pt.upca.vendanzacare.models.NationalContacts
@@ -85,7 +88,7 @@ import pt.upca.vendanzacare.ui.util.openDialer
 @Composable
 fun ContactsView(
     contacts: List<Contact>,
-    readContact: (Uri) -> Pair<String, String>?,
+    readContact: suspend (Uri) -> Pair<String, String>?,
     onSave: (Contact) -> Unit,
     onDelete: (String) -> Unit,
     onBack: () -> Unit,
@@ -93,15 +96,18 @@ fun ContactsView(
 ) {
     var editing by remember { mutableStateOf<Contact?>(null) }
     var pickerUnavailable by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
 
     val pick = rememberLauncherForActivityResult(PickPhoneNumber()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
-        val picked = readContact(uri)
-        if (picked == null) {
-            pickerUnavailable = true
-        } else {
-            pickerUnavailable = false
-            editing = Contact(id = "", name = picked.first, number = picked.second)
+        scope.launch {
+            val picked = readContact(uri)
+            if (picked == null) {
+                pickerUnavailable = true
+            } else {
+                pickerUnavailable = false
+                editing = Contact(id = "", name = picked.first, number = picked.second)
+            }
         }
     }
 
@@ -330,11 +336,12 @@ private fun ContactDialog(
                         contentColor = if (chosen) Paper else MidnightBlue,
                         border = if (chosen) null else BorderStroke(1.dp, DividerColor),
                     ) {
-                        Text(
-                            s,
-                            style = MaterialTheme.typography.labelLarge,
+                        Box(
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                        )
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(s, style = MaterialTheme.typography.labelLarge)
+                        }
                     }
                 }
             }

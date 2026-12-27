@@ -3,6 +3,7 @@ package pt.upca.vendanzacare
 import android.graphics.Bitmap
 import android.net.Uri
 import java.io.File
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -10,6 +11,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -17,6 +19,8 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import pt.upca.vendanzacare.database.ContactDao
+import pt.upca.vendanzacare.database.ContactEntity
 import pt.upca.vendanzacare.database.MedicationDao
 import pt.upca.vendanzacare.database.MedicationEntity
 import pt.upca.vendanzacare.database.VendanzaDatabase
@@ -35,6 +39,7 @@ import pt.upca.vendanzacare.repositories.DoseRepository
 import pt.upca.vendanzacare.repositories.MedicationRepository
 import pt.upca.vendanzacare.repositories.PhotoRepository
 import pt.upca.vendanzacare.repositories.PreferencesRepository
+import pt.upca.vendanzacare.repositories.RoomContactRepository
 import pt.upca.vendanzacare.repositories.RoomMedicationRepository
 import pt.upca.vendanzacare.domain.LARGE_TEXT_SCALE
 import pt.upca.vendanzacare.domain.MAX_TEXT_SCALE
@@ -238,6 +243,57 @@ class CloudSyncTest {
         assertEquals("", repo.findById(uid, "abx1")?.endDate)
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun inFlightMedicationAndContactSavesSurviveConcurrentSnapshotsWithoutBlockingRoom() = runTest {
+        val medDao = InMemoryMedicationDao()
+        val contactDao = InMemoryContactDao()
+        val photos = RecordingPhotoRepository()
+        val medGate = CompletableDeferred<Unit>()
+        val contactGate = CompletableDeferred<Unit>()
+        val cloud = SuspendingCloudGateway(medGate, contactGate)
+        val medRepo = RoomMedicationRepository(medDao, {}, cloud, PhotoRepository.Factory { photos })
+        val contactRepo = RoomContactRepository(contactDao, {}, cloud)
+        val uid = "uid-concurrent"
+
+        // Start a medication save whose cloud write stays suspended (simulating slow network / offline).
+        val pendingMed = Medication("m2", "Sertralina", times = listOf(480), photo = "content://local/foto-2.jpg")
+        val medSaveJob = launch { medRepo.save(uid, pendingMed) }
+        runCurrent()
+
+        // Local Room already contains m2 and photoBase64 was encoded before the cloud write.
+        assertEquals("Sertralina", medDao.findById(uid, "m2")?.name)
+        assertEquals(1, photos.encodeCalls)
+
+        // A concurrent snapshot lacking m2 must NOT delete m2 or deadlock Room.
+        medRepo.syncFromCloud(
+            uid,
+            listOf(CloudMedication(id = "m1", name = "Eliquis", times = listOf(480))),
+            allowUploadWhenRemoteEmpty = false,
+        )
+        assertEquals("Sertralina", medDao.findById(uid, "m2")?.name)
+        assertEquals("content://local/foto-2.jpg", medDao.findById(uid, "m2")?.photo)
+        assertEquals("Eliquis", medDao.findById(uid, "m1")?.name)
+
+        // Same check for contacts: an in-flight contact save survives a snapshot lacking it.
+        val contactSaveJob = launch { contactRepo.save(uid, Contact("c2", "Farmácia", "253000111")) }
+        runCurrent()
+        assertEquals(1, contactDao.list(uid).size)
+        contactRepo.syncFromCloud(uid, emptyList(), allowUploadWhenRemoteEmpty = false)
+        assertEquals("Farmácia", contactDao.list(uid).single().name)
+
+        // Complete both cloud writes; subsequent remote deletion now works normally.
+        medGate.complete(Unit)
+        contactGate.complete(Unit)
+        medSaveJob.join()
+        contactSaveJob.join()
+
+        medRepo.syncFromCloud(uid, emptyList(), allowUploadWhenRemoteEmpty = false)
+        contactRepo.syncFromCloud(uid, emptyList(), allowUploadWhenRemoteEmpty = false)
+        assertTrue(medDao.list(uid).isEmpty())
+        assertTrue(contactDao.list(uid).isEmpty())
+    }
+
     private class InMemoryMedicationDao : MedicationDao {
         private val items = MutableStateFlow<List<MedicationEntity>>(emptyList())
         override fun observe(userId: String): Flow<List<MedicationEntity>> =
@@ -346,5 +402,42 @@ class CloudSyncTest {
         override suspend fun list(userId: String) = emptyList<Contact>()
         override suspend fun save(userId: String, contact: Contact) = Unit
         override suspend fun delete(userId: String, id: String) = Unit
+    }
+
+    private class InMemoryContactDao : ContactDao {
+        private val items = MutableStateFlow<List<ContactEntity>>(emptyList())
+        override fun observe(userId: String): Flow<List<ContactEntity>> =
+            items.map { list -> list.filter { it.userId == userId } }
+        override suspend fun list(userId: String) = items.value.filter { it.userId == userId }
+        override suspend fun lastPosition(userId: String) =
+            items.value.filter { it.userId == userId }.maxOfOrNull { it.position } ?: 0L
+        override suspend fun save(contact: ContactEntity) {
+            items.value = items.value.filterNot { it.userId == contact.userId && it.id == contact.id } + contact
+        }
+        override suspend fun delete(userId: String, id: String) {
+            items.value = items.value.filterNot { it.userId == userId && it.id == id }
+        }
+    }
+
+    private class SuspendingCloudGateway(
+        private val medGate: CompletableDeferred<Unit>,
+        private val contactGate: CompletableDeferred<Unit>,
+    ) : CloudSyncGateway {
+        override val enabled = true
+        override fun observePreferences(userId: String) = flowOf<CloudPreferences>()
+        override suspend fun updatePreferences(userId: String, fields: Map<String, Any>) = Unit
+        override fun observeMedications(userId: String) = flowOf(emptyList<CloudMedication>())
+        override suspend fun upsertMedication(userId: String, medication: CloudMedication, includePhotoField: Boolean) {
+            medGate.await()
+        }
+        override suspend fun deleteMedication(userId: String, medicationId: String) = Unit
+        override fun observeDoses(userId: String, cutoffDay: String) = flowOf(emptyList<CloudDose>())
+        override suspend fun upsertDose(userId: String, dose: CloudDose) = Unit
+        override suspend fun deleteDose(userId: String, day: String, doseKey: String) = Unit
+        override fun observeContacts(userId: String) = flowOf(emptyList<CloudContact>())
+        override suspend fun upsertContact(userId: String, contact: CloudContact) {
+            contactGate.await()
+        }
+        override suspend fun deleteContact(userId: String, contactId: String) = Unit
     }
 }

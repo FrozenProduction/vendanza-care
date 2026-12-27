@@ -15,12 +15,14 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import pt.upca.vendanzacare.domain.EmergencyCardFormatter
 import pt.upca.vendanzacare.domain.MedicationRules
 import pt.upca.vendanzacare.models.Medication
 import pt.upca.vendanzacare.ui.components.AppIcons
@@ -69,9 +71,20 @@ fun HomeViewContent(
     onOpenEmergencyCard: () -> Unit = {},
 ) {
     val t = LocalAppStrings.current
-    val activeMedications = medications.filter { MedicationRules.isActive(it, day) }
-    val missedDose = MedicationRules.missedDose(activeMedications, now, takenDoses)
-    val next = MedicationRules.nextDose(activeMedications, now, takenDoses)
+    val activeMedications = remember(medications, day) {
+        medications.filter { MedicationRules.isActive(it, day) }
+    }
+    val hasEmergencyCardEntries = remember(medications, day) {
+        activeMedications.isNotEmpty() || medications.any {
+            MedicationRules.isRecentlyFinished(it, day, EmergencyCardFormatter.RECENTLY_FINISHED_DAYS)
+        }
+    }
+    val missedDose = remember(activeMedications, now, takenDoses) {
+        MedicationRules.missedDose(activeMedications, now, takenDoses)
+    }
+    val next = remember(activeMedications, now, takenDoses) {
+        MedicationRules.nextDose(activeMedications, now, takenDoses)
+    }
     val remaining = next?.let { MedicationRules.minutesUntil(now, it.time) } ?: 0
     val triggerTime = when {
         next == null -> ""
@@ -81,7 +94,29 @@ fun HomeViewContent(
         else -> t.hoursMinutesRemaining(remaining / 60, remaining % 60)
     }
     val greeting = t.greeting(now)
-    val today = dailyDoses(activeMedications)
+    val today = remember(activeMedications) { dailyDoses(activeMedications) }
+    val todayLabel = remember(day, t.locale) {
+        MedicationRules.todayLabel(System.currentTimeMillis(), locale = t.locale)
+    }
+    val nextMedications = remember(activeMedications, next, takenDoses) {
+        if (next == null) {
+            emptyList()
+        } else {
+            activeMedications.filter {
+                next.time in it.times &&
+                    (next.tomorrow || MedicationRules.doseKey(it.id, next.time) !in takenDoses)
+            }
+        }
+    }
+    val listenText = remember(greeting, name, triggerTime, activeMedications, t) {
+        listOf(
+            greeting,
+            name,
+            triggerTime,
+            MedicationRules.listText(activeMedications, t.dailyDoses),
+            t.helpNowText,
+        ).joinToString(". ")
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxWidth(),
@@ -89,7 +124,7 @@ fun HomeViewContent(
         contentPadding = PaddingValues(bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(0.dp),
     ) {
-        item {
+        item(key = "brand", contentType = "brand") {
             Column {
                 Row(
                     modifier = Modifier
@@ -100,19 +135,13 @@ fun HomeViewContent(
                 ) {
                     Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) { BrandBar() }
                     Spacer(Modifier.width(10.dp))
-                    ListenButton(
-                        listOf(
-                            greeting, name, triggerTime, MedicationRules.listText(activeMedications, t.dailyDoses),
-                            t.helpNowText,
-                        ).joinToString(". "),
-                        "inicio",
-                    )
+                    ListenButton(listenText, "inicio")
                 }
                 HorizontalDivider(color = DividerColor)
             }
         }
 
-        item {
+        item(key = "greeting", contentType = "greeting") {
             Column(
                 Modifier.padding(start = PageMargin, end = PageMargin, top = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -124,14 +153,14 @@ fun HomeViewContent(
                     modifier = Modifier.semantics { heading() },
                 )
                 Text(
-                    MedicationRules.todayLabel(System.currentTimeMillis(), locale = t.locale),
+                    todayLabel,
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
 
-        item {
+        item(key = "next-dose", contentType = "dose-card") {
             Box(Modifier.padding(start = PageMargin, end = PageMargin, top = 16.dp)) {
                 when {
                     missedDose != null -> {
@@ -150,10 +179,7 @@ fun HomeViewContent(
                         )
                     }
                     next != null -> DoseCard(
-                        medications = activeMedications.filter {
-                            next.time in it.times &&
-                                (next.tomorrow || MedicationRules.doseKey(it.id, next.time) !in takenDoses)
-                        },
+                        medications = nextMedications,
                         time = next.time,
                         triggerTime = triggerTime,
                         onOpenMedications = onOpenMedications,
@@ -177,13 +203,13 @@ fun HomeViewContent(
         }
 
         if (today.isNotEmpty()) {
-            item {
+            item(key = "schedule-header", contentType = "section-header") {
                 Column(Modifier.padding(start = PageMargin, end = PageMargin, top = 22.dp)) {
                     SectionTitle(t.dailyDoses)
                     Text(t.scheduleHelp, style = MaterialTheme.typography.bodyMedium, color = SecondaryText)
                 }
             }
-            item {
+            item(key = "schedule", contentType = "daily-schedule") {
                 Box(Modifier.padding(start = PageMargin, end = PageMargin, top = 10.dp)) {
                     DailySchedule(
                         doses = today,
@@ -196,21 +222,21 @@ fun HomeViewContent(
             }
         }
 
-        item {
+        item(key = "emergency-112", contentType = "banner") {
             Box(Modifier.padding(start = PageMargin, end = PageMargin, top = 22.dp)) {
                 EmergencyBanner112(onMoreContacts = onOpenContacts)
             }
         }
 
-        if (medications.isNotEmpty()) {
-            item {
+        if (hasEmergencyCardEntries) {
+            item(key = "emergency-card", contentType = "banner") {
                 Box(Modifier.padding(start = PageMargin, end = PageMargin, top = 14.dp)) {
                     EmergencyCardBanner(onOpenEmergencyCard)
                 }
             }
         }
 
-        item {
+        item(key = "questions", contentType = "banner") {
             Box(Modifier.padding(start = PageMargin, end = PageMargin, top = 14.dp)) {
                 QuestionsBanner(onOpenQuestions)
             }

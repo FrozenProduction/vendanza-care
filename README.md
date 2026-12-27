@@ -25,10 +25,10 @@ O VendanzaCare foca-se no que o utente consegue controlar: explicar cuidados em 
 - Leitura híbrida de caixas e guias de tratamento com Firebase AI Logic (`gemini-3.5-flash-lite`) quando existe ligação à internet e leitura local offline com ML Kit e extrator em Kotlin quando está sem rede ou com a opção desligada.
 - Lembretes de toma com ações "Já tomei" e "Daqui a 10 min" na notificação, separação automática de tratamentos terminados e resumo visual da adesão dos últimos 7 dias.
 - Cartão de urgência com código QR offline ampliável em ecrã inteiro e partilha de resumo em texto (medicação ativa, tratamentos terminados nos últimos 14 dias e contacto principal).
-- Verificação de compatibilidade e horários da lista de medicação (com fallback offline para deteção de princípio ativo repetido), sem envio de dados pessoais.
+- Verificação de compatibilidade e horários da lista de medicação, que assinala princípios ativos repetidos, cuidados de horário e interações de maior risco entre classes de medicamentos (com fallback offline para deteção de princípio ativo repetido), sem envio de dados pessoais.
 - Lista de 17 perguntas para levar à consulta, com pesquisa de respostas validadas.
 - Atalhos para o 112, o SNS 24, o Centro de Informação Antivenenos e contactos pessoais, abrindo sempre o marcador do telemóvel para confirmação.
-- Três níveis de tamanho de texto (Normal, Grande e Muito grande, até 200% de escala), tradução integral em português e inglês, modo convidado 100% local e conta Firebase opcional com consentimento explícito para sincronização e recuperação noutro telemóvel.
+- Três níveis de tamanho de texto (Normal, Grande e Muito grande, até 200% de escala), tradução integral em português e inglês, modo convidado 100% local e conta Firebase opcional com consentimento explícito para sincronização e recuperação noutro telemóvel. Quem começa em modo convidado pode importar de forma explícita a medicação (com fotografias), as tomas dos últimos 14 dias, os contactos e as definições para a conta, sem apagar os dados do modo convidado.
 
 ## Estrutura do repositório
 
@@ -49,12 +49,13 @@ Requer JDK 21 e Android SDK Platform 37. A aplicação corre em Android 7.0 (API
 A partir da raiz do repositório (no Windows PowerShell, use `.\gradlew.bat` em vez de `./gradlew`):
 
 ```sh
-./gradlew testDebugUnitTest assembleDebug assembleDebugAndroidTest
+./gradlew testDebugUnitTest assembleDebug assembleDebugAndroidTest assembleRelease
 ```
 
 Este comando corre todos os testes unitários JVM e gera os APKs em `app/build/outputs/apk/`:
 
-- `debug/app-debug.apk`: aplicação Android (inclui ML Kit, 12 vídeos dos guias e 24 ficheiros de legendas PT/EN).
+- `debug/app-debug.apk`: versão de desenvolvimento (inclui ML Kit, 12 vídeos dos guias e 24 ficheiros de legendas PT/EN).
+- `release/app-release.apk`: versão otimizada com R8, mantendo os 12 vídeos dos guias incluídos.
 - `androidTest/debug/app-debug-androidTest.apk`: testes instrumentados para dispositivo físico ou emulador.
 
 Para correr os testes instrumentados num telemóvel ligado por USB:

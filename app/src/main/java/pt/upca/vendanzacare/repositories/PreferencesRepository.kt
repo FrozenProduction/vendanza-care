@@ -1,5 +1,8 @@
 package pt.upca.vendanzacare.repositories
 
+import pt.upca.vendanzacare.domain.NORMAL_TEXT_SCALE
+import pt.upca.vendanzacare.models.AppLanguages
+
 interface PreferencesRepository {
     fun textScale(userId: String): Float
     fun saveTextScale(userId: String, value: Float)
@@ -18,4 +21,13 @@ interface PreferencesRepository {
 
     fun cloudAiEnabled(userId: String): Boolean = true
     fun saveCloudAiEnabled(userId: String, enabled: Boolean) = Unit
+
+    fun hasGuestSettingsImported(userId: String): Boolean = false
+    fun markGuestSettingsImported(userId: String) = Unit
+
+    fun hasCustomPreferences(userId: String): Boolean =
+        textScale(userId) != NORMAL_TEXT_SCALE ||
+            language(userId) != AppLanguages.PT ||
+            selectedQuestions(userId).isNotEmpty() ||
+            !cloudAiEnabled(userId)
 }

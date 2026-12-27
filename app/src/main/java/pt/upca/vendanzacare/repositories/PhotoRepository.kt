@@ -8,6 +8,7 @@ interface PhotoRepository {
     fun newCapture(): Uri
     fun importPhoto(source: Uri): String?
     fun confirm(photo: String): String?
+    fun copyPhotoFromGuest(sourcePhoto: String): String? = null
     fun deleteOwned(photo: String?)
     fun clear(inUse: Collection<String?>)
     fun thumbnail(photo: String?, side: Int): Bitmap?

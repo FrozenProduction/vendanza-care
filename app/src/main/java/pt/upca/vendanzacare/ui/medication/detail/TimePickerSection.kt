@@ -284,6 +284,7 @@ internal fun ScheduleSection(
         Text(t.repeatByIntervalHelp, style = MaterialTheme.typography.bodyMedium, color = SecondaryText)
         Spacer(Modifier.height(10.dp))
         FlowRow(
+            maxItemsInEachRow = 2,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.fillMaxWidth(),
@@ -293,6 +294,7 @@ internal fun ScheduleSection(
                     label = t.everyHoursLabel(hours),
                     selected = matchingInterval == hours,
                     onClick = { onSelectInterval(hours) },
+                    modifier = Modifier.weight(1f),
                 )
             }
         }

@@ -7,6 +7,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
@@ -209,7 +210,7 @@ class ContentAssetsTest {
                     ),
                 )
             }
-            val model = GuidesViewModel(fake)
+            val model = GuidesViewModel(fake, dispatcher)
             val ptState = model.state.filterIsInstance<ResultWrapper.Success<GuidesViewModel.UiState>>().first().data
             assertEquals("Saber quem é", ptState.guides.single().title)
             assertEquals("Pode escrever isso?", ptState.questions.single().text)
@@ -221,6 +222,7 @@ class ContentAssetsTest {
                 .data
             assertEquals("Knowing who you are", enState.guides.single().title)
             assertEquals("Could you write that down?", enState.questions.single().text)
+            advanceUntilIdle()
         } finally {
             Dispatchers.resetMain()
         }
