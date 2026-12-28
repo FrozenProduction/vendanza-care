@@ -17,6 +17,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -44,6 +45,7 @@ import pt.upca.vendanzacare.domain.MedicationRules
 import pt.upca.vendanzacare.models.Medication
 import pt.upca.vendanzacare.models.ReadingSource
 import pt.upca.vendanzacare.repositories.ResultWrapper
+import pt.upca.vendanzacare.ui.components.DeleteMedicationDialog
 import pt.upca.vendanzacare.ui.components.Header
 import pt.upca.vendanzacare.ui.components.ListenButton
 import pt.upca.vendanzacare.ui.components.LocalPhotos
@@ -398,7 +400,7 @@ internal fun MedicationDetailViewContent(
         ).filter(String::isNotBlank).joinToString(". ")
     }
 
-    Column(Modifier.fillMaxWidth().verticalScroll(scrollState)) {
+    Column(Modifier.fillMaxWidth().imePadding().verticalScroll(scrollState)) {
         Header(if (state.editMode) t.edit else t.newMedication, onBack) {
             ListenButton(spokenText, "medicamento-${state.step}")
         }

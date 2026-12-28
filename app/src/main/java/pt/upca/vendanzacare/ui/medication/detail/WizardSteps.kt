@@ -21,7 +21,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import pt.upca.vendanzacare.ui.components.AppDialog
 import pt.upca.vendanzacare.ui.components.AppIcons
 import pt.upca.vendanzacare.ui.components.OutlineButton
 import pt.upca.vendanzacare.ui.components.PrimaryButton
@@ -173,6 +172,7 @@ internal fun DetailsWizardStep(
         onStrength = onStrength,
         onForm = onForm,
         onNote = onNote,
+        nameError = state.error.isNotEmpty() && state.name.trim().length < 2,
     )
 
     if (state.error.isNotEmpty()) {
@@ -248,20 +248,6 @@ internal fun ScheduleWizardStep(
             icon = AppIcons.Trash,
             color = EmergencyText,
         )
-    }
-}
-
-@Composable
-internal fun DeleteMedicationDialog(
-    medicationName: String,
-    onConfirm: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val t = LocalAppStrings.current
-    AppDialog(t.deletionTitleFor(medicationName), onDismiss) {
-        Text(t.deletionText, style = MaterialTheme.typography.bodyLarge)
-        PrimaryButton(t.delete, onConfirm, background = EmergencyText)
-        OutlineButton(t.cancel, onDismiss)
     }
 }
 

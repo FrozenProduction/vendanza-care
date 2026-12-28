@@ -47,6 +47,30 @@ class MedicationViewModelTest {
         }
     }
 
+    @Test fun retryRecoversAfterMedicationReadFailure() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val expected = Medication("m1", "Paracetamol", times = listOf(480))
+            val medications = FlakyMedications(expected)
+            val model = MedicationViewModel(
+                BrandDictionary(emptyMap()),
+                medications,
+                FakeDoses(),
+                FakeAuth(),
+                SilentReminders,
+            )
+            runCurrent()
+            assertEquals(ResultWrapper.Error(UiError.MEDICATION_READ_FAILED), model.state.value)
+
+            model.retry()
+            runCurrent()
+            val recovered = (model.state.value as ResultWrapper.Success).data
+            assertEquals(listOf(expected), recovered.list)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
     @Test fun accountViewModelPublishesOfflineError() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         try {
@@ -85,6 +109,19 @@ class MedicationViewModelTest {
         override fun observe(userId: String) = flowOf(emptyList<Medication>())
         override suspend fun list(userId: String) = emptyList<Medication>()
         override suspend fun findById(userId: String, id: String): Medication? = null
+        override suspend fun save(userId: String, medication: Medication) = Unit
+        override suspend fun delete(userId: String, id: String) = Unit
+    }
+
+    private class FlakyMedications(private val item: Medication) : MedicationRepository {
+        private var attempts = 0
+        override fun observe(userId: String): Flow<List<Medication>> = flow {
+            attempts += 1
+            if (attempts == 1) throw IllegalStateException("storage read failed")
+            emit(listOf(item))
+        }
+        override suspend fun list(userId: String) = listOf(item)
+        override suspend fun findById(userId: String, id: String): Medication? = item.takeIf { it.id == id }
         override suspend fun save(userId: String, medication: Medication) = Unit
         override suspend fun delete(userId: String, id: String) = Unit
     }

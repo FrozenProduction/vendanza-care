@@ -29,7 +29,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,7 +39,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
-import kotlinx.coroutines.delay
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import pt.upca.vendanzacare.domain.AdherenceCalculator
 import pt.upca.vendanzacare.domain.CalendarUtils
 import pt.upca.vendanzacare.domain.EmergencyCardFormatter
@@ -50,6 +49,7 @@ import pt.upca.vendanzacare.models.Medication
 import pt.upca.vendanzacare.models.MedicationOverlap
 import pt.upca.vendanzacare.repositories.ResultWrapper
 import pt.upca.vendanzacare.ui.components.AppIcons
+import pt.upca.vendanzacare.ui.components.DeleteMedicationDialog
 import pt.upca.vendanzacare.ui.components.EmptyState
 import pt.upca.vendanzacare.ui.components.HighlightCard
 import pt.upca.vendanzacare.ui.components.LabelChip
@@ -109,12 +109,9 @@ fun MedicationListView(
 ) {
     val context = LocalContext.current
     var remindersEnabled by remember { mutableStateOf(notificationsEnabled(context)) }
-    // Poll while reminders are disabled so the warning clears after a change in Android settings.
-    LaunchedEffect(remindersEnabled) {
-        while (!remindersEnabled) {
-            delay(1_500L)
-            remindersEnabled = notificationsEnabled(context)
-        }
+    LifecycleResumeEffect(context) {
+        remindersEnabled = notificationsEnabled(context)
+        onPauseOrDispose { }
     }
 
     MedicationListViewContent(
@@ -163,6 +160,7 @@ fun MedicationListViewContent(
     onRequestGuestImport: () -> Unit = {},
 ) {
     val t = LocalAppStrings.current
+    var pendingDelete by remember { mutableStateOf<Medication?>(null) }
     val activeMedications = remember(medications, day) {
         medications.filter { MedicationRules.isActive(it, day) }
     }
@@ -203,6 +201,16 @@ fun MedicationListViewContent(
         (listOf(t.myMedication, identity) + lines.flatMap { listOf(it.first, it.second) }).joinToString(". ")
     }
     compatibilityState?.let { CompatibilityDialog(state = it, onClose = onDismissCompatibility) }
+    pendingDelete?.let { med ->
+        DeleteMedicationDialog(
+            medicationName = med.name,
+            onConfirm = {
+                pendingDelete = null
+                onDelete(med.id)
+            },
+            onDismiss = { pendingDelete = null },
+        )
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -311,7 +319,7 @@ fun MedicationListViewContent(
                 FinishedMedicationCard(
                     medication = medication,
                     onOpen = { onOpen(medication.id) },
-                    onDelete = { onDelete(medication.id) },
+                    onDelete = { pendingDelete = medication },
                     modifier = Modifier.padding(start = PageMargin, end = PageMargin, top = 10.dp),
                 )
             }

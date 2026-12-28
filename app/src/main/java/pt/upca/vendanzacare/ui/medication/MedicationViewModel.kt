@@ -81,14 +81,23 @@ class MedicationViewModel internal constructor(
     private var compatibilityJob: Job? = null
 
     private val today = MutableStateFlow(CalendarUtils.day())
+    private val retryTrigger = MutableStateFlow(0)
 
     fun refreshDay(day: String = CalendarUtils.day()) {
         today.value = day
     }
 
+    fun retry() {
+        retryTrigger.value += 1
+    }
+
     init {
         viewModelScope.launch {
-            combine(auth.account.map { it.uid }.distinctUntilChanged(), today) { uid, day -> uid to day }
+            combine(
+                auth.account.map { it.uid }.distinctUntilChanged(),
+                today,
+                retryTrigger,
+            ) { uid, day, _ -> uid to day }
                 .collectLatest { (uid, day) ->
                     if ((_state.value as? ResultWrapper.Success)?.data?.uid != uid) {
                         _state.value = ResultWrapper.Loading

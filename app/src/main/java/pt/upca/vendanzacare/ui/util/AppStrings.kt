@@ -55,6 +55,7 @@ interface AppStrings {
     val ocrFailed: String
     val timeInMinutes: String
     val timeExample: String
+    val invalidTime: String
     val day: String
     val month: String
     val year: String
@@ -288,6 +289,7 @@ interface AppStrings {
     val deletionText: String
     val delete: String
     val cancel: String
+    val retry: String
     val invalidName: String
 
     // Questions
@@ -417,6 +419,7 @@ object PortugueseStrings : AppStrings {
     override val ocrFailed = "Não foi possível ler a fotografia. Tente outra vez com mais luz."
     override val timeInMinutes = "Hora e minutos"
     override val timeExample = "Por exemplo, 08:30"
+    override val invalidTime = "Escreva uma hora válida, por exemplo 08:30."
     override val day = "Dia"
     override val month = "Mês"
     override val year = "Ano"
@@ -643,6 +646,7 @@ object PortugueseStrings : AppStrings {
     override val deletionText = "O medicamento e os lembretes das tomas desaparecem desta lista."
     override val delete = "Apagar"
     override val cancel = "Cancelar"
+    override val retry = "Tentar novamente"
     override val invalidName = "Escreva o nome do medicamento."
 
     override val questionsForProfessionals = "Perguntas para os profissionais de saúde"
@@ -765,6 +769,7 @@ object EnglishStrings : AppStrings {
     override val ocrFailed = "Could not read the photo. Try again with more light."
     override val timeInMinutes = "Hours and minutes"
     override val timeExample = "For example, 08:30"
+    override val invalidTime = "Enter a valid time, for example 08:30."
     override val day = "Day"
     override val month = "Month"
     override val year = "Year"
@@ -991,6 +996,7 @@ object EnglishStrings : AppStrings {
     override val deletionText = "The medicine and its dose reminders disappear from this list."
     override val delete = "Delete"
     override val cancel = "Cancel"
+    override val retry = "Try again"
     override val invalidName = "Write the medicine name."
 
     override val questionsForProfessionals = "Questions for your health professionals"

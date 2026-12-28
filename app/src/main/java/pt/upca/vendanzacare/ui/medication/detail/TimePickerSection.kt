@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -32,6 +33,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import java.util.Calendar
@@ -105,6 +107,7 @@ internal fun TimePickerSection(
     val safeMinute = initialMinute.coerceIn(0, MedicationRules.MINUTES_PER_DAY - 1)
     var typedTime by rememberSaveable(safeMinute) { mutableStateOf(MedicationRules.formatTime(safeMinute)) }
     val minutes = MedicationRules.parseTime(typedTime)
+    val timeInvalid = typedTime.isNotBlank() && minutes == null
     val large = largeText()
     val state = rememberTimePickerState(
         initialHour = safeMinute / 60,
@@ -112,11 +115,34 @@ internal fun TimePickerSection(
         is24Hour = true,
     )
     AppDialog(title ?: t.chooseTime, { onDismiss() }) {
-        if (large) OutlinedTextField(typedTime, { typedTime = it }, Modifier.fillMaxWidth(),
-            textStyle = MaterialTheme.typography.bodyLarge, singleLine = true,
-            label = { Text(t.timeInMinutes, style = MaterialTheme.typography.bodyMedium) },
-            supportingText = { Text(t.timeExample, style = MaterialTheme.typography.bodySmall) })
-        else Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { TimeInput(state = state) }
+        if (large) {
+            OutlinedTextField(
+                value = typedTime,
+                onValueChange = { typedTime = it },
+                modifier = Modifier.fillMaxWidth(),
+                textStyle = MaterialTheme.typography.bodyLarge,
+                singleLine = true,
+                isError = timeInvalid,
+                label = { Text(t.timeInMinutes, style = MaterialTheme.typography.bodyMedium) },
+                supportingText = {
+                    Text(if (timeInvalid) t.invalidTime else t.timeExample, style = MaterialTheme.typography.bodySmall)
+                },
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Text,
+                    imeAction = ImeAction.Done,
+                ),
+                keyboardActions = KeyboardActions(
+                    onDone = {
+                        minutes?.let {
+                            onPick(it)
+                            onDismiss()
+                        }
+                    },
+                ),
+            )
+        } else {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { TimeInput(state = state) }
+        }
         PrimaryButton(t.ok, {
             val time = if (large) minutes else state.hour * 60 + state.minute
             time?.let(onPick)

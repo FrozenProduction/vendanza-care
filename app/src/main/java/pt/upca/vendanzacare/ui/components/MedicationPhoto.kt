@@ -27,6 +27,11 @@ private const val DEFAULT_DECODE_SIDE = 256
 private const val MAX_CACHED_THUMBNAILS = 24
 private val thumbnailCache = LruCache<String, ImageBitmap>(MAX_CACHED_THUMBNAILS)
 
+/** Evicts all decoded medication box thumbnails from memory. */
+fun clearThumbnailCache() {
+    thumbnailCache.evictAll()
+}
+
 val LocalPhotos = staticCompositionLocalOf<PhotoRepository> { error("Photo repository is missing") }
 
 @Composable

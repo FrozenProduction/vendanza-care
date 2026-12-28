@@ -63,7 +63,7 @@ internal fun DoseCard(
         Spacer(Modifier.height(14.dp))
 
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            for (m in medications.take(4)) {
+            for (m in medications) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (m.photo != null) {
                         MedicationPhoto(uri = m.photo, modifier = Modifier.size(48.dp), form = CircleShape)

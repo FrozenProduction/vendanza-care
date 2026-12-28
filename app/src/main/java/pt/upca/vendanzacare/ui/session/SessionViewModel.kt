@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import pt.upca.vendanzacare.domain.normalizeTextScale
@@ -61,40 +62,47 @@ class SessionViewModel @Inject constructor(
     private val _importState = MutableStateFlow<ResultWrapper<GuestImportResult>?>(null)
     val importState: StateFlow<ResultWrapper<GuestImportResult>?> = _importState.asStateFlow()
 
+    private val retryTrigger = MutableStateFlow(0)
+
     private var inspectJob: Job? = null
     private var importJob: Job? = null
 
     init {
         viewModelScope.launch {
-            auth.account.collectLatest { account ->
-                val current = (_state.value as? ResultWrapper.Success)?.data
-                if (current != null && current.uid == account.uid) {
-                    if (!current.guest) {
-                        _state.value = ResultWrapper.Success(current.copy(
-                            name = account.displayName, dateOfBirth = account.birthDate, email = account.email,
-                        ))
-                    }
-                } else {
-                    importJob?.cancel()
-                    _importState.value = null
-                    _state.value = ResultWrapper.Loading
-                    try {
-                        val session = withContext(Dispatchers.IO) { sessionState(account) }
-                        _state.value = ResultWrapper.Success(session)
-                        refreshGuestImport(account.uid)
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (failure: Exception) {
-                        _state.value = ResultWrapper.Error(UiError.PREFERENCES_UNAVAILABLE)
+            combine(auth.account, retryTrigger) { account, attempt -> account to attempt }
+                .collectLatest { (account, _) ->
+                    val current = (_state.value as? ResultWrapper.Success)?.data
+                    if (current != null && current.uid == account.uid) {
+                        if (!current.guest) {
+                            _state.value = ResultWrapper.Success(current.copy(
+                                name = account.displayName, dateOfBirth = account.birthDate, email = account.email,
+                            ))
+                        }
+                    } else {
+                        importJob?.cancel()
+                        _importState.value = null
+                        _state.value = ResultWrapper.Loading
+                        try {
+                            val session = withContext(Dispatchers.IO) { sessionState(account) }
+                            _state.value = ResultWrapper.Success(session)
+                            refreshGuestImport(account.uid)
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            _state.value = ResultWrapper.Error(UiError.PREFERENCES_UNAVAILABLE)
+                        }
                     }
                 }
-            }
         }
         viewModelScope.launch {
             sync.preferencesSynced.collect { syncedUid ->
                 refreshCurrentPreferences(syncedUid)
             }
         }
+    }
+
+    fun retry() {
+        retryTrigger.value += 1
     }
 
     fun photosFor(userId: String) = photos.forUser(userId)

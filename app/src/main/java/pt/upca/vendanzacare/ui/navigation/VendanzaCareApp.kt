@@ -9,8 +9,11 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -26,10 +29,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -48,10 +54,16 @@ import pt.upca.vendanzacare.domain.CalendarUtils
 import pt.upca.vendanzacare.domain.EmergencyCardFormatter
 import pt.upca.vendanzacare.repositories.ResultWrapper
 import pt.upca.vendanzacare.ui.account.AccountView
+import pt.upca.vendanzacare.ui.components.AppIcons
+import pt.upca.vendanzacare.ui.components.CircleIcon
 import pt.upca.vendanzacare.ui.components.EmergencyCardDialog
+import pt.upca.vendanzacare.ui.components.GroupedCard
 import pt.upca.vendanzacare.ui.components.GuestImportConfirmDialog
 import pt.upca.vendanzacare.ui.components.LocalPhotos
 import pt.upca.vendanzacare.ui.components.LocalQrEncoder
+import pt.upca.vendanzacare.ui.components.PageMargin
+import pt.upca.vendanzacare.ui.components.PrimaryButton
+import pt.upca.vendanzacare.ui.components.clearThumbnailCache
 import pt.upca.vendanzacare.ui.contacts.ContactsView
 import pt.upca.vendanzacare.ui.contacts.ContactsViewModel
 import pt.upca.vendanzacare.ui.guides.GuidesViewContent
@@ -64,7 +76,11 @@ import pt.upca.vendanzacare.ui.medication.detail.MedicationDetailView
 import pt.upca.vendanzacare.ui.questions.QuestionsView
 import pt.upca.vendanzacare.ui.session.SessionViewModel
 import pt.upca.vendanzacare.ui.settings.SettingsView
+import pt.upca.vendanzacare.ui.theme.MidnightBlue
+import pt.upca.vendanzacare.ui.theme.Tone
 import pt.upca.vendanzacare.ui.theme.VendanzaCareTheme
+import pt.upca.vendanzacare.ui.theme.WarningBackground
+import pt.upca.vendanzacare.ui.theme.WarningText
 import pt.upca.vendanzacare.ui.util.AppStrings
 import pt.upca.vendanzacare.ui.util.LocalAppStrings
 import pt.upca.vendanzacare.ui.util.LocalTtsReader
@@ -86,7 +102,15 @@ fun VendanzaCareApp() {
         ResultWrapper.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             CircularProgressIndicator()
         }
-        is ResultWrapper.Error -> Text(LocalAppStrings.current.messageFor(state.reason))
+        is ResultWrapper.Error -> VendanzaCareTheme {
+            val strings = LocalAppStrings.current
+            LoadErrorState(
+                message = strings.messageFor(state.reason),
+                retryLabel = strings.retry,
+                onRetry = session::retry,
+                modifier = Modifier.background(MaterialTheme.colorScheme.background),
+            )
+        }
         is ResultWrapper.Success -> key(state.data.uid) { UserNavigation(session, state.data) }
     }
 }
@@ -98,6 +122,9 @@ private fun UserNavigation(
 ) {
     val context = LocalContext.current
     val uid = state.uid
+    DisposableEffect(uid) {
+        onDispose { clearThumbnailCache() }
+    }
     val photos = remember(uid) { session.photosFor(uid) }
     val reader = rememberTtsReader(state.language)
 
@@ -137,19 +164,25 @@ private fun UserNavigation(
         withContext(Dispatchers.IO) { photos.clear(medications.map { it.photo }) }
     }
 
+    val hasScheduledMedications = remember(medications) { medications.any { it.times.isNotEmpty() } }
+    var requestedNotifications by rememberSaveable { mutableStateOf(false) }
     val requestNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(hasScheduledMedications) {
+        if (!hasScheduledMedications || requestedNotifications) return@LaunchedEffect
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val granted = ContextCompat.checkSelfPermission(
                 context,
                 Manifest.permission.POST_NOTIFICATIONS,
             ) == PackageManager.PERMISSION_GRANTED
-            if (!granted) requestNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+            if (!granted) {
+                requestedNotifications = true
+                requestNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
         }
     }
 
     val messages = remember { SnackbarHostState() }
-    val readError = listOf(medicationState, contactsState, guideResult)
+    val readError = listOf(contactsState, guideResult)
         .filterIsInstance<ResultWrapper.Error>().firstOrNull()?.reason
     LaunchedEffect(readError) {
         readError?.let { messages.showSnackbar(strings.messageFor(it)) }
@@ -236,10 +269,20 @@ private fun UserNavigation(
                 },
             ) { insets ->
                 // Wait for medication state belonging to the active user before showing the navigation graph.
-                if (medicationState is ResultWrapper.Loading || (medicationState is ResultWrapper.Success && data == null)) {
+                val currentMedicationState = medicationState
+                if (currentMedicationState is ResultWrapper.Loading || (currentMedicationState is ResultWrapper.Success && data == null)) {
                     Box(Modifier.fillMaxSize().padding(insets), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator()
                     }
+                    return@Scaffold
+                }
+                if (currentMedicationState is ResultWrapper.Error) {
+                    LoadErrorState(
+                        message = strings.messageFor(currentMedicationState.reason),
+                        retryLabel = strings.retry,
+                        onRetry = medication::retry,
+                        modifier = Modifier.padding(insets),
+                    )
                     return@Scaffold
                 }
                 NavHost(
@@ -372,6 +415,40 @@ private fun UserNavigation(
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LoadErrorState(
+    message: String,
+    retryLabel: String,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(horizontal = PageMargin),
+        contentAlignment = Alignment.Center,
+    ) {
+        GroupedCard {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                CircleIcon(AppIcons.Alert, Tone(WarningBackground, WarningText), size = 72.dp)
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MidnightBlue,
+                    textAlign = TextAlign.Center,
+                )
+                PrimaryButton(retryLabel, onRetry)
             }
         }
     }

@@ -1,5 +1,6 @@
 package pt.upca.vendanzacare
 
+import android.content.ComponentCallbacks2
 import android.graphics.Color
 import android.hardware.display.DisplayManager
 import android.os.Build
@@ -10,6 +11,7 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import dagger.hilt.android.AndroidEntryPoint
+import pt.upca.vendanzacare.ui.components.clearThumbnailCache
 import pt.upca.vendanzacare.ui.navigation.VendanzaCareApp
 
 @AndroidEntryPoint
@@ -23,6 +25,16 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
         )
         setContent { VendanzaCareApp() }
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        @Suppress("DEPRECATION")
+        val lowMemory = level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW ||
+            level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN || lowMemory) {
+            clearThumbnailCache()
+        }
     }
 
     private fun enableHighestRefreshRate() {
