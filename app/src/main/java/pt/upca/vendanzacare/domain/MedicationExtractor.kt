@@ -58,7 +58,7 @@ class MedicationExtractor(entries: Map<String, List<String>>, private val thresh
     private val durationPattern = Regex(
         """\b(?:durante|por|tratamento(?:\s+de)?|toma\s+de)\s+(\d{1,3})\s*(dias?|semanas?|mes(?:es)?)\b""",
     )
-    private val durationRangeGuard = Regex("""\b\d+\s*(?:[-–—]|a|ate)\s*\d+\s*(?:dias?|semanas?|mes(?:es)?)\b""")
+    private val durationRangeGuard = Regex("""\b\d+\s*(?:[-–\u2014]|a|ate)\s*\d+\s*(?:dias?|semanas?|mes(?:es)?)\b""")
     private val notePatterns = listOf(
         Regex("""\bem\s+jejum\b""") to "em jejum",
         Regex("""\bcom\s+alimentos\b""") to "com alimentos",
@@ -124,7 +124,7 @@ class MedicationExtractor(entries: Map<String, List<String>>, private val thresh
             val printedForms = form.findAll(text).toList()
             val remainder = formModifiers
                 .replace(form.replace(dose.replace(text, ""), ""), "")
-                .replace(Regex("""[+,.;:/()\-–—\s]+"""), "")
+                .replace(Regex("""[+,.;:/()\-–\u2014\s]+"""), "")
                 .trim()
             val isolated = (strengths.isNotEmpty() || printedForms.isNotEmpty()) &&
                 remainder.isEmpty() &&
@@ -204,7 +204,7 @@ class MedicationExtractor(entries: Map<String, List<String>>, private val thresh
         val prefix = text.take(m.range.first).trimEnd()
         return prefix.lastOrNull()?.isDigit() == true ||
             prefix.endsWith("/") ||
-            Regex("""\d\s*(?:[-–—]|a|até|ate|x)$""").containsMatchIn(prefix) ||
+            Regex("""\d\s*(?:[-–\u2014]|a|até|ate|x)$""").containsMatchIn(prefix) ||
             Regex("""[1-9]\d*[.,]\d{3}""").matches(m.groupValues[1])
     }
 

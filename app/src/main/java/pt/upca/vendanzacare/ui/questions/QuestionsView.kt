@@ -67,6 +67,9 @@ import pt.upca.vendanzacare.ui.theme.VendanzaBlue
 import pt.upca.vendanzacare.ui.util.LocalAppStrings
 import pt.upca.vendanzacare.ui.util.PreviewTheme
 
+private val AnswerCardBorder = BorderStroke(1.dp, VendanzaBlue.copy(alpha = 0.25f))
+private val UncheckedBoxBorder = BorderStroke(2.dp, SecondaryText)
+
 @Composable
 fun QuestionsView(
     questions: List<Question>,
@@ -77,9 +80,11 @@ fun QuestionsView(
 ) {
     val t = LocalAppStrings.current
     var query by remember { mutableStateOf("") }
-    var answer by remember { mutableStateOf("") }
+    var answer by remember(t.language) { mutableStateOf("") }
     var showList by remember { mutableStateOf(false) }
-    val selectedQuestions = questions.filter { it.id in selected }.map { it.text to "" }
+    val selectedQuestions = remember(questions, selected) {
+        questions.filter { it.id in selected }.map { it.text to "" }
+    }
     if (showList) ConsultationList(t.questionsForProfessionals, selectedQuestions) { showList = false }
 
     QuestionsViewContent(
@@ -118,7 +123,10 @@ fun QuestionsViewContent(
         keyboard?.hide()
         onSearch()
     }
-    val groups = questions.groupBy { it.topic }
+    val groups = remember(questions) { questions.groupBy { it.topic } }
+    val listenText = remember(t.questionsIntro, answer, questions) {
+        (listOf(t.questionsIntro, answer) + questions.map { it.text }).joinToString(". ")
+    }
 
     Column(Modifier.fillMaxSize()) {
         LazyColumn(
@@ -128,12 +136,12 @@ fun QuestionsViewContent(
             contentPadding = PaddingValues(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            item {
+            item(key = "header", contentType = "header") {
                 Header(t.questions, onBack) {
-                    ListenButton((listOf(t.questionsIntro, answer) + questions.map { it.text }).joinToString(". "), "perguntas")
+                    ListenButton(listenText, "perguntas")
                 }
             }
-            item {
+            item(key = "search", contentType = "search") {
                 GroupedCard(
                     modifier = Modifier.padding(horizontal = PageMargin),
                     color = BlueTone.background,
@@ -174,7 +182,7 @@ fun QuestionsViewContent(
                                 Surface(
                                     color = Paper,
                                     shape = MaterialTheme.shapes.small,
-                                    border = BorderStroke(1.dp, VendanzaBlue.copy(alpha = 0.25f)),
+                                    border = AnswerCardBorder,
                                 ) {
                                     Column(
                                         Modifier.fillMaxWidth().padding(14.dp),
@@ -182,7 +190,13 @@ fun QuestionsViewContent(
                                     ) {
                                         Text(t.answerTitle, style = MaterialTheme.typography.titleSmall, color = BlueTone.ink)
                                         Text(answer, style = MaterialTheme.typography.bodyLarge)
-                                        ListenButton(answer, "resposta")
+                                        HorizontalDivider(color = DividerColor.copy(alpha = 0.65f))
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.End,
+                                        ) {
+                                            ListenButton(answer, "resposta")
+                                        }
                                     }
                                 }
                             }
@@ -190,17 +204,17 @@ fun QuestionsViewContent(
                     }
                 }
             }
-            item {
+            item(key = "consultation-header", contentType = "section-header") {
                 Column(Modifier.padding(start = PageMargin, end = PageMargin, top = 8.dp)) {
                     SectionTitle(t.consultationTitle)
                     Text(t.questionsIntro, style = MaterialTheme.typography.bodyMedium, color = SecondaryText)
                 }
             }
             for ((topic, list) in groups) {
-                item(key = "tema-$topic") {
+                item(key = "tema-$topic", contentType = "topic-title") {
                     Text(topic, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(horizontal = PageMargin))
                 }
-                item(key = "lista-$topic") {
+                item(key = "lista-$topic", contentType = "topic-group") {
                     GroupedCard(Modifier.padding(horizontal = PageMargin)) {
                         list.forEachIndexed { i, question ->
                             if (i > 0) HorizontalDivider(color = DividerColor)
@@ -248,13 +262,13 @@ private fun QuestionRow(text: String, chosen: Boolean, onToggle: () -> Unit) {
             .then(if (chosen) Modifier.sideStripe(VendanzaBlue, 4.dp) else Modifier)
             .toggleable(value = chosen, role = Role.Checkbox, onValueChange = { onToggle() })
             .heightIn(min = 60.dp)
-            .padding(start = if (chosen) 14.dp else 18.dp, end = 18.dp, top = 12.dp, bottom = 12.dp),
+            .padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Surface(
             shape = MaterialTheme.shapes.extraSmall,
             color = if (chosen) BlueTone.ink else Paper,
-            border = if (chosen) null else BorderStroke(2.dp, SecondaryText),
+            border = if (chosen) null else UncheckedBoxBorder,
             modifier = Modifier.size(28.dp),
         ) {
             if (chosen) {

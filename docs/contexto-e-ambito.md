@@ -37,4 +37,6 @@ Em modo convidado, todas as funcionalidades de literacia, medicação, alarmes, 
 
 Com conta opcional, o registo exige consentimento explícito (Artigo 9.º do RGPD) para guardar e sincronizar o perfil, a lista de medicação (com miniaturas comprimidas das caixas), as tomas dos últimos 14 dias, os contactos e as definições no Cloud Firestore (região europeia `eur3`). Quem inicia a utilização em modo convidado pode depois importar de forma explícita a medicação, as fotografias, as tomas recentes, os contactos e as definições para a conta, sem apagar os dados guardados no modo convidado. Assim, o utente consegue recuperar a sua lista se trocar ou perder o telemóvel. As regras de acesso estão versionadas em [firestore.rules](firestore.rules).
 
+Em qualquer altura, o utente pode apagar da nuvem e do telemóvel todos os seus registos, mantendo a conta e o perfil, ou, após confirmar a palavra-passe, apagar definitivamente a conta e os respetivos dados, sem afetar os dados do modo convidado (Artigo 17.º do RGPD).
+
 Quando a leitura assistida por IA está ligada, a verificação de compatibilidade da lista remove nome, data de nascimento, e-mail, fotografias e notas pessoais antes de enviar apenas os princípios ativos, dosagens, formas e horários.

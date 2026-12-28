@@ -1,7 +1,12 @@
 package pt.upca.vendanzacare.services.cloud
 
+import com.google.firebase.FirebaseNetworkException
+import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.SetOptions
+import com.google.firebase.firestore.Source
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -16,6 +21,7 @@ import pt.upca.vendanzacare.models.CloudSyncIds
 import pt.upca.vendanzacare.models.FirestoreSchema
 import pt.upca.vendanzacare.models.GUEST_UID
 import pt.upca.vendanzacare.repositories.CloudSyncGateway
+import pt.upca.vendanzacare.repositories.CloudUnavailableException
 
 /** Real-time Cloud Firestore gateway; guest sessions stay strictly local. */
 class FirestoreSyncGateway(
@@ -190,5 +196,49 @@ class FirestoreSyncGateway(
     override suspend fun deleteContact(userId: String, contactId: String) {
         if (userId == GUEST_UID) return
         userDoc(userId).collection(FirestoreSchema.CONTACTS).document(contactId).delete().await()
+    }
+
+    override suspend fun deleteAllUserData(userId: String, includeProfile: Boolean) {
+        if (userId == GUEST_UID) return
+        try {
+            val root = userDoc(userId)
+            val profileSnap = root.get(Source.SERVER).await()
+            val medsSnap = root.collection(FirestoreSchema.MEDICATIONS).get(Source.SERVER).await()
+            val dosesSnap = root.collection(FirestoreSchema.DOSES).get(Source.SERVER).await()
+            val contactsSnap = root.collection(FirestoreSchema.CONTACTS).get(Source.SERVER).await()
+
+            val refs = mutableListOf<DocumentReference>()
+            medsSnap.documents.mapTo(refs) { it.reference }
+            dosesSnap.documents.mapTo(refs) { it.reference }
+            contactsSnap.documents.mapTo(refs) { it.reference }
+            if (includeProfile && profileSnap.exists()) {
+                refs += root
+            }
+
+            for (chunk in refs.chunked(MAX_BATCH_DELETES)) {
+                val batch = firestore.batch()
+                for (ref in chunk) batch.delete(ref)
+                batch.commit().await()
+            }
+
+            if (!includeProfile && profileSnap.exists()) {
+                root.update(mapOf(FirestoreSchema.FIELD_SELECTED_QUESTIONS to emptyList<String>())).await()
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: FirebaseFirestoreException) {
+            if (error.code == FirebaseFirestoreException.Code.UNAVAILABLE ||
+                error.code == FirebaseFirestoreException.Code.DEADLINE_EXCEEDED
+            ) {
+                throw CloudUnavailableException(error)
+            }
+            throw error
+        } catch (error: FirebaseNetworkException) {
+            throw CloudUnavailableException(error)
+        }
+    }
+
+    private companion object {
+        const val MAX_BATCH_DELETES = 400
     }
 }

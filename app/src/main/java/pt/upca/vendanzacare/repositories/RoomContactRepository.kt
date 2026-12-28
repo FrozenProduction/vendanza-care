@@ -85,6 +85,11 @@ class RoomContactRepository internal constructor(
         }
     }
 
+    override suspend fun clearAllLocal(userId: String) {
+        ensureMigrated(userId)
+        localMutex.withLock { dao.clearAll(userId) }
+    }
+
     override suspend fun syncFromCloud(
         userId: String,
         remote: List<CloudContact>,

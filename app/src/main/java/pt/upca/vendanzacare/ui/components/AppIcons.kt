@@ -8,8 +8,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.graphics.vector.group
 import androidx.compose.ui.unit.dp
-import pt.upca.vendanzacare.domain.CalendarUtils
-import pt.upca.vendanzacare.models.Question
 import pt.upca.vendanzacare.ui.theme.BlueTone
 import pt.upca.vendanzacare.ui.theme.GreenTone
 import pt.upca.vendanzacare.ui.theme.OchreTone

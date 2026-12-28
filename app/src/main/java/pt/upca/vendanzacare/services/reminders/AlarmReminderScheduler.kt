@@ -112,6 +112,24 @@ class AlarmReminderScheduler @Inject constructor(
         runCatching { NotificationManagerCompat.from(context).cancel(notificationId(medicationId, time)) }
     }
 
+    /** Cancels all scheduled daily and snoozed alarms and notifications for [userId]. */
+    @Synchronized
+    override fun cancelAll(userId: String) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (prefs.getString("uid", null) != userId) return
+        val manager = context.getSystemService(AlarmManager::class.java)
+        val previousRequests = prefs.getStringSet(KEY, emptySet()).orEmpty()
+        val snoozed = prefs.getStringSet("adiados", emptySet()).orEmpty()
+        for (code in previousRequests + snoozed) {
+            val request = code.toIntOrNull() ?: continue
+            val pending = pending(context, request, Intent(context, AlarmReceiver::class.java))
+            manager?.cancel(pending)
+            pending.cancel()
+        }
+        runCatching { NotificationManagerCompat.from(context).cancelAll() }
+        prefs.edit().putStringSet(KEY, emptySet()).putStringSet("adiados", emptySet()).apply()
+    }
+
     /** Keep the original [day] when snoozing. A separate request code lets repeated snoozes replace each other. */
     @Synchronized
     fun snooze(context: Context, original: Intent, day: String, minutes: Int = SNOOZE_MINUTES) {

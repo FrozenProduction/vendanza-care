@@ -38,6 +38,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun enableHighestRefreshRate() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            window.frameRateBoostOnTouchEnabled = true
+        }
         val currentDisplay = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             display ?: getSystemService(DisplayManager::class.java)?.getDisplay(Display.DEFAULT_DISPLAY)
         } else {

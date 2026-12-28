@@ -19,6 +19,7 @@ import pt.upca.vendanzacare.database.DoseDao
 import pt.upca.vendanzacare.database.MedicationDao
 import pt.upca.vendanzacare.database.VendanzaDatabase
 import pt.upca.vendanzacare.domain.BrandDictionary
+import pt.upca.vendanzacare.repositories.AccountDataManager
 import pt.upca.vendanzacare.repositories.AssetsContentRepository
 import pt.upca.vendanzacare.repositories.AuthRepository
 import pt.upca.vendanzacare.repositories.CloudMedicationReader
@@ -28,6 +29,7 @@ import pt.upca.vendanzacare.repositories.CompatibilityChecker
 import pt.upca.vendanzacare.repositories.ContactPickerReader
 import pt.upca.vendanzacare.repositories.ContactRepository
 import pt.upca.vendanzacare.repositories.ContentRepository
+import pt.upca.vendanzacare.repositories.DefaultAccountDataManager
 import pt.upca.vendanzacare.repositories.DefaultGuestDataImporter
 import pt.upca.vendanzacare.repositories.DoseRepository
 import pt.upca.vendanzacare.repositories.FirebaseAuthRepository
@@ -136,6 +138,30 @@ object AppModule {
         contacts = contacts,
         preferences = preferences,
         photos = photos,
+        sync = sync,
+    )
+
+    @Provides
+    @Singleton
+    fun provideAccountDataManager(
+        auth: AuthRepository,
+        cloud: CloudSyncGateway,
+        medications: MedicationRepository,
+        doses: DoseRepository,
+        contacts: ContactRepository,
+        preferences: PreferencesRepository,
+        photos: PhotoRepository.Factory,
+        reminders: ReminderScheduler,
+        sync: CloudSyncCoordinator,
+    ): AccountDataManager = DefaultAccountDataManager(
+        auth = auth,
+        cloud = cloud,
+        medications = medications,
+        doses = doses,
+        contacts = contacts,
+        preferences = preferences,
+        photos = photos,
+        reminders = reminders,
         sync = sync,
     )
 

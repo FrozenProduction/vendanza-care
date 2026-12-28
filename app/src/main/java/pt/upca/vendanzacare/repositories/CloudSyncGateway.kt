@@ -1,11 +1,15 @@
 package pt.upca.vendanzacare.repositories
 
+import java.io.IOException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import pt.upca.vendanzacare.models.CloudContact
 import pt.upca.vendanzacare.models.CloudDose
 import pt.upca.vendanzacare.models.CloudMedication
 import pt.upca.vendanzacare.models.CloudPreferences
+
+/** Thrown when a server-verified cloud operation cannot reach Firestore (e.g. offline). */
+class CloudUnavailableException(cause: Throwable? = null) : IOException("Cloud service unavailable", cause)
 
 /** Cloud persistence contract for signed-in users. Guest sessions never call this gateway. */
 interface CloudSyncGateway {
@@ -25,6 +29,9 @@ interface CloudSyncGateway {
     fun observeContacts(userId: String): Flow<List<CloudContact>>
     suspend fun upsertContact(userId: String, contact: CloudContact)
     suspend fun deleteContact(userId: String, contactId: String)
+
+    /** Deletes all synced user collections on the server, and optionally the `users/{uid}` profile doc. */
+    suspend fun deleteAllUserData(userId: String, includeProfile: Boolean) = Unit
 }
 
 /** Offline fallback when Firebase is unavailable (e.g. missing `google-services.json` or JVM tests). */

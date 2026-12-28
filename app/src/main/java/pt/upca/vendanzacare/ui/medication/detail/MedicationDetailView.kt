@@ -446,6 +446,7 @@ internal fun MedicationDetailViewContent(
                             onStrength = onStrength,
                             onForm = onForm,
                             onNote = onNote,
+                            onSave = onSave,
                             onNext = { onSelectStep(STEP_TIMES) },
                             onPrevious = { onSelectStep(STEP_PHOTO) },
                             onRequestDelete = onRequestDelete,

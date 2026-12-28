@@ -107,6 +107,14 @@ class PhotoStorage(private val userId: String) {
         ownedFile(context, photo)?.delete()
     }
 
+    /** Deletes every permanent and draft medication photo scoped to [userId]. */
+    fun deleteAll(context: Context) {
+        directory(context).listFiles()?.forEach { it.delete() }
+        drafts(context).listFiles()?.forEach { it.delete() }
+        val prefix = "$userId/"
+        uploadedHashes.keys.filter { it.startsWith(prefix) }.forEach { uploadedHashes.remove(it) }
+    }
+
     fun clear(context: Context, inUse: Collection<String?>) {
         val used = inUse.mapNotNull { ownedFile(context, it)?.name }.toSet()
         val limit = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(1)

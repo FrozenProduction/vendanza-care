@@ -21,6 +21,9 @@ interface DoseRepository {
 
     suspend fun deleteOld(userId: String, cutoff: String)
 
+    /** Removes every local Room dose record for [userId] without touching cloud records. */
+    suspend fun clearAllLocal(userId: String) = Unit
+
     /** Reconciles the local Room dose log with a Firestore snapshot within the rolling window. */
     suspend fun syncFromCloud(
         userId: String,

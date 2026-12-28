@@ -23,6 +23,9 @@ interface MedicationDao {
     @Query("DELETE FROM medicamentos WHERE userId = :userId AND id = :id")
     suspend fun delete(userId: String, id: String)
 
+    @Query("DELETE FROM medicamentos WHERE userId = :userId")
+    suspend fun clearAll(userId: String)
+
     @Query("SELECT COUNT(*) FROM medicamentos WHERE userId = :userId")
     suspend fun count(userId: String): Int
 

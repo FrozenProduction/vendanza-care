@@ -35,6 +35,7 @@ import pt.upca.vendanzacare.ui.theme.DividerColor
 import pt.upca.vendanzacare.ui.theme.MidnightBlue
 import pt.upca.vendanzacare.ui.theme.Paper
 import pt.upca.vendanzacare.ui.theme.SecondaryText
+import pt.upca.vendanzacare.ui.theme.largeText
 import pt.upca.vendanzacare.ui.util.LocalAppStrings
 import pt.upca.vendanzacare.ui.util.PreviewTheme
 import pt.upca.vendanzacare.ui.util.currentMinute
@@ -126,16 +127,31 @@ fun HomeViewContent(
     ) {
         item(key = "brand", contentType = "brand") {
             Column {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(Paper)
-                        .padding(horizontal = PageMargin, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) { BrandBar() }
-                    Spacer(Modifier.width(10.dp))
-                    ListenButton(listenText, "inicio")
+                if (largeText()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Paper)
+                            .padding(horizontal = PageMargin, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        BrandBar()
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                            ListenButton(listenText, "inicio")
+                        }
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Paper)
+                            .padding(horizontal = PageMargin, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) { BrandBar() }
+                        Spacer(Modifier.width(10.dp))
+                        ListenButton(listenText, "inicio")
+                    }
                 }
                 HorizontalDivider(color = DividerColor)
             }

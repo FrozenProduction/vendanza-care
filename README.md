@@ -29,6 +29,7 @@ O VendanzaCare foca-se no que o utente consegue controlar: explicar cuidados em 
 - Lista de 17 perguntas para levar à consulta, com pesquisa de respostas validadas.
 - Atalhos para o 112, o SNS 24, o Centro de Informação Antivenenos e contactos pessoais, abrindo sempre o marcador do telemóvel para confirmação.
 - Três níveis de tamanho de texto (Normal, Grande e Muito grande, até 200% de escala), tradução integral em português e inglês, modo convidado 100% local e conta Firebase opcional com consentimento explícito para sincronização e recuperação noutro telemóvel. Quem começa em modo convidado pode importar de forma explícita a medicação (com fotografias), as tomas dos últimos 14 dias, os contactos e as definições para a conta, sem apagar os dados do modo convidado.
+- Com sessão iniciada, pode escolher **Apagar todos os dados** para apagar a medicação, as fotografias, as tomas, os contactos e as perguntas selecionadas na nuvem e no telemóvel, mantendo a conta e o perfil. Se preferir apagar definitivamente a conta e os respetivos dados, confirme a palavra-passe e escolha **Apagar conta**. Em ambos os casos, os dados do modo convidado ficam intactos.
 
 ## Estrutura do repositório
 
@@ -55,7 +56,7 @@ A partir da raiz do repositório (no Windows PowerShell, use `.\gradlew.bat` em 
 Este comando corre todos os testes unitários JVM e gera os APKs em `app/build/outputs/apk/`:
 
 - `debug/app-debug.apk`: versão de desenvolvimento (inclui ML Kit, 12 vídeos dos guias e 24 ficheiros de legendas PT/EN).
-- `release/app-release.apk`: versão otimizada com R8, mantendo os 12 vídeos dos guias incluídos.
+- `release/app-release.apk` inclui os 12 vídeos dos guias e os Baseline Profiles, instalados pelo `profileinstaller`. O R8 otimiza o código desta versão.
 - `androidTest/debug/app-debug-androidTest.apk`: testes instrumentados para dispositivo físico ou emulador.
 
 Para correr os testes instrumentados num telemóvel ligado por USB:

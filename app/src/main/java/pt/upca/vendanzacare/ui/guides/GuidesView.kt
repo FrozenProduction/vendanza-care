@@ -1,6 +1,5 @@
 package pt.upca.vendanzacare.ui.guides
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -31,6 +30,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import pt.upca.vendanzacare.models.GuideModule
 import pt.upca.vendanzacare.ui.components.AppIcons
+import pt.upca.vendanzacare.ui.components.DividerBorder
 import pt.upca.vendanzacare.ui.components.EmptyState
 import pt.upca.vendanzacare.ui.components.ListenButton
 import pt.upca.vendanzacare.ui.components.PageMargin
@@ -39,7 +39,6 @@ import pt.upca.vendanzacare.ui.components.guideIcon
 import pt.upca.vendanzacare.ui.components.guideTone
 import pt.upca.vendanzacare.ui.components.sideStripe
 import pt.upca.vendanzacare.ui.theme.CareTeal
-import pt.upca.vendanzacare.ui.theme.DividerColor
 import pt.upca.vendanzacare.ui.theme.MidnightBlue
 import pt.upca.vendanzacare.ui.theme.Paper
 import pt.upca.vendanzacare.ui.theme.SecondaryText
@@ -143,7 +142,7 @@ private fun GuideRow(
         onClick = onOpen,
         color = Paper,
         shape = MaterialTheme.shapes.large,
-        border = BorderStroke(1.dp, DividerColor),
+        border = DividerBorder,
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 76.dp),

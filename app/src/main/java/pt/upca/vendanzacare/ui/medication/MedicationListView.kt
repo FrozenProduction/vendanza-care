@@ -5,7 +5,6 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,6 +28,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,6 +40,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import pt.upca.vendanzacare.domain.AdherenceCalculator
 import pt.upca.vendanzacare.domain.CalendarUtils
 import pt.upca.vendanzacare.domain.EmergencyCardFormatter
@@ -50,10 +52,12 @@ import pt.upca.vendanzacare.models.MedicationOverlap
 import pt.upca.vendanzacare.repositories.ResultWrapper
 import pt.upca.vendanzacare.ui.components.AppIcons
 import pt.upca.vendanzacare.ui.components.DeleteMedicationDialog
+import pt.upca.vendanzacare.ui.components.DividerBorder
 import pt.upca.vendanzacare.ui.components.EmptyState
 import pt.upca.vendanzacare.ui.components.HighlightCard
 import pt.upca.vendanzacare.ui.components.LabelChip
 import pt.upca.vendanzacare.ui.components.ListenButton
+import pt.upca.vendanzacare.ui.components.LocalPhotos
 import pt.upca.vendanzacare.ui.components.MedicationPhoto
 import pt.upca.vendanzacare.ui.components.OutlineButton
 import pt.upca.vendanzacare.ui.components.PageMargin
@@ -64,6 +68,8 @@ import pt.upca.vendanzacare.ui.components.SecondaryButton
 import pt.upca.vendanzacare.ui.components.SectionTitle
 import pt.upca.vendanzacare.ui.components.SquareIcon
 import pt.upca.vendanzacare.ui.components.TimeChip
+import pt.upca.vendanzacare.ui.components.WarningCardBorder
+import pt.upca.vendanzacare.ui.components.prewarmThumbnail
 import pt.upca.vendanzacare.ui.components.sideStripe
 import pt.upca.vendanzacare.ui.theme.BlueTone
 import pt.upca.vendanzacare.ui.theme.CareTeal
@@ -75,11 +81,11 @@ import pt.upca.vendanzacare.ui.theme.SecondaryText
 import pt.upca.vendanzacare.ui.theme.TealTone
 import pt.upca.vendanzacare.ui.theme.VendanzaBlue
 import pt.upca.vendanzacare.ui.theme.WarningBackground
-import pt.upca.vendanzacare.ui.theme.WarningBorder
 import pt.upca.vendanzacare.ui.theme.WarningText
-import pt.upca.vendanzacare.ui.theme.largeText
 import pt.upca.vendanzacare.ui.util.LocalAppStrings
 import pt.upca.vendanzacare.ui.util.PreviewTheme
+
+private const val LIST_THUMB_DECODE_SIDE = 180
 
 private data class Duplicate(val other: String, val ingredient: String, val displayIngredient: String) {
     /** Avoid repeating the ingredient when the other medication name already starts with it. */
@@ -163,6 +169,14 @@ fun MedicationListViewContent(
     var pendingDelete by remember { mutableStateOf<Medication?>(null) }
     val activeMedications = remember(medications, day) {
         medications.filter { MedicationRules.isActive(it, day) }
+    }
+    val photos = LocalPhotos.current
+    LaunchedEffect(photos, activeMedications) {
+        val uris = activeMedications.mapNotNull { it.photo?.takeIf(String::isNotBlank) }
+        if (uris.isEmpty()) return@LaunchedEffect
+        withContext(Dispatchers.IO) {
+            for (uri in uris) prewarmThumbnail(photos, uri, LIST_THUMB_DECODE_SIDE)
+        }
     }
     val expiredMedications = remember(medications, day) {
         medications.filter { MedicationRules.isExpired(it, day) }
@@ -350,11 +364,24 @@ private fun MedicationCard(
         medication.times.isNotEmpty() -> CareTeal
         else -> SecondaryText
     }
+    val meta = remember(medication.activeIngredient, medication.strength, medication.form) {
+        listOf(medication.activeIngredient, medication.strength, medication.form)
+            .filter(String::isNotBlank).joinToString(" · ")
+    }
+    val warningTitle = remember(duplicates, t) {
+        if (duplicates.isEmpty()) {
+            ""
+        } else {
+            duplicates.map { r ->
+                if (r.nameIncludesIngredient) t.identicalMedication(r.other) else t.sameIngredient(r.other, r.displayIngredient)
+            }.distinct().joinToString(" ")
+        }
+    }
     Surface(
         onClick = onOpen,
         color = Paper,
         shape = MaterialTheme.shapes.large,
-        border = BorderStroke(1.dp, if (duplicates.isNotEmpty()) WarningBorder else DividerColor),
+        border = if (duplicates.isNotEmpty()) WarningCardBorder else DividerBorder,
         modifier = modifier.fillMaxWidth(),
     ) {
         Column(
@@ -364,17 +391,21 @@ private fun MedicationCard(
                 .padding(start = 18.dp, end = 16.dp, top = 16.dp, bottom = 16.dp),
         ) {
             Row(verticalAlignment = Alignment.Top) {
-                if (medication.photo != null) {
-                    MedicationPhoto(uri = medication.photo, modifier = Modifier.size(60.dp))
-                } else if (!largeText()) {
-                    // Hide the placeholder at large text sizes to leave room for the name.
-                    SquareIcon(AppIcons.Pill, tone, size = 48.dp)
+                // Reserve the same space while the thumbnail loads.
+                Box(Modifier.size(56.dp)) {
+                    if (medication.photo != null) {
+                        MedicationPhoto(
+                            uri = medication.photo,
+                            modifier = Modifier.size(56.dp),
+                            decodeSide = LIST_THUMB_DECODE_SIDE,
+                        )
+                    } else {
+                        SquareIcon(AppIcons.Pill, tone, size = 56.dp)
+                    }
                 }
-                if (medication.photo != null || !largeText()) Spacer(Modifier.width(14.dp))
+                Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
                     Text(medication.name, style = MaterialTheme.typography.titleMedium, color = MidnightBlue)
-                    val meta = listOf(medication.activeIngredient, medication.strength, medication.form)
-                        .filter(String::isNotBlank).joinToString(" · ")
                     if (meta.isNotEmpty()) Text(meta, style = MaterialTheme.typography.bodyMedium, color = SecondaryText)
                     if (medication.dose.isNotBlank()) {
                         Text(medication.dose, style = MaterialTheme.typography.titleSmall, color = MidnightBlue)
@@ -441,12 +472,9 @@ private fun MedicationCard(
                 }
             }
 
-            if (duplicates.isNotEmpty()) {
+            if (warningTitle.isNotEmpty()) {
                 Spacer(Modifier.height(12.dp))
-                val warnings = duplicates.map { r ->
-                    if (r.nameIncludesIngredient) t.identicalMedication(r.other) else t.sameIngredient(r.other, r.displayIngredient)
-                }
-                HighlightCard(title = warnings.distinct().joinToString(" "), text = t.overlapAdvice)
+                HighlightCard(title = warningTitle, text = t.overlapAdvice)
             }
         }
     }
@@ -460,11 +488,15 @@ private fun FinishedMedicationCard(
     modifier: Modifier = Modifier,
 ) {
     val t = LocalAppStrings.current
+    val meta = remember(medication.activeIngredient, medication.strength, medication.form) {
+        listOf(medication.activeIngredient, medication.strength, medication.form)
+            .filter(String::isNotBlank).joinToString(" · ")
+    }
     Surface(
         onClick = onOpen,
         color = Paper,
         shape = MaterialTheme.shapes.large,
-        border = BorderStroke(1.dp, WarningBorder),
+        border = WarningCardBorder,
         modifier = modifier.fillMaxWidth(),
     ) {
         Column(
@@ -477,8 +509,6 @@ private fun FinishedMedicationCard(
             Row(verticalAlignment = Alignment.Top) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(medication.name, style = MaterialTheme.typography.titleMedium, color = SecondaryText)
-                    val meta = listOf(medication.activeIngredient, medication.strength, medication.form)
-                        .filter(String::isNotBlank).joinToString(" · ")
                     if (meta.isNotEmpty()) Text(meta, style = MaterialTheme.typography.bodyMedium, color = SecondaryText)
                 }
                 Icon(

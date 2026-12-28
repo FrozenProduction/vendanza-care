@@ -50,6 +50,7 @@ import pt.upca.vendanzacare.ui.components.StatusMessage
 import pt.upca.vendanzacare.ui.components.TimeChip
 import pt.upca.vendanzacare.ui.theme.BlueTone
 import pt.upca.vendanzacare.ui.theme.DividerColor
+import pt.upca.vendanzacare.ui.theme.EmergencyText
 import pt.upca.vendanzacare.ui.theme.MidnightBlue
 import pt.upca.vendanzacare.ui.theme.Paper
 import pt.upca.vendanzacare.ui.theme.SecondaryText
@@ -178,11 +179,15 @@ internal fun EndDatePickerDialog(
             year.toIntOrNull() in currentYear..(currentYear + 10) &&
             MedicationRules.isValidIsoDate(it)
     }
+    val dateInvalid = day.isNotBlank() && month.isNotBlank() && year.length == 4 && validIso == null
 
     AppDialog(t.endDateOptional, onDismiss) {
         EndDateField(t.day, day, 1..31, 2) { day = it }
         EndDateField(t.month, month, 1..12, 2) { month = it }
         EndDateField(t.year, year, currentYear..(currentYear + 10), 4) { year = it }
+        if (dateInvalid) {
+            Text(t.invalidDate, style = MaterialTheme.typography.bodyMedium, color = EmergencyText)
+        }
         PrimaryButton(t.save, { validIso?.let(onPick); onDismiss() }, enabled = validIso != null)
         OutlineButton(t.cancel, onDismiss)
     }

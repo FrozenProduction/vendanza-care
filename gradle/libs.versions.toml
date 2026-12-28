@@ -12,6 +12,7 @@ navigationCompose = "2.10.2"
 iconsCore = "1.7.8"
 coroutines = "1.10.2"
 gson = "2.11.0"
+profileinstaller = "1.4.1"
 
 firebaseBom = "34.1.0"
 googleServices = "4.5.0"
@@ -33,6 +34,7 @@ mlkit-text = { module = "com.google.mlkit:text-recognition", version.ref = "mlki
 zxing-core = { module = "com.google.zxing:core", version.ref = "zxingCore" }
 gson = { group = "com.google.code.gson", name = "gson", version.ref = "gson" }
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
+androidx-profileinstaller = { group = "androidx.profileinstaller", name = "profileinstaller", version.ref = "profileinstaller" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 androidx-junit = { group = "androidx.test.ext", name = "junit", version.ref = "androidxJunit" }
 androidx-test-runner = { group = "androidx.test", name = "runner", version.ref = "androidxTestRunner" }

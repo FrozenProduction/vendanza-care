@@ -14,6 +14,9 @@ interface ContactRepository {
 
     suspend fun delete(userId: String, id: String)
 
+    /** Removes every local Room contact for [userId] without touching cloud records. */
+    suspend fun clearAllLocal(userId: String) = Unit
+
     /** Reconciles the local Room contacts table with a Firestore snapshot for [userId]. */
     suspend fun syncFromCloud(
         userId: String,

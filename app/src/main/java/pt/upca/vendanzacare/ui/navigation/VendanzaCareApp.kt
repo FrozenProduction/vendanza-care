@@ -29,6 +29,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -49,6 +50,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import pt.upca.vendanzacare.domain.CalendarUtils
 import pt.upca.vendanzacare.domain.EmergencyCardFormatter
@@ -154,6 +156,7 @@ private fun UserNavigation(
     val compatibilityState by medication.compatibilityState.collectAsStateWithLifecycle()
     val guestImport by session.guestImport.collectAsStateWithLifecycle()
     val importState by session.importState.collectAsStateWithLifecycle()
+    val accountDeletedNotice by session.accountDeletedNotice.collectAsStateWithLifecycle()
     val strings = stringsFor(state.language)
     var showEmergencyCard by remember { mutableStateOf(false) }
     var showGuestImportDialog by remember { mutableStateOf(false) }
@@ -182,6 +185,7 @@ private fun UserNavigation(
     }
 
     val messages = remember { SnackbarHostState() }
+    val messageScope = rememberCoroutineScope()
     val readError = listOf(contactsState, guideResult)
         .filterIsInstance<ResultWrapper.Error>().firstOrNull()?.reason
     LaunchedEffect(readError) {
@@ -219,16 +223,54 @@ private fun UserNavigation(
             else -> Unit
         }
     }
+    LaunchedEffect(accountDeletedNotice) {
+        if (!accountDeletedNotice) return@LaunchedEffect
+        clearThumbnailCache()
+        session.clearAccountDeletedNotice()
+        messages.showSnackbar(strings.accountDeletedSuccess)
+    }
     val nav = rememberNavController()
     NavDestinationTtsEffect(nav = nav, reader = reader)
 
-    fun switchTab(destination: String) {
-        nav.navigate(destination) {
-            popUpTo(nav.graph.findStartDestination().id) { saveState = true }
-            launchSingleTop = true
-            restoreState = true
+    val switchTab = remember(nav) {
+        { destination: String ->
+            nav.navigate(destination) {
+                popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+                launchSingleTop = true
+                restoreState = true
+            }
         }
     }
+    val openMedicationsTab = remember(switchTab) { { switchTab(Screen.Medications.route) } }
+    val openQuestions = remember(nav) { { nav.navigate(Screen.Questions.route) } }
+    val openNewMedication = remember(nav) { { nav.navigate(Screen.Medication.path(Screen.Medication.NEW_ID)) } }
+    val openContacts = remember(nav) { { nav.navigate(Screen.Contacts.route) } }
+    val openAccount = remember(nav) { { nav.navigate(Screen.Account.route) } }
+    val openGuide = remember(nav) { { id: String -> nav.navigate(Screen.GuideModule.path(id)) } }
+    val openMedication = remember(nav) { { id: String -> nav.navigate(Screen.Medication.path(id)) } }
+    val navigateBack = remember(nav) { { nav.popBackStack(); Unit } }
+    val openEmergencyCard = remember { { showEmergencyCard = true } }
+    val openGuestImport = remember { { showGuestImportDialog = true } }
+    val markDose = remember(medication) {
+        { day: String, ids: List<String>, time: Int, taken: Boolean ->
+            medication.markDose(day, ids, time, taken)
+        }
+    }
+    val saveMedication = remember(medication) { { item: pt.upca.vendanzacare.models.Medication -> medication.save(item) } }
+    val deleteMedication = remember(medication) { { id: String -> medication.delete(id) } }
+    val dismissCompatibility = remember(medication) { { medication.clearCompatibility() } }
+    val saveContact = remember(contactsViewModel) { { item: pt.upca.vendanzacare.models.Contact -> contactsViewModel.save(item) } }
+    val deleteContact = remember(contactsViewModel) { { id: String -> contactsViewModel.delete(id) } }
+    val toggleQuestion = remember(session) { { id: String -> session.toggleQuestion(id) } }
+    val clearQuestions = remember(session) { { session.clearQuestions() } }
+    val importGuestData = remember(session) { { session.importGuestData() } }
+    val clearGuestImportResult = remember(session) { { session.clearGuestImportResult() } }
+    val refreshGuestImport = remember(session) { { session.refreshGuestImport() } }
+    val saveScale = remember(session) { { scale: Float -> session.saveScale(scale) } }
+    val saveLanguage = remember(session) { { lang: String -> session.saveLanguage(lang) } }
+    val saveName = remember(session) { { value: String -> session.saveName(value) } }
+    val saveBirthDate = remember(session) { { value: String -> session.saveBirthDate(value) } }
+    val saveCloudAi = remember(session) { { enabled: Boolean -> session.saveCloudAiEnabled(enabled) } }
 
     VendanzaCareTheme(scale = state.scale) {
         CompositionLocalProvider(
@@ -265,7 +307,7 @@ private fun UserNavigation(
                 containerColor = MaterialTheme.colorScheme.background,
                 snackbarHost = { SnackbarHost(messages) },
                 bottomBar = {
-                    AppBottomBar(nav = nav, strings = strings, onChange = ::switchTab)
+                    AppBottomBar(nav = nav, strings = strings, onChange = switchTab)
                 },
             ) { insets ->
                 // Wait for medication state belonging to the active user before showing the navigation graph.
@@ -298,16 +340,14 @@ private fun UserNavigation(
                         HomeView(
                             medications = medications,
                             name = state.name,
-                            onOpenMedications = { switchTab(Screen.Medications.route) },
-                            onOpenQuestions = { nav.navigate(Screen.Questions.route) },
-                            onAddMedication = { nav.navigate(Screen.Medication.path(Screen.Medication.NEW_ID)) },
-                            onOpenContacts = { nav.navigate(Screen.Contacts.route) },
+                            onOpenMedications = openMedicationsTab,
+                            onOpenQuestions = openQuestions,
+                            onAddMedication = openNewMedication,
+                            onOpenContacts = openContacts,
                             takenDoses = data?.takenDoses.orEmpty(),
                             day = data?.day ?: CalendarUtils.day(),
-                            onMarkDose = { day, ids, time, taken ->
-                                medication.markDose(day, ids, time, taken)
-                            },
-                            onOpenEmergencyCard = { showEmergencyCard = true },
+                            onMarkDose = markDose,
+                            onOpenEmergencyCard = openEmergencyCard,
                         )
                     }
 
@@ -315,9 +355,9 @@ private fun UserNavigation(
                         ContactsView(
                             readContact = contactsViewModel::readPickedContact,
                             contacts = contacts,
-                            onSave = { contactsViewModel.save(it) },
-                            onDelete = { contactsViewModel.delete(it) },
-                            onBack = { nav.popBackStack() },
+                            onSave = saveContact,
+                            onDelete = deleteContact,
+                            onBack = navigateBack,
                             guest = state.guest,
                         )
                     }
@@ -325,42 +365,48 @@ private fun UserNavigation(
                     composable(Screen.Guides.route) {
                         GuidesViewContent(
                             guides = guides?.guides.orEmpty(),
-                            onOpen = { nav.navigate(Screen.GuideModule.path(it)) },
+                            onOpen = openGuide,
                         )
                     }
 
                     composable(Screen.GuideModule.route) { arguments ->
                         val id = arguments.arguments?.getString(ARG_ID).orEmpty()
+                        val subtitlesForVideo = remember(guidesViewModel, state.language) {
+                            { video: pt.upca.vendanzacare.models.GuideVideo ->
+                                guidesViewModel.subtitles(video, state.language)
+                            }
+                        }
                         GuideDetailView(
                             videoPath = guidesViewModel::videoPath,
-                            videoSubtitles = { video -> guidesViewModel.subtitles(video, state.language) },
+                            videoSubtitles = subtitlesForVideo,
                             guide = guides?.guides?.firstOrNull { it.id == id },
-                            onBack = { nav.popBackStack() },
-                            onOpenQuestions = { nav.navigate(Screen.Questions.route) },
+                            onBack = navigateBack,
+                            onOpenQuestions = openQuestions,
                         )
                     }
 
                     composable(Screen.Medications.route) {
+                        val checkCompatibility = remember(medication, state.language, state.cloudAiEnabled) {
+                            { medication.checkCompatibility(state.language, state.cloudAiEnabled) }
+                        }
                         MedicationListView(
                             medications = medications,
                             overlaps = data?.overlaps.orEmpty(),
                             name = state.name,
                             dateOfBirth = state.dateOfBirth,
-                            onAdd = { nav.navigate(Screen.Medication.path(Screen.Medication.NEW_ID)) },
-                            onOpen = { nav.navigate(Screen.Medication.path(it)) },
-                            onDelete = { medication.delete(it) },
+                            onAdd = openNewMedication,
+                            onOpen = openMedication,
+                            onDelete = deleteMedication,
                             day = data?.day ?: CalendarUtils.day(),
                             guest = state.guest,
                             takenLast7Days = data?.takenLast7Days.orEmpty(),
                             compatibilityState = compatibilityState,
-                            onCheckCompatibility = {
-                                medication.checkCompatibility(state.language, state.cloudAiEnabled)
-                            },
-                            onDismissCompatibility = { medication.clearCompatibility() },
-                            onOpenEmergencyCard = { showEmergencyCard = true },
+                            onCheckCompatibility = checkCompatibility,
+                            onDismissCompatibility = dismissCompatibility,
+                            onOpenEmergencyCard = openEmergencyCard,
                             guestMedicationCount = guestImport.medicationCount,
                             importingGuest = importState is ResultWrapper.Loading,
-                            onRequestGuestImport = { showGuestImportDialog = true },
+                            onRequestGuestImport = openGuestImport,
                         )
                     }
 
@@ -368,9 +414,9 @@ private fun UserNavigation(
                         val id = arguments.arguments?.getString(ARG_ID).orEmpty()
                         MedicationDetailView(
                             medication = if (id == Screen.Medication.NEW_ID) null else medications.firstOrNull { it.id == id },
-                            onSave = { medication.save(it) },
-                            onDelete = { medication.delete(it) },
-                            onBack = { nav.popBackStack() },
+                            onSave = saveMedication,
+                            onDelete = deleteMedication,
+                            onBack = navigateBack,
                             cloudAiEnabled = state.cloudAiEnabled,
                         )
                     }
@@ -379,19 +425,23 @@ private fun UserNavigation(
                         QuestionsView(
                             questions = guides?.questions.orEmpty(),
                             selected = state.selected,
-                            onToggle = { id -> session.toggleQuestion(id) },
-                            onClear = { session.clearQuestions() },
-                            onBack = { nav.popBackStack() },
+                            onToggle = toggleQuestion,
+                            onClear = clearQuestions,
+                            onBack = navigateBack,
                         )
                     }
 
                     composable(Screen.Account.route) {
                         AccountView(
-                            onBack = { nav.popBackStack() },
+                            onBack = navigateBack,
                             guestImport = guestImport,
                             importState = importState,
-                            onImportGuestData = { session.importGuestData() },
-                            onClearImportResult = { session.clearGuestImportResult() },
+                            onImportGuestData = importGuestData,
+                            onClearImportResult = clearGuestImportResult,
+                            onRefreshGuestImport = refreshGuestImport,
+                            onDeleteAllDataSuccess = {
+                                messageScope.launch { messages.showSnackbar(strings.deleteAllDataSuccess) }
+                            },
                         )
                     }
 
@@ -399,19 +449,19 @@ private fun UserNavigation(
                         SettingsView(
                             guest = state.guest,
                             email = state.email,
-                            onOpenAccount = { nav.navigate(Screen.Account.route) },
+                            onOpenAccount = openAccount,
                             scale = state.scale,
-                            onScaleChange = { session.saveScale(it) },
+                            onScaleChange = saveScale,
                             language = state.language,
-                            onLanguageChange = { session.saveLanguage(it) },
+                            onLanguageChange = saveLanguage,
                             name = state.name,
-                            onNameChange = { session.saveName(it) },
+                            onNameChange = saveName,
                             dateOfBirth = state.dateOfBirth,
-                            onBirthDateChange = { session.saveBirthDate(it) },
+                            onBirthDateChange = saveBirthDate,
                             cloudAiEnabled = state.cloudAiEnabled,
-                            onCloudAiChange = { session.saveCloudAiEnabled(it) },
+                            onCloudAiChange = saveCloudAi,
                             guestImport = guestImport,
-                            onRequestGuestImport = { showGuestImportDialog = true },
+                            onRequestGuestImport = openGuestImport,
                         )
                     }
                 }

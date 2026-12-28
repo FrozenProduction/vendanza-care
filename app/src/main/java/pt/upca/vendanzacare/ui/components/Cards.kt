@@ -55,6 +55,9 @@ val PageMargin = 20.dp
 /** Default minimum touch target for interactive controls. */
 val TouchTarget = 56.dp
 
+internal val DividerBorder = BorderStroke(1.dp, DividerColor)
+internal val WarningCardBorder = BorderStroke(1.dp, WarningBorder)
+
 /** A card with an optional click action and a thin border on white surfaces. */
 @Composable
 fun AppCard(
@@ -64,21 +67,26 @@ fun AppCard(
     padding: PaddingValues = PaddingValues(18.dp),
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val borderColor = if (color == Paper) BorderStroke(1.dp, DividerColor) else null
+    val borderColor = if (color == Paper) DividerBorder else null
     val body: @Composable () -> Unit = { Column(Modifier.padding(padding), content = content) }
     if (onClick != null) {
-        // Scale the card down while pressed.
+        // Scale the card down while pressed without allocating a render layer while idle.
         val interaction = remember { MutableInteractionSource() }
         val pressed by interaction.collectIsPressedAsState()
         val scale by animateFloatAsState(if (pressed) 0.985f else 1f, label = "cardScale")
+        val scaleModifier = if (scale != 1f) {
+            Modifier.graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+        } else {
+            Modifier
+        }
         Surface(
             onClick = onClick,
             interactionSource = interaction,
             modifier = modifier
-                .graphicsLayer {
-                    scaleX = scale
-                    scaleY = scale
-                }
+                .then(scaleModifier)
                 .fillMaxWidth(),
             shape = MaterialTheme.shapes.large,
             color = color,
@@ -103,11 +111,14 @@ fun GroupedCard(
     borderColor: Color = DividerColor,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val border = remember(borderColor) {
+        if (borderColor == DividerColor) DividerBorder else BorderStroke(1.dp, borderColor)
+    }
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
         color = color,
-        border = BorderStroke(1.dp, borderColor),
+        border = border,
     ) {
         Column(content = content)
     }
@@ -178,7 +189,7 @@ fun HighlightCard(
         modifier = modifier.fillMaxWidth(),
         color = WarningBackground,
         shape = form,
-        border = BorderStroke(1.dp, WarningBorder),
+        border = WarningCardBorder,
     ) {
         Row(
             Modifier

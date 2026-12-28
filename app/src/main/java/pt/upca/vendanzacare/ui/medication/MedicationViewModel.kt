@@ -161,7 +161,14 @@ class MedicationViewModel internal constructor(
         clearCompatibility()
         viewModelScope.launch {
             try {
-                withContext(ioDispatcher) { medications.delete(uid, id) }
+                val existing = withContext(ioDispatcher) {
+                    val found = medications.findById(uid, id)
+                    medications.delete(uid, id)
+                    found
+                }
+                if (uid == auth.account.value.uid) {
+                    existing?.times?.forEach { reminders.dismissNotification(id, it) }
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {

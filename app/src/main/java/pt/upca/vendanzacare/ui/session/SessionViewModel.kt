@@ -22,6 +22,7 @@ import pt.upca.vendanzacare.models.GUEST_UID
 import pt.upca.vendanzacare.models.GuestImportResult
 import pt.upca.vendanzacare.models.GuestImportSummary
 import pt.upca.vendanzacare.models.UiError
+import pt.upca.vendanzacare.repositories.AccountDataManager
 import pt.upca.vendanzacare.repositories.AuthRepository
 import pt.upca.vendanzacare.repositories.CloudSyncCoordinator
 import pt.upca.vendanzacare.repositories.GuestDataImporter
@@ -37,6 +38,7 @@ class SessionViewModel @Inject constructor(
     private val preferences: PreferencesRepository,
     private val sync: CloudSyncCoordinator,
     private val guestImporter: GuestDataImporter,
+    private val accountData: AccountDataManager,
     val qrCodeEncoder: QrCodeEncoder,
 ) : ViewModel() {
 
@@ -61,6 +63,9 @@ class SessionViewModel @Inject constructor(
 
     private val _importState = MutableStateFlow<ResultWrapper<GuestImportResult>?>(null)
     val importState: StateFlow<ResultWrapper<GuestImportResult>?> = _importState.asStateFlow()
+
+    private val _accountDeletedNotice = MutableStateFlow(false)
+    val accountDeletedNotice: StateFlow<Boolean> = _accountDeletedNotice.asStateFlow()
 
     private val retryTrigger = MutableStateFlow(0)
 
@@ -99,6 +104,15 @@ class SessionViewModel @Inject constructor(
                 refreshCurrentPreferences(syncedUid)
             }
         }
+        viewModelScope.launch {
+            accountData.accountDeleted.collect {
+                _accountDeletedNotice.value = true
+            }
+        }
+    }
+
+    fun clearAccountDeletedNotice() {
+        _accountDeletedNotice.value = false
     }
 
     fun retry() {

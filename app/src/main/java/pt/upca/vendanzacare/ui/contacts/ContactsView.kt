@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -41,9 +42,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
@@ -56,6 +60,7 @@ import pt.upca.vendanzacare.models.NationalContacts
 import pt.upca.vendanzacare.ui.components.AppDialog
 import pt.upca.vendanzacare.ui.components.AppIcons
 import pt.upca.vendanzacare.ui.components.CircleIcon
+import pt.upca.vendanzacare.ui.components.DividerBorder
 import pt.upca.vendanzacare.ui.components.GroupedCard
 import pt.upca.vendanzacare.ui.components.Header
 import pt.upca.vendanzacare.ui.components.HighlightCard
@@ -85,6 +90,8 @@ import pt.upca.vendanzacare.ui.util.LocalAppStrings
 import pt.upca.vendanzacare.ui.util.PreviewTheme
 import pt.upca.vendanzacare.ui.util.openDialer
 
+private val EmergencyCardBorder = BorderStroke(1.5.dp, EmergencyBorder)
+
 @Composable
 fun ContactsView(
     contacts: List<Contact>,
@@ -94,7 +101,9 @@ fun ContactsView(
     onBack: () -> Unit,
     guest: Boolean = true,
 ) {
+    val t = LocalAppStrings.current
     var editing by remember { mutableStateOf<Contact?>(null) }
+    var pendingDelete by remember { mutableStateOf<Contact?>(null) }
     var pickerUnavailable by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
@@ -122,11 +131,25 @@ fun ContactsView(
                 editing = null
             },
             onDelete = {
-                onDelete(initial.id)
                 editing = null
+                pendingDelete = initial
             },
             onClose = { editing = null },
         )
+    }
+    pendingDelete?.let { contact ->
+        AppDialog(t.deletionTitleFor(contact.name), { pendingDelete = null }) {
+            Text(t.deleteContactText, style = MaterialTheme.typography.bodyLarge)
+            PrimaryButton(
+                text = t.delete,
+                onClick = {
+                    pendingDelete = null
+                    onDelete(contact.id)
+                },
+                background = EmergencyText,
+            )
+            OutlineButton(t.cancel, { pendingDelete = null })
+        }
     }
 }
 
@@ -140,30 +163,32 @@ fun ContactsViewContent(
     onPick: () -> Unit,
 ) {
     val t = LocalAppStrings.current
+    val listenText = remember(t, contacts) {
+        (listOf(
+            t.contactsIntro, t.emergency, NationalContacts.EMERGENCY_112, t.callSns24, t.poisonCentre,
+            NationalContacts.POISON_CENTRE_DISPLAY,
+        ) + contacts.flatMap { listOf(it.name, it.number) }).joinToString(". ")
+    }
     Column(Modifier.fillMaxSize()) {
         LazyColumn(
             modifier = Modifier.fillMaxWidth(),
             contentPadding = PaddingValues(start = PageMargin, end = PageMargin, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item {
+            item(key = "header", contentType = "header") {
                 Header(t.emergencyContacts, onBack, horizontalInset = 0.dp) {
-                    ListenButton(
-                        (listOf(
-                            t.contactsIntro, t.emergency, NationalContacts.EMERGENCY_112, t.callSns24, t.poisonCentre,
-                            NationalContacts.POISON_CENTRE_DISPLAY,
-                        ) + contacts.flatMap { listOf(it.name, it.number) }).joinToString(". "),
-                        "contactos",
-                    )
+                    ListenButton(listenText, "contactos")
                 }
                 Text(t.contactsIntro, style = MaterialTheme.typography.bodyMedium, color = SecondaryText)
             }
 
             // Show the emergency number before other contacts.
-            item { EmergencyCard(Modifier.padding(top = 8.dp)) }
+            item(key = "emergency-112", contentType = "emergency") { EmergencyCard(Modifier.padding(top = 8.dp)) }
 
-            item { SectionTitle(t.nationalNumbers, Modifier.padding(top = 12.dp)) }
-            item {
+            item(key = "national-title", contentType = "section-header") {
+                SectionTitle(t.nationalNumbers, Modifier.padding(top = 12.dp))
+            }
+            item(key = "national-group", contentType = "contacts-group") {
                 GroupedCard {
                     ContactRow(
                         title = t.sns24,
@@ -185,11 +210,15 @@ fun ContactsViewContent(
                 }
             }
 
-            item { SectionTitle(t.myContacts, Modifier.padding(top = 12.dp)) }
+            item(key = "personal-title", contentType = "section-header") {
+                SectionTitle(t.myContacts, Modifier.padding(top = 12.dp))
+            }
             if (contacts.isEmpty()) {
-                item { Text(t.emptyContacts, style = MaterialTheme.typography.bodyLarge, color = SecondaryText) }
+                item(key = "personal-empty", contentType = "empty") {
+                    Text(t.emptyContacts, style = MaterialTheme.typography.bodyLarge, color = SecondaryText)
+                }
             } else {
-                item {
+                item(key = "personal-group", contentType = "contacts-group") {
                     GroupedCard {
                         contacts.forEachIndexed { index, c ->
                             if (index > 0) HorizontalDivider(color = DividerColor)
@@ -206,9 +235,9 @@ fun ContactsViewContent(
                 }
             }
             if (pickerUnavailable) {
-                item { HighlightCard(t.noContacts) }
+                item(key = "picker-warning", contentType = "warning") { HighlightCard(t.noContacts) }
             }
-            item {
+            item(key = "actions", contentType = "actions") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
                     PrimaryButton(
                         text = t.addContact,
@@ -222,10 +251,11 @@ fun ContactsViewContent(
                     )
                 }
             }
-            item { PrivacyNote(if (guest) t.contactsOnPhoneOnly else t.contactsSyncedInCloud) }
+            item(key = "privacy", contentType = "privacy") {
+                PrivacyNote(if (guest) t.contactsOnPhoneOnly else t.contactsSyncedInCloud)
+            }
         }
     }
-
 }
 
 /** Both the emergency card and its phone button open the dialer with 112 selected. */
@@ -239,7 +269,7 @@ private fun EmergencyCard(modifier: Modifier = Modifier) {
         modifier = modifier.fillMaxWidth(),
         shape = form,
         color = EmergencyBackground,
-        border = BorderStroke(1.5.dp, EmergencyBorder),
+        border = EmergencyCardBorder,
     ) {
         Row(
             Modifier
@@ -317,11 +347,19 @@ private fun ContactDialog(
     onClose: () -> Unit,
 ) {
     val t = LocalAppStrings.current
+    val focusManager = LocalFocusManager.current
     val isNew = initial.id.isBlank()
     var name by remember { mutableStateOf(initial.name) }
     var number by remember { mutableStateOf(initial.number) }
     var showError by remember { mutableStateOf(false) }
     val colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = VendanzaBlue, focusedLabelColor = VendanzaBlue)
+    val submitContact = {
+        if (MedicationRules.isValidNumber(number)) {
+            onSave(initial.copy(name = name.trim().ifBlank { number.trim() }, number = number.trim()))
+        } else {
+            showError = true
+        }
+    }
 
     AppDialog(if (isNew) t.newContact else t.editContact, onClose) {
         if (isNew) {
@@ -334,7 +372,7 @@ private fun ContactDialog(
                         shape = MaterialTheme.shapes.small,
                         color = if (chosen) TealTone.ink else Paper,
                         contentColor = if (chosen) Paper else MidnightBlue,
-                        border = if (chosen) null else BorderStroke(1.dp, DividerColor),
+                        border = if (chosen) null else DividerBorder,
                     ) {
                         Box(
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
@@ -354,7 +392,13 @@ private fun ContactDialog(
             singleLine = true,
             textStyle = MaterialTheme.typography.bodyLarge,
             shape = MaterialTheme.shapes.small,
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+            keyboardOptions = KeyboardOptions(
+                capitalization = KeyboardCapitalization.Sentences,
+                imeAction = ImeAction.Next,
+            ),
+            keyboardActions = KeyboardActions(
+                onNext = { focusManager.moveFocus(FocusDirection.Down) },
+            ),
             colors = colors,
             modifier = Modifier.fillMaxWidth(),
         )
@@ -370,7 +414,16 @@ private fun ContactDialog(
             singleLine = true,
             textStyle = MaterialTheme.typography.titleMedium,
             shape = MaterialTheme.shapes.small,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Phone,
+                imeAction = ImeAction.Done,
+            ),
+            keyboardActions = KeyboardActions(
+                onDone = {
+                    focusManager.clearFocus()
+                    submitContact()
+                },
+            ),
             colors = colors,
             modifier = Modifier.fillMaxWidth(),
         )
@@ -379,11 +432,7 @@ private fun ContactDialog(
                 Text(t.deleteContact, color = EmergencyText, style = MaterialTheme.typography.labelLarge)
             }
         }
-        PrimaryButton(t.save, {
-            if (MedicationRules.isValidNumber(number)) {
-                onSave(initial.copy(name = name.trim().ifBlank { number.trim() }, number = number.trim()))
-            } else showError = true
-        })
+        PrimaryButton(t.save, submitContact)
         OutlineButton(t.cancel, onClose)
     }
 }

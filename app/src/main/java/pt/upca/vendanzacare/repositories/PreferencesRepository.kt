@@ -24,6 +24,8 @@ interface PreferencesRepository {
 
     fun hasGuestSettingsImported(userId: String): Boolean = false
     fun markGuestSettingsImported(userId: String) = Unit
+    fun clearGuestSettingsImported(userId: String) = Unit
+    fun clearAll(userId: String) = Unit
 
     fun hasCustomPreferences(userId: String): Boolean =
         textScale(userId) != NORMAL_TEXT_SCALE ||

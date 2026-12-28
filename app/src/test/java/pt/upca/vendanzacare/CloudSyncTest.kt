@@ -21,6 +21,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import pt.upca.vendanzacare.database.ContactDao
 import pt.upca.vendanzacare.database.ContactEntity
+import pt.upca.vendanzacare.database.DoseDao
+import pt.upca.vendanzacare.database.DoseEntity
 import pt.upca.vendanzacare.database.MedicationDao
 import pt.upca.vendanzacare.database.MedicationEntity
 import pt.upca.vendanzacare.database.VendanzaDatabase
@@ -40,6 +42,7 @@ import pt.upca.vendanzacare.repositories.MedicationRepository
 import pt.upca.vendanzacare.repositories.PhotoRepository
 import pt.upca.vendanzacare.repositories.PreferencesRepository
 import pt.upca.vendanzacare.repositories.RoomContactRepository
+import pt.upca.vendanzacare.repositories.RoomDoseRepository
 import pt.upca.vendanzacare.repositories.RoomMedicationRepository
 import pt.upca.vendanzacare.domain.LARGE_TEXT_SCALE
 import pt.upca.vendanzacare.domain.MAX_TEXT_SCALE
@@ -294,6 +297,44 @@ class CloudSyncTest {
         assertTrue(contactDao.list(uid).isEmpty())
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun roomDoseRepositoryProtectsInFlightMarksAndReconcilesRemoteDeletions() = runTest {
+        val doseDao = InMemoryDoseDao()
+        val doseGate = CompletableDeferred<Unit>()
+        val cloud = SuspendingCloudGateway(
+            medGate = CompletableDeferred(Unit),
+            contactGate = CompletableDeferred(Unit),
+            doseGate = doseGate,
+        )
+        val doseRepo = RoomDoseRepository(doseDao, {}, cloud)
+        val uid = "uid-doses"
+        val day = "2026-12-28"
+        val cutoff = "2026-12-14"
+
+        // Seed an existing local dose from an earlier sync.
+        doseDao.mark(DoseEntity(uid, day, "m1@480", "m1", 480, taken = true))
+        doseDao.mark(DoseEntity(GUEST_UID, day, "g1@480", "g1", 480, taken = true))
+
+        // Start an in-flight mark whose cloud write stays suspended.
+        val markJob = launch { doseRepo.mark(uid, day, listOf("m2@1200"), taken = true) }
+        runCurrent()
+        assertTrue("m2@1200" in doseRepo.takenDoses(uid, day))
+
+        // Concurrent snapshot lacking m2@1200 and m1@480 removes stale m1@480 but preserves in-flight m2@1200.
+        doseRepo.syncFromCloud(uid, cutoff, emptyList(), allowUploadWhenRemoteEmpty = false)
+        assertEquals(setOf("m2@1200"), doseRepo.takenDoses(uid, day))
+
+        // Finish cloud write; next empty remote snapshot reconciles deletion of m2@1200 too.
+        doseGate.complete(Unit)
+        markJob.join()
+        doseRepo.syncFromCloud(uid, cutoff, emptyList(), allowUploadWhenRemoteEmpty = false)
+        assertTrue(doseRepo.takenDoses(uid, day).isEmpty())
+
+        // Guest dose stays completely untouched.
+        assertEquals(setOf("g1@480"), doseRepo.takenDoses(GUEST_UID, day))
+    }
+
     private class InMemoryMedicationDao : MedicationDao {
         private val items = MutableStateFlow<List<MedicationEntity>>(emptyList())
         override fun observe(userId: String): Flow<List<MedicationEntity>> =
@@ -306,6 +347,9 @@ class CloudSyncTest {
         }
         override suspend fun delete(userId: String, id: String) {
             items.value = items.value.filterNot { it.userId == userId && it.id == id }
+        }
+        override suspend fun clearAll(userId: String) {
+            items.value = items.value.filterNot { it.userId == userId }
         }
         override suspend fun count(userId: String) = list(userId).size
     }
@@ -417,11 +461,42 @@ class CloudSyncTest {
         override suspend fun delete(userId: String, id: String) {
             items.value = items.value.filterNot { it.userId == userId && it.id == id }
         }
+        override suspend fun clearAll(userId: String) {
+            items.value = items.value.filterNot { it.userId == userId }
+        }
+    }
+
+    private class InMemoryDoseDao : DoseDao {
+        private val items = MutableStateFlow<List<DoseEntity>>(emptyList())
+        override fun observe(userId: String, day: String): Flow<List<String>> =
+            items.map { list -> list.filter { it.userId == userId && it.day == day && it.taken }.map { it.key } }
+        override suspend fun takenDoses(userId: String, day: String): List<String> =
+            items.value.filter { it.userId == userId && it.day == day && it.taken }.map { it.key }
+        override fun observeFrom(userId: String, cutoff: String): Flow<List<DoseEntity>> =
+            items.map { list -> list.filter { it.userId == userId && it.day >= cutoff && it.taken } }
+        override suspend fun listFrom(userId: String, cutoff: String): List<DoseEntity> =
+            items.value.filter { it.userId == userId && it.day >= cutoff && it.taken }
+        override suspend fun mark(scheduledDose: DoseEntity) {
+            items.value = items.value.filterNot {
+                it.userId == scheduledDose.userId && it.day == scheduledDose.day && it.key == scheduledDose.key
+            } + scheduledDose
+        }
+        override suspend fun unmark(userId: String, day: String, keys: List<String>) {
+            val remove = keys.toSet()
+            items.value = items.value.filterNot { it.userId == userId && it.day == day && it.key in remove }
+        }
+        override suspend fun deleteBefore(userId: String, cutoff: String) {
+            items.value = items.value.filterNot { it.userId == userId && it.day < cutoff }
+        }
+        override suspend fun clearAll(userId: String) {
+            items.value = items.value.filterNot { it.userId == userId }
+        }
     }
 
     private class SuspendingCloudGateway(
         private val medGate: CompletableDeferred<Unit>,
         private val contactGate: CompletableDeferred<Unit>,
+        private val doseGate: CompletableDeferred<Unit> = CompletableDeferred(Unit),
     ) : CloudSyncGateway {
         override val enabled = true
         override fun observePreferences(userId: String) = flowOf<CloudPreferences>()
@@ -432,7 +507,9 @@ class CloudSyncTest {
         }
         override suspend fun deleteMedication(userId: String, medicationId: String) = Unit
         override fun observeDoses(userId: String, cutoffDay: String) = flowOf(emptyList<CloudDose>())
-        override suspend fun upsertDose(userId: String, dose: CloudDose) = Unit
+        override suspend fun upsertDose(userId: String, dose: CloudDose) {
+            doseGate.await()
+        }
         override suspend fun deleteDose(userId: String, day: String, doseKey: String) = Unit
         override fun observeContacts(userId: String) = flowOf(emptyList<CloudContact>())
         override suspend fun upsertContact(userId: String, contact: CloudContact) {

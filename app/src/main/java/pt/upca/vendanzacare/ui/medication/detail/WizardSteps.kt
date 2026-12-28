@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import pt.upca.vendanzacare.ui.components.AppIcons
 import pt.upca.vendanzacare.ui.components.OutlineButton
 import pt.upca.vendanzacare.ui.components.PrimaryButton
+import pt.upca.vendanzacare.ui.components.SecondaryButton
 import pt.upca.vendanzacare.ui.components.StatusMessage
 import pt.upca.vendanzacare.ui.theme.DividerColor
 import pt.upca.vendanzacare.ui.theme.EmergencyText
@@ -142,6 +143,7 @@ internal fun DetailsWizardStep(
     onStrength: (String) -> Unit,
     onForm: (String) -> Unit,
     onNote: (String) -> Unit,
+    onSave: () -> Unit,
     onNext: () -> Unit,
     onPrevious: () -> Unit,
     onRequestDelete: () -> Unit,
@@ -179,23 +181,22 @@ internal fun DetailsWizardStep(
         Text(state.error, style = MaterialTheme.typography.bodyLarge, color = EmergencyText)
     }
 
-    PrimaryButton(enabled = !state.busy, text = t.nextStep, arrow = true, onClick = onNext)
-
-    if (!state.editMode) {
-        OutlineButton(
-            text = t.previousStep,
-            onClick = onPrevious,
-            icon = AppIcons.Back,
-            color = SecondaryText,
-        )
-    }
-
     if (state.editMode) {
+        PrimaryButton(enabled = !state.busy, text = t.save, icon = AppIcons.Check, onClick = onSave)
+        SecondaryButton(enabled = !state.busy, text = t.nextStep, arrow = true, onClick = onNext)
         OutlineButton(
             text = t.deleteMedication,
             onClick = onRequestDelete,
             icon = AppIcons.Trash,
             color = EmergencyText,
+        )
+    } else {
+        PrimaryButton(enabled = !state.busy, text = t.nextStep, arrow = true, onClick = onNext)
+        OutlineButton(
+            text = t.previousStep,
+            onClick = onPrevious,
+            icon = AppIcons.Back,
+            color = SecondaryText,
         )
     }
 }
@@ -327,11 +328,11 @@ private fun WizardStepPill(
     ) {
         Box(
             contentAlignment = Alignment.Center,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp),
         ) {
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelLarge,
+                style = MaterialTheme.typography.labelMedium,
                 textAlign = TextAlign.Center,
                 maxLines = if (singleLine) 1 else Int.MAX_VALUE,
                 overflow = TextOverflow.Ellipsis,

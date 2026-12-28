@@ -14,7 +14,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -25,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
@@ -53,6 +56,10 @@ import pt.upca.vendanzacare.ui.theme.largeText
 import pt.upca.vendanzacare.ui.util.LocalAppStrings
 import pt.upca.vendanzacare.ui.util.LocalTtsReader
 import pt.upca.vendanzacare.ui.util.PreviewTheme
+
+private val TopSectionShape = RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp)
+private val BottomSectionShape = RoundedCornerShape(bottomStart = 14.dp, bottomEnd = 14.dp)
+private val SingleSectionShape = RoundedCornerShape(14.dp)
 
 /** Local guide, with chapter audio and an optional captioned video. */
 @Composable
@@ -104,16 +111,17 @@ fun GuideDetailViewContent(
     }
 
     val tone = guideTone(guide.icon)
+    val sectionCount = guide.sections.size
 
     LazyColumn(
         modifier = Modifier.fillMaxWidth(),
         contentPadding = PaddingValues(bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(0.dp),
     ) {
-        item { GuideCover(guide, tone, onBack) }
+        item(key = "cover", contentType = "cover") { GuideCover(guide, tone, onBack) }
 
         if (guide.video != null) {
-            item {
+            item(key = "video", contentType = "video") {
                 GuideVideoPlayer(
                     path = videoUri,
                     subtitles = subtitles,
@@ -122,29 +130,46 @@ fun GuideDetailViewContent(
             }
         }
 
-        // Keep all sections on one reading surface.
-        item {
+        // Virtualize sections while preserving one continuous rounded reading surface.
+        itemsIndexed(
+            items = guide.sections,
+            key = { i, _ -> "sec-$i" },
+            contentType = { _, _ -> "section" },
+        ) { i, section ->
+            val shape = when {
+                sectionCount == 1 -> SingleSectionShape
+                i == 0 -> TopSectionShape
+                i == sectionCount - 1 -> BottomSectionShape
+                else -> RectangleShape
+            }
             Column(
                 Modifier
-                    .padding(start = PageMargin, end = PageMargin, top = 16.dp)
-                    .clip(MaterialTheme.shapes.large)
+                    .padding(
+                        start = PageMargin,
+                        end = PageMargin,
+                        top = if (i == 0) 16.dp else 0.dp,
+                    )
+                    .clip(shape)
                     .background(Paper),
             ) {
-                guide.sections.forEachIndexed { i, section ->
-                    if (i > 0) HorizontalDivider(color = DividerColor, modifier = Modifier.padding(horizontal = PageMargin))
-                    SectionView(
-                        number = i + 1,
-                        section = section,
-                        key = "${guide.id}-$i",
-                        tone = tone,
-                        modifier = Modifier.padding(horizontal = PageMargin, vertical = 20.dp),
+                if (i > 0) {
+                    HorizontalDivider(
+                        color = DividerColor,
+                        modifier = Modifier.padding(horizontal = PageMargin),
                     )
                 }
+                SectionView(
+                    number = i + 1,
+                    section = section,
+                    key = "${guide.id}-$i",
+                    tone = tone,
+                    modifier = Modifier.padding(horizontal = PageMargin, vertical = 20.dp),
+                )
             }
         }
 
         if (guide.action == "perguntas") {
-            item {
+            item(key = "questions-cta", contentType = "cta") {
                 PrimaryButton(
                     text = t.chooseQuestions,
                     onClick = onOpenQuestions,
@@ -161,6 +186,7 @@ fun GuideDetailViewContent(
 @Composable
 private fun GuideCover(guide: GuideModule, tone: Tone, onBack: () -> Unit) {
     val t = LocalAppStrings.current
+    val fullGuideText = remember(guide) { guideText(guide) }
     Column(Modifier.fillMaxWidth().background(tone.background)) {
         Column(Modifier.fillMaxWidth().padding(horizontal = PageMargin, vertical = 14.dp)) {
             Row(
@@ -169,7 +195,7 @@ private fun GuideCover(guide: GuideModule, tone: Tone, onBack: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 RoundButton(AppIcons.Back, t.back, onBack)
-                ListenButton(guideText(guide), "${guide.id}-tudo", tone = tone, onTinted = true)
+                ListenButton(fullGuideText, "${guide.id}-tudo", tone = tone, onTinted = true)
             }
             Spacer(Modifier.height(14.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -195,6 +221,7 @@ private fun GuideCover(guide: GuideModule, tone: Tone, onBack: () -> Unit) {
 /** A numbered guide section with a high-contrast chapter marker. */
 @Composable
 private fun SectionView(number: Int, section: GuideSection, key: String, tone: Tone, modifier: Modifier = Modifier) {
+    val speech = remember(section) { spokenText(section) }
     Column(modifier) {
         Row(verticalAlignment = Alignment.Top) {
             Box(
@@ -243,8 +270,16 @@ private fun SectionView(number: Int, section: GuideSection, key: String, tone: T
             }
         }
 
-        Spacer(Modifier.height(16.dp))
-        ListenButton(text = spokenText(section), key = key, tone = tone)
+        Spacer(Modifier.height(14.dp))
+        HorizontalDivider(color = DividerColor.copy(alpha = 0.65f))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 6.dp),
+            horizontalArrangement = Arrangement.End,
+        ) {
+            ListenButton(text = speech, key = key, tone = tone)
+        }
     }
 }
 

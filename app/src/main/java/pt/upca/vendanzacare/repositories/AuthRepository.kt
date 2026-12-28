@@ -11,4 +11,8 @@ interface AuthRepository {
     fun register(email: String, password: String, name: String, dateOfBirth: String): Flow<ResultWrapper<Unit>>
     fun saveProfile(name: String, dateOfBirth: String): Flow<ResultWrapper<Unit>>
     fun signOut()
+    suspend fun deleteAccount(
+        password: String,
+        onDeleteData: suspend (uid: String) -> Unit,
+    ): ResultWrapper<Unit> = ResultWrapper.Error(pt.upca.vendanzacare.models.UiError.ACCOUNTS_UNAVAILABLE)
 }

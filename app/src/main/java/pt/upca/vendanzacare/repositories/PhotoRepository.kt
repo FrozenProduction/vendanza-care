@@ -10,6 +10,7 @@ interface PhotoRepository {
     fun confirm(photo: String): String?
     fun copyPhotoFromGuest(sourcePhoto: String): String? = null
     fun deleteOwned(photo: String?)
+    fun deleteAll() = Unit
     fun clear(inUse: Collection<String?>)
     fun thumbnail(photo: String?, side: Int): Bitmap?
     fun encodeThumbnailBase64(photo: String?): String? = null

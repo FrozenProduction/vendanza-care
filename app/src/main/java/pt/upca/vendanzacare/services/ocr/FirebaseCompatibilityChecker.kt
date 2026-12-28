@@ -95,7 +95,7 @@ STRICT CLINICAL SAFETY RULES:
 4. Write every title and detail in the requested language:
    - For European Portuguese (PT-PT): warm, respectful, plain 3rd-person formal Portuguese (zero Brazilian Portuguese).
    - For English: clear, accessible plain English.
-5. Always frame recommendations as questions to confirm with a doctor or pharmacist.
+5. End each note with a brief, calm declarative reminder to confirm with a doctor or pharmacist before making any changes (never end with a question to the user, because this screen is an informational notice with only a Close button).
 6. Return strictly valid JSON matching the schema with no markdown or extra text.
 """
     }

@@ -59,6 +59,14 @@ class SharedPreferencesRepository(private val context: Context) : PreferencesRep
         prefs(userId).edit().putBoolean(GUEST_IMPORTED_KEY, true).apply()
     }
 
+    override fun clearGuestSettingsImported(userId: String) {
+        prefs(userId).edit().remove(GUEST_IMPORTED_KEY).apply()
+    }
+
+    override fun clearAll(userId: String) {
+        prefs(userId).edit().clear().commit()
+    }
+
     private companion object {
         const val FILE_NAME = "vendanzacare_prefs"
         const val SCALE_KEY = "escala_texto"

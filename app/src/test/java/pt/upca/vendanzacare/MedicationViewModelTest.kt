@@ -12,6 +12,7 @@ import pt.upca.vendanzacare.models.Account
 import pt.upca.vendanzacare.models.GUEST_UID
 import pt.upca.vendanzacare.models.Medication
 import pt.upca.vendanzacare.models.UiError
+import pt.upca.vendanzacare.repositories.AccountDataManager
 import pt.upca.vendanzacare.repositories.AuthRepository
 import pt.upca.vendanzacare.repositories.DoseRepository
 import pt.upca.vendanzacare.repositories.MedicationRepository
@@ -74,7 +75,7 @@ class MedicationViewModelTest {
     @Test fun accountViewModelPublishesOfflineError() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         try {
-            val model = AccountViewModel(AppModule.provideAuthRepository(null, null))
+            val model = AccountViewModel(AppModule.provideAuthRepository(null, null), NoOpAccountDataManager)
             model.signIn("sample@example.org", "example")
             runCurrent()
             assertEquals(ResultWrapper.Error(UiError.ACCOUNTS_UNAVAILABLE), model.result.value)
@@ -83,11 +84,59 @@ class MedicationViewModelTest {
         }
     }
 
-    @Test fun isoDateAcceptsSlashAndHyphenSeparators() {
+    @Test fun deleteMedicationDismissesActiveNotifications() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val med = Medication("m1", "Paracetamol", times = listOf(480, 1200))
+            val dismissed = mutableListOf<Pair<String, Int>>()
+            val reminders = object : ReminderScheduler {
+                override fun reschedule(userId: String, medications: List<Medication>) = Unit
+                override fun dismissNotification(medicationId: String, time: Int) {
+                    dismissed += medicationId to time
+                }
+            }
+            val meds = object : MedicationRepository {
+                override fun observe(userId: String) = flowOf(listOf(med))
+                override suspend fun list(userId: String) = listOf(med)
+                override suspend fun findById(userId: String, id: String) = med.takeIf { it.id == id }
+                override suspend fun save(userId: String, medication: Medication) = Unit
+                override suspend fun delete(userId: String, id: String) = Unit
+            }
+            val model = MedicationViewModel(
+                BrandDictionary(emptyMap()),
+                meds,
+                FakeDoses(),
+                FakeAuth(),
+                reminders,
+                ioDispatcher = dispatcher,
+            )
+            model.delete("m1")
+            advanceUntilIdle()
+            assertEquals(listOf("m1" to 480, "m1" to 1200), dismissed)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test fun isoDateAcceptsNumericKeyboardSeparators() {
         assertEquals("1948-03-12", isoDate("12/03/1948"))
         assertEquals("1948-03-12", isoDate(" 12-03-1948 "))
+        assertEquals("1954-06-05", isoDate("5/6/1954"))
+        assertEquals("1954-03-12", isoDate("12/03/1954"))
+        assertEquals("1954-03-12", isoDate("12-03-1954"))
+        assertEquals("1954-03-12", isoDate("12.03.1954"))
+        assertEquals("1954-03-12", isoDate("12 03 1954"))
+        assertEquals("1954-06-05", isoDate("5.6.1954"))
+        assertEquals("1954-06-05", isoDate(" 5  6  1954 "))
+    }
+
+    @Test fun isoDateRejectsInvalidBirthDates() {
+        assertNull(isoDate("12/03/1899"))
         assertNull(isoDate("31/02/1948"))
         assertNull(isoDate("1948-03-12"))
+        assertNull(isoDate("31.02.1954"))
+        assertNull(isoDate("01 01 9999"))
     }
 
     private class FakeAuth : AuthRepository by OfflineGuestAuthRepository() {
@@ -129,5 +178,11 @@ class MedicationViewModelTest {
     private object SilentReminders : ReminderScheduler {
         override fun reschedule(userId: String, medications: List<Medication>) = Unit
         override fun dismissNotification(medicationId: String, time: Int) = Unit
+    }
+
+    private object NoOpAccountDataManager : AccountDataManager {
+        override val accountDeleted = MutableSharedFlow<Unit>()
+        override suspend fun deleteAllAccountData(userId: String) = ResultWrapper.Error(UiError.ACCOUNTS_UNAVAILABLE)
+        override suspend fun deleteAccount(password: String) = ResultWrapper.Error(UiError.ACCOUNTS_UNAVAILABLE)
     }
 }

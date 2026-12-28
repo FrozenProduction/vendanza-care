@@ -16,9 +16,12 @@ fun ConsultationList(title: String, lines: List<Pair<String, String>>, identity:
     val t = LocalAppStrings.current
     val reading = (listOf(title, identity) + lines.flatMap { listOf(it.first, it.second) })
         .filter(String::isNotBlank).joinToString(". ")
-    AppDialog(title, close) {
+    AppDialog(
+        title = title,
+        close = close,
+        headerAction = { ListenButton(reading, "lista-consulta") },
+    ) {
         if (identity.isNotBlank()) Text(identity, style = MaterialTheme.typography.titleMedium)
-        ListenButton(reading, "lista-consulta")
         for ((name, detail) in lines) {
             HorizontalDivider(color = DividerColor)
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {

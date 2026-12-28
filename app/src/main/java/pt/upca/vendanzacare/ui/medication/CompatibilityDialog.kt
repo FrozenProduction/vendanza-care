@@ -52,7 +52,33 @@ internal fun CompatibilityDialog(
     onClose: () -> Unit,
 ) {
     val t = LocalAppStrings.current
-    AppDialog(t.compatibilityTitle, onClose) {
+    val successReport = (state as? ResultWrapper.Success)?.data
+    val sourceLabel = successReport?.let {
+        if (it.source == ReadingSource.CLOUD_AI) t.compatibilityCloudSource else t.compatibilityOfflineSource
+    }
+    val spoken = if (successReport != null && sourceLabel != null) {
+        buildList {
+            add(t.compatibilityTitle)
+            add(sourceLabel)
+            if (successReport.notes.isEmpty()) {
+                add(t.compatibilityNoIssues)
+            } else {
+                for (note in successReport.notes) {
+                    add(note.title)
+                    add(note.detail)
+                }
+            }
+            add(t.compatibilityDisclaimer)
+        }.joinToString(". ")
+    } else {
+        null
+    }
+
+    AppDialog(
+        title = t.compatibilityTitle,
+        close = onClose,
+        headerAction = spoken?.let { { ListenButton(it, "compatibilidade") } },
+    ) {
         when (state) {
             ResultWrapper.Loading -> {
                 Row(
@@ -72,31 +98,11 @@ internal fun CompatibilityDialog(
             }
             is ResultWrapper.Success -> {
                 val report = state.data
-                val sourceLabel = if (report.source == ReadingSource.CLOUD_AI) {
-                    t.compatibilityCloudSource
-                } else {
-                    t.compatibilityOfflineSource
-                }
                 LabelChip(
-                    text = sourceLabel,
+                    text = sourceLabel.orEmpty(),
                     background = if (report.source == ReadingSource.CLOUD_AI) BlueTone.background else TealTone.background,
                     ink = if (report.source == ReadingSource.CLOUD_AI) BlueTone.ink else TealTone.ink,
                 )
-
-                val spoken = buildList {
-                    add(t.compatibilityTitle)
-                    add(sourceLabel)
-                    if (report.notes.isEmpty()) {
-                        add(t.compatibilityNoIssues)
-                    } else {
-                        for (note in report.notes) {
-                            add(note.title)
-                            add(note.detail)
-                        }
-                    }
-                    add(t.compatibilityDisclaimer)
-                }.joinToString(". ")
-                ListenButton(spoken, "compatibilidade")
 
                 if (report.notes.isEmpty()) {
                     StatusMessage(t.compatibilityNoIssues, GreenTone, AppIcons.Check)

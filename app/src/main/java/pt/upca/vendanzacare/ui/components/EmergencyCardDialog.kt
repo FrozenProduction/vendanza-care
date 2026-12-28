@@ -39,8 +39,6 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -84,10 +82,8 @@ fun EmergencyCardDialog(
         value = qrEncoder.encode(qrPayload, QR_CARD_SIZE_PX)?.asImageBitmap()
     }
 
-    val identity = listOf(
-        cardData.patientName,
-        if (cardData.dateOfBirth.isNotBlank()) MedicationRules.formatDate(cardData.dateOfBirth) else "",
-    ).filter(String::isNotBlank).joinToString(" · ")
+    val hasName = cardData.patientName.isNotBlank()
+    val hasBirthDate = cardData.dateOfBirth.isNotBlank()
 
     Dialog(onDismissRequest = onClose) {
         Surface(shape = MaterialTheme.shapes.large, color = Paper) {
@@ -97,10 +93,9 @@ fun EmergencyCardDialog(
                     .padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text(
-                    text = t.emergencyCard,
-                    style = MaterialTheme.typography.titleLarge,
-                    modifier = Modifier.semantics { heading() },
+                DialogTitleRow(
+                    title = t.emergencyCard,
+                    headerAction = { ListenButton(shareText, "cartao-urgencia") },
                 )
 
                 Column(
@@ -110,7 +105,7 @@ fun EmergencyCardDialog(
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    if (identity.isNotBlank() || cardData.primaryContact != null) {
+                    if (hasName || hasBirthDate || cardData.primaryContact != null) {
                         Surface(
                             color = MidnightBlue,
                             contentColor = Paper,
@@ -121,8 +116,15 @@ fun EmergencyCardDialog(
                                 modifier = Modifier.padding(14.dp),
                                 verticalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
-                                if (identity.isNotBlank()) {
-                                    Text(identity, style = MaterialTheme.typography.titleMedium, color = Paper)
+                                if (hasName) {
+                                    Text(cardData.patientName, style = MaterialTheme.typography.titleMedium, color = Paper)
+                                }
+                                if (hasBirthDate) {
+                                    Text(
+                                        text = MedicationRules.formatDate(cardData.dateOfBirth),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = Paper.copy(alpha = 0.9f),
+                                    )
                                 }
                                 cardData.primaryContact?.let { c ->
                                     Text(
@@ -134,8 +136,6 @@ fun EmergencyCardDialog(
                             }
                         }
                     }
-
-                    ListenButton(shareText, "cartao-urgencia")
 
                     qrBitmap?.let { bitmap ->
                         Surface(

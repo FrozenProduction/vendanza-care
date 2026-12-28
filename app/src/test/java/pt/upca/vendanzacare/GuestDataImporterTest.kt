@@ -265,6 +265,9 @@ class GuestDataImporterTest {
         override suspend fun delete(userId: String, id: String) {
             items.value = items.value.filterNot { it.userId == userId && it.id == id }
         }
+        override suspend fun clearAll(userId: String) {
+            items.value = items.value.filterNot { it.userId == userId }
+        }
         override suspend fun count(userId: String) = list(userId).size
     }
 

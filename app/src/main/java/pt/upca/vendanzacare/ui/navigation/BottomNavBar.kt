@@ -4,7 +4,6 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,11 +21,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -44,31 +45,39 @@ import pt.upca.vendanzacare.ui.util.AppStrings
 
 @Composable
 internal fun BottomNavBar(route: String, strings: AppStrings, onChange: (String) -> Unit) {
-    val items = listOf(
-        Triple(Screen.Home.route, AppIcons.Home, strings.start),
-        Triple(Screen.Guides.route, AppIcons.Guides, strings.guides),
-        Triple(Screen.Medications.route, AppIcons.Pill, strings.medication),
-        Triple(Screen.Settings.route, AppIcons.Controls, strings.settings),
-    )
+    val items = remember(strings) {
+        listOf(
+            Triple(Screen.Home.route, AppIcons.Home, strings.start),
+            Triple(Screen.Guides.route, AppIcons.Guides, strings.guides),
+            Triple(Screen.Medications.route, AppIcons.Pill, strings.medication),
+            Triple(Screen.Settings.route, AppIcons.Controls, strings.settings),
+        )
+    }
     val scale = LocalDensity.current.fontScale
+    val screenWidthDp = LocalConfiguration.current.screenWidthDp
+    val columns = if (scale >= LARGE_TEXT_SCALE || screenWidthDp < 300) 2 else items.size
+    val rows = remember(items, columns) { items.chunked(columns) }
     Surface(color = Paper) {
         Column {
             HorizontalDivider(color = DividerColor)
-            BoxWithConstraints(Modifier.fillMaxWidth().navigationBarsPadding()) {
-                val columns = if (scale >= LARGE_TEXT_SCALE || maxWidth < 300.dp) 2 else items.size
-                Column(Modifier.fillMaxWidth().selectableGroup().padding(horizontal = 6.dp, vertical = 4.dp)) {
-                    for (line in items.chunked(columns)) {
-                        Row(Modifier.fillMaxWidth()) {
-                            for ((destination, icon, label) in line) {
-                                BottomNavItem(
-                                    compact = columns == 2,
-                                    selected = route == destination,
-                                    icon = icon,
-                                    label = label,
-                                    onClick = { onChange(destination) },
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .selectableGroup()
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
+            ) {
+                for (line in rows) {
+                    Row(Modifier.fillMaxWidth()) {
+                        for ((destination, icon, label) in line) {
+                            BottomNavItem(
+                                compact = columns == 2,
+                                selected = route == destination,
+                                icon = icon,
+                                label = label,
+                                onClick = { onChange(destination) },
+                                modifier = Modifier.weight(1f),
+                            )
                         }
                     }
                 }

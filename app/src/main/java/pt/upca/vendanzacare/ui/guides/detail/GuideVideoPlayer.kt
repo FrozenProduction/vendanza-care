@@ -42,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -70,9 +71,31 @@ import pt.upca.vendanzacare.ui.theme.Tone
 import pt.upca.vendanzacare.ui.theme.largeText
 import pt.upca.vendanzacare.ui.util.LocalAppStrings
 import pt.upca.vendanzacare.ui.util.LocalTtsReader
+import pt.upca.vendanzacare.ui.util.TtsReader
 
 private const val SEEK_STEP_MS = 10_000L
 private const val SEEK_SETTLE_MS = 600L
+
+private val VideoCardBorder = BorderStroke(1.dp, CareTeal.copy(alpha = 0.25f))
+
+/** Holds mutable playback state so 120 ms ticks recompose only the controls child, never AndroidView. */
+private class VideoPlaybackController {
+    var videoView: VideoView? = null
+    var isPlaying by mutableStateOf(false)
+    var completed by mutableStateOf(false)
+    var durationMs by mutableLongStateOf(0L)
+    var positionMs by mutableLongStateOf(0L)
+    var pendingSeekTargetMs: Long? = null
+    var pendingSeekDeadlineMs: Long = 0L
+
+    fun reset() {
+        isPlaying = false
+        completed = false
+        positionMs = 0L
+        pendingSeekTargetMs = null
+        pendingSeekDeadlineMs = 0L
+    }
+}
 
 /** Offline guide video player with Compose playback controls and synchronized subtitles. */
 @Composable
@@ -83,13 +106,12 @@ internal fun GuideVideoPlayer(
 ) {
     val t = LocalAppStrings.current
     val tts = LocalTtsReader.current
-    val haptic = LocalHapticFeedback.current
     val form = MaterialTheme.shapes.medium
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = form,
         color = TealTone.background,
-        border = BorderStroke(1.dp, CareTeal.copy(alpha = 0.25f)),
+        border = VideoCardBorder,
     ) {
         Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -107,71 +129,14 @@ internal fun GuideVideoPlayer(
                 Text(t.noVideo, style = MaterialTheme.typography.bodyMedium, color = SecondaryText)
             } else {
                 var expanded by remember(path) { mutableStateOf(false) }
-                var videoViewRef by remember(path) { mutableStateOf<VideoView?>(null) }
-                var isPlaying by remember(path) { mutableStateOf(false) }
-                var completed by remember(path) { mutableStateOf(false) }
-                var positionMs by remember(path) { mutableLongStateOf(0L) }
-                var durationMs by remember(path) { mutableLongStateOf(0L) }
-                var isSeeking by remember(path) { mutableStateOf(false) }
-                var seekPreviewMs by remember(path) { mutableLongStateOf(0L) }
-                var pendingSeekTargetMs by remember(path) { mutableStateOf<Long?>(null) }
-                var pendingSeekDeadlineMs by remember(path) { mutableLongStateOf(0L) }
-                var activeCaption by remember(path, subtitles) {
-                    mutableStateOf(captionFor(subtitles, 0L))
-                }
-
-                fun seekToPosition(targetMs: Long) {
-                    val view = videoViewRef ?: return
-                    val maxPos = durationMs.coerceAtLeast(0L)
-                    val clamped = targetMs.coerceIn(0L, maxPos)
-                    positionMs = clamped
-                    completed = maxPos > 0L && clamped >= maxPos
-                    activeCaption = captionFor(subtitles, clamped)
-                    pendingSeekTargetMs = clamped
-                    pendingSeekDeadlineMs = System.currentTimeMillis() + SEEK_SETTLE_MS
-                    runCatching { view.seekTo(clamped.toInt()) }
-                }
-
-                fun restartPlayback() {
-                    val view = videoViewRef ?: return
-                    tts.stop()
-                    isSeeking = false
-                    pendingSeekTargetMs = 0L
-                    pendingSeekDeadlineMs = System.currentTimeMillis() + SEEK_SETTLE_MS
-                    view.seekTo(0)
-                    view.start()
-                    isPlaying = true
-                    completed = false
-                    positionMs = 0L
-                    activeCaption = captionFor(subtitles, 0L)
-                }
-
-                fun togglePlayPause() {
-                    val view = videoViewRef ?: return
-                    when {
-                        completed -> restartPlayback()
-                        isPlaying -> {
-                            view.pause()
-                            isPlaying = false
-                        }
-                        else -> {
-                            tts.stop()
-                            view.start()
-                            isPlaying = true
-                        }
-                    }
-                }
+                val controller = remember(path) { VideoPlaybackController() }
 
                 if (expanded) {
                     SecondaryButton(
                         text = t.closeVideo,
                         onClick = {
-                            videoViewRef?.stopPlayback()
-                            isPlaying = false
-                            completed = false
-                            isSeeking = false
-                            pendingSeekTargetMs = null
-                            positionMs = 0L
+                            controller.videoView?.stopPlayback()
+                            controller.reset()
                             expanded = false
                         },
                         icon = AppIcons.Close,
@@ -183,11 +148,7 @@ internal fun GuideVideoPlayer(
                         text = t.watchVideo,
                         onClick = {
                             tts.stop()
-                            completed = false
-                            isSeeking = false
-                            pendingSeekTargetMs = null
-                            positionMs = 0L
-                            activeCaption = captionFor(subtitles, 0L)
+                            controller.reset()
                             expanded = true
                         },
                         icon = AppIcons.Play,
@@ -198,36 +159,8 @@ internal fun GuideVideoPlayer(
 
                 DisposableEffect(path) {
                     onDispose {
-                        videoViewRef?.stopPlayback()
-                        videoViewRef = null
-                    }
-                }
-
-                LaunchedEffect(expanded, path, subtitles) {
-                    if (!expanded) return@LaunchedEffect
-                    tts.stop()
-                    while (true) {
-                        val view = videoViewRef
-                        if (view != null && !isSeeking) {
-                            val dur = runCatching { view.duration.toLong() }.getOrNull()
-                            if (dur != null && dur > 0L) durationMs = dur
-                            val pos = runCatching { view.currentPosition.toLong() }.getOrNull()
-                            if (pos != null && !completed) {
-                                val target = pendingSeekTargetMs
-                                val settled = target == null ||
-                                    abs(pos - target) <= 2_000L ||
-                                    System.currentTimeMillis() >= pendingSeekDeadlineMs
-                                if (settled) {
-                                    pendingSeekTargetMs = null
-                                    positionMs = pos.coerceIn(0L, durationMs.coerceAtLeast(pos))
-                                    val cue = captionFor(subtitles, positionMs)
-                                    if (cue.isNotEmpty() || positionMs > 0L) {
-                                        activeCaption = cue
-                                    }
-                                }
-                            }
-                        }
-                        delay(120L)
+                        controller.videoView?.stopPlayback()
+                        controller.videoView = null
                     }
                 }
 
@@ -238,226 +171,336 @@ internal fun GuideVideoPlayer(
                 ) {
                     Column(Modifier.fillMaxWidth()) {
                         Spacer(Modifier.height(10.dp))
-                        Box(Modifier.fillMaxWidth().clip(form).background(MidnightBlue)) {
-                            AndroidView(
-                                factory = { context ->
-                                    VideoView(context).apply {
-                                        setOnPreparedListener { mediaPlayer ->
-                                            durationMs = mediaPlayer.duration.toLong().coerceAtLeast(1L)
-                                            completed = false
-                                            isPlaying = true
-                                            tts.stop()
-                                            start()
-                                        }
-                                        setOnCompletionListener {
-                                            isPlaying = false
-                                            completed = true
-                                            pendingSeekTargetMs = null
-                                            if (durationMs > 0L) {
-                                                positionMs = durationMs
-                                                activeCaption = captionFor(subtitles, durationMs)
-                                            }
-                                        }
-                                        val uri = if ("://" in path) Uri.parse(path) else Uri.fromFile(File(path))
-                                        setVideoURI(uri)
-                                        videoViewRef = this
-                                    }
-                                },
-                                update = { view -> videoViewRef = view },
-                                modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f),
-                                onRelease = { view ->
-                                    view.stopPlayback()
-                                    if (videoViewRef === view) videoViewRef = null
-                                },
-                            )
-                        }
-
-                        Spacer(Modifier.height(6.dp))
-                        val displayedPositionMs = if (isSeeking) seekPreviewMs else positionMs
-                        val progress = if (durationMs > 0L) {
-                            (displayedPositionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
-                        } else {
-                            0f
-                        }
-                        Slider(
-                            value = progress,
-                            onValueChange = { fraction ->
-                                if (durationMs > 0L) {
-                                    val targetMs = (fraction.coerceIn(0f, 1f) * durationMs.toFloat())
-                                        .toLong()
-                                        .coerceIn(0L, durationMs)
-                                    isSeeking = true
-                                    seekPreviewMs = targetMs
-                                    activeCaption = captionFor(subtitles, targetMs)
-                                }
-                            },
-                            onValueChangeFinished = {
-                                if (durationMs > 0L) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    seekToPosition(seekPreviewMs)
-                                }
-                                isSeeking = false
-                            },
-                            enabled = durationMs > 0L,
-                            colors = SliderDefaults.colors(
-                                thumbColor = CareTeal,
-                                activeTrackColor = CareTeal,
-                                inactiveTrackColor = Paper,
-                                disabledThumbColor = SecondaryText,
-                                disabledActiveTrackColor = SecondaryText,
-                                disabledInactiveTrackColor = Paper,
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .semantics { contentDescription = t.videoProgress },
+                        VideoSurface(
+                            path = path,
+                            form = form,
+                            controller = controller,
+                            tts = tts,
                         )
-
-                        if (largeText()) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = formatClock(displayedPositionMs),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MidnightBlue,
-                                )
-                                Text(
-                                    text = formatClock(durationMs),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = SecondaryText,
-                                )
-                            }
-                            Spacer(Modifier.height(8.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                SeekJumpChip(
-                                    label = "-10 s",
-                                    description = t.rewindTenSeconds,
-                                    enabled = durationMs > 0L,
-                                    onClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        seekToPosition(displayedPositionMs - SEEK_STEP_MS)
-                                    },
-                                    modifier = Modifier.weight(1f),
-                                )
-                                SeekJumpChip(
-                                    label = "+10 s",
-                                    description = t.forwardTenSeconds,
-                                    enabled = durationMs > 0L,
-                                    onClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        seekToPosition(displayedPositionMs + SEEK_STEP_MS)
-                                    },
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
-                        } else {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                SeekJumpChip(
-                                    label = "-10 s",
-                                    description = t.rewindTenSeconds,
-                                    enabled = durationMs > 0L,
-                                    onClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        seekToPosition(displayedPositionMs - SEEK_STEP_MS)
-                                    },
-                                )
-                                Text(
-                                    text = "${formatClock(displayedPositionMs)} / ${formatClock(durationMs)}",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MidnightBlue,
-                                    textAlign = TextAlign.Center,
-                                )
-                                SeekJumpChip(
-                                    label = "+10 s",
-                                    description = t.forwardTenSeconds,
-                                    enabled = durationMs > 0L,
-                                    onClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        seekToPosition(displayedPositionMs + SEEK_STEP_MS)
-                                    },
-                                )
-                            }
-                        }
-
-                        Spacer(Modifier.height(10.dp))
-                        val playLabel = if (isPlaying) t.pauseVideo else t.playVideo
-                        val playIcon = if (isPlaying) AppIcons.Pause else AppIcons.Play
-                        if (largeText()) {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                SecondaryButton(
-                                    text = playLabel,
-                                    onClick = ::togglePlayPause,
-                                    icon = playIcon,
-                                    tone = Tone(Paper, CareTeal),
-                                    borderColor = CareTeal,
-                                )
-                                SecondaryButton(
-                                    text = t.replayVideo,
-                                    onClick = ::restartPlayback,
-                                    icon = AppIcons.Replay,
-                                    tone = Tone(Paper, MidnightBlue),
-                                    borderColor = CareTeal.copy(alpha = 0.4f),
-                                )
-                            }
-                        } else {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(IntrinsicSize.Min),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                SecondaryButton(
-                                    text = playLabel,
-                                    onClick = ::togglePlayPause,
-                                    modifier = Modifier.weight(1f).fillMaxHeight(),
-                                    icon = playIcon,
-                                    tone = Tone(Paper, CareTeal),
-                                    borderColor = CareTeal,
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
-                                )
-                                SecondaryButton(
-                                    text = t.replayVideo,
-                                    onClick = ::restartPlayback,
-                                    modifier = Modifier.weight(1f).fillMaxHeight(),
-                                    icon = AppIcons.Replay,
-                                    tone = Tone(Paper, MidnightBlue),
-                                    borderColor = CareTeal.copy(alpha = 0.4f),
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
-                                )
-                            }
-                        }
-
-                        if (subtitles.isNotEmpty()) {
-                            Spacer(Modifier.height(10.dp))
-                            Surface(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 64.dp)
-                                    .semantics { liveRegion = LiveRegionMode.Polite },
-                                shape = form,
-                                color = MidnightBlue,
-                                contentColor = Paper,
-                            ) {
-                                Text(
-                                    text = activeCaption,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = Paper,
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                                )
-                            }
-                        }
+                        VideoPlaybackControls(
+                            path = path,
+                            form = form,
+                            subtitles = subtitles,
+                            controller = controller,
+                            tts = tts,
+                        )
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun VideoSurface(
+    path: String,
+    form: Shape,
+    controller: VideoPlaybackController,
+    tts: TtsReader,
+) {
+    Box(Modifier.fillMaxWidth().clip(form).background(MidnightBlue)) {
+        AndroidView(
+            factory = { context ->
+                VideoView(context).apply {
+                    setOnPreparedListener { mediaPlayer ->
+                        controller.durationMs = mediaPlayer.duration.toLong().coerceAtLeast(1L)
+                        controller.completed = false
+                        controller.isPlaying = true
+                        tts.stop()
+                        start()
+                    }
+                    setOnCompletionListener {
+                        controller.isPlaying = false
+                        controller.completed = true
+                        controller.pendingSeekTargetMs = null
+                        if (controller.durationMs > 0L) {
+                            controller.positionMs = controller.durationMs
+                        }
+                    }
+                    val uri = if ("://" in path) Uri.parse(path) else Uri.fromFile(File(path))
+                    setVideoURI(uri)
+                    controller.videoView = this
+                }
+            },
+            update = { view -> controller.videoView = view },
+            modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f),
+            onRelease = { view ->
+                view.stopPlayback()
+                if (controller.videoView === view) controller.videoView = null
+            },
+        )
+    }
+}
+
+@Composable
+private fun VideoPlaybackControls(
+    path: String,
+    form: Shape,
+    subtitles: List<SubtitleCue>,
+    controller: VideoPlaybackController,
+    tts: TtsReader,
+) {
+    val t = LocalAppStrings.current
+    val haptic = LocalHapticFeedback.current
+    var isSeeking by remember(path) { mutableStateOf(false) }
+    var seekPreviewMs by remember(path) { mutableLongStateOf(0L) }
+    var activeCaption by remember(path, subtitles) {
+        mutableStateOf(captionFor(subtitles, controller.positionMs))
+    }
+
+    fun seekToPosition(targetMs: Long) {
+        val view = controller.videoView ?: return
+        val maxPos = controller.durationMs.coerceAtLeast(0L)
+        val clamped = targetMs.coerceIn(0L, maxPos)
+        controller.positionMs = clamped
+        controller.completed = maxPos > 0L && clamped >= maxPos
+        activeCaption = captionFor(subtitles, clamped)
+        controller.pendingSeekTargetMs = clamped
+        controller.pendingSeekDeadlineMs = System.currentTimeMillis() + SEEK_SETTLE_MS
+        runCatching { view.seekTo(clamped.toInt()) }
+    }
+
+    fun restartPlayback() {
+        val view = controller.videoView ?: return
+        tts.stop()
+        isSeeking = false
+        controller.pendingSeekTargetMs = 0L
+        controller.pendingSeekDeadlineMs = System.currentTimeMillis() + SEEK_SETTLE_MS
+        view.seekTo(0)
+        view.start()
+        controller.isPlaying = true
+        controller.completed = false
+        controller.positionMs = 0L
+        activeCaption = captionFor(subtitles, 0L)
+    }
+
+    fun togglePlayPause() {
+        val view = controller.videoView ?: return
+        when {
+            controller.completed -> restartPlayback()
+            controller.isPlaying -> {
+                view.pause()
+                controller.isPlaying = false
+            }
+            else -> {
+                tts.stop()
+                view.start()
+                controller.isPlaying = true
+            }
+        }
+    }
+
+    LaunchedEffect(path, subtitles) {
+        tts.stop()
+        while (true) {
+            val view = controller.videoView
+            if (view != null && !isSeeking) {
+                val dur = runCatching { view.duration.toLong() }.getOrNull()
+                if (dur != null && dur > 0L) controller.durationMs = dur
+                val pos = runCatching { view.currentPosition.toLong() }.getOrNull()
+                if (pos != null && !controller.completed) {
+                    val target = controller.pendingSeekTargetMs
+                    val settled = target == null ||
+                        abs(pos - target) <= 2_000L ||
+                        System.currentTimeMillis() >= controller.pendingSeekDeadlineMs
+                    if (settled) {
+                        controller.pendingSeekTargetMs = null
+                        controller.positionMs = pos.coerceIn(0L, controller.durationMs.coerceAtLeast(pos))
+                        val cue = captionFor(subtitles, controller.positionMs)
+                        if (cue.isNotEmpty() || controller.positionMs > 0L) {
+                            activeCaption = cue
+                        }
+                    }
+                } else if (controller.completed && controller.durationMs > 0L) {
+                    activeCaption = captionFor(subtitles, controller.durationMs)
+                }
+            }
+            delay(120L)
+        }
+    }
+
+    Spacer(Modifier.height(6.dp))
+    val durationMs = controller.durationMs
+    val displayedPositionMs = if (isSeeking) seekPreviewMs else controller.positionMs
+    val progress = if (durationMs > 0L) {
+        (displayedPositionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+    Slider(
+        value = progress,
+        onValueChange = { fraction ->
+            if (durationMs > 0L) {
+                val targetMs = (fraction.coerceIn(0f, 1f) * durationMs.toFloat())
+                    .toLong()
+                    .coerceIn(0L, durationMs)
+                isSeeking = true
+                seekPreviewMs = targetMs
+                activeCaption = captionFor(subtitles, targetMs)
+            }
+        },
+        onValueChangeFinished = {
+            if (durationMs > 0L) {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                seekToPosition(seekPreviewMs)
+            }
+            isSeeking = false
+        },
+        enabled = durationMs > 0L,
+        colors = SliderDefaults.colors(
+            thumbColor = CareTeal,
+            activeTrackColor = CareTeal,
+            inactiveTrackColor = Paper,
+            disabledThumbColor = SecondaryText,
+            disabledActiveTrackColor = SecondaryText,
+            disabledInactiveTrackColor = Paper,
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics { contentDescription = t.videoProgress },
+    )
+
+    if (largeText()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = formatClock(displayedPositionMs),
+                style = MaterialTheme.typography.labelMedium,
+                color = MidnightBlue,
+            )
+            Text(
+                text = formatClock(durationMs),
+                style = MaterialTheme.typography.labelMedium,
+                color = SecondaryText,
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            SeekJumpChip(
+                label = "-10 s",
+                description = t.rewindTenSeconds,
+                enabled = durationMs > 0L,
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    seekToPosition(displayedPositionMs - SEEK_STEP_MS)
+                },
+                modifier = Modifier.weight(1f),
+            )
+            SeekJumpChip(
+                label = "+10 s",
+                description = t.forwardTenSeconds,
+                enabled = durationMs > 0L,
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    seekToPosition(displayedPositionMs + SEEK_STEP_MS)
+                },
+                modifier = Modifier.weight(1f),
+            )
+        }
+    } else {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            SeekJumpChip(
+                label = "-10 s",
+                description = t.rewindTenSeconds,
+                enabled = durationMs > 0L,
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    seekToPosition(displayedPositionMs - SEEK_STEP_MS)
+                },
+            )
+            Text(
+                text = "${formatClock(displayedPositionMs)} / ${formatClock(durationMs)}",
+                style = MaterialTheme.typography.labelMedium,
+                color = MidnightBlue,
+                textAlign = TextAlign.Center,
+            )
+            SeekJumpChip(
+                label = "+10 s",
+                description = t.forwardTenSeconds,
+                enabled = durationMs > 0L,
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    seekToPosition(displayedPositionMs + SEEK_STEP_MS)
+                },
+            )
+        }
+    }
+
+    Spacer(Modifier.height(10.dp))
+    val playLabel = if (controller.isPlaying) t.pauseVideo else t.playVideo
+    val playIcon = if (controller.isPlaying) AppIcons.Pause else AppIcons.Play
+    if (largeText()) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SecondaryButton(
+                text = playLabel,
+                onClick = ::togglePlayPause,
+                icon = playIcon,
+                tone = Tone(Paper, CareTeal),
+                borderColor = CareTeal,
+            )
+            SecondaryButton(
+                text = t.replayVideo,
+                onClick = ::restartPlayback,
+                icon = AppIcons.Replay,
+                tone = Tone(Paper, MidnightBlue),
+                borderColor = CareTeal.copy(alpha = 0.4f),
+            )
+        }
+    } else {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            SecondaryButton(
+                text = playLabel,
+                onClick = ::togglePlayPause,
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+                icon = playIcon,
+                tone = Tone(Paper, CareTeal),
+                borderColor = CareTeal,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+            )
+            SecondaryButton(
+                text = t.replayVideo,
+                onClick = ::restartPlayback,
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+                icon = AppIcons.Replay,
+                tone = Tone(Paper, MidnightBlue),
+                borderColor = CareTeal.copy(alpha = 0.4f),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+            )
+        }
+    }
+
+    if (subtitles.isNotEmpty()) {
+        Spacer(Modifier.height(10.dp))
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 64.dp)
+                .semantics { liveRegion = LiveRegionMode.Polite },
+            shape = form,
+            color = MidnightBlue,
+            contentColor = Paper,
+        ) {
+            Text(
+                text = activeCaption,
+                style = MaterialTheme.typography.bodyLarge,
+                color = Paper,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            )
         }
     }
 }

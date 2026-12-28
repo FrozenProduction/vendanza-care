@@ -45,6 +45,10 @@ android {
     }
 }
 
+composeCompiler {
+    stabilityConfigurationFiles.add(project.layout.projectDirectory.file("compose_compiler_config.conf"))
+}
+
 // Room uses this directory when schema export is enabled.
 ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
@@ -68,6 +72,7 @@ dependencies {
     implementation(libs.androidx.compose.ui.graphics)
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.profileinstaller)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     // Lifecycle-aware collection of ViewModel state in Compose.
     implementation(libs.androidx.lifecycle.runtime.compose)

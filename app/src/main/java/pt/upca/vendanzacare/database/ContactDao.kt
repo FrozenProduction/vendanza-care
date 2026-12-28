@@ -24,4 +24,7 @@ interface ContactDao {
     @Query("DELETE FROM contactos WHERE userId = :userId AND id = :id")
     suspend fun delete(userId: String, id: String)
 
+    @Query("DELETE FROM contactos WHERE userId = :userId")
+    suspend fun clearAll(userId: String)
+
 }

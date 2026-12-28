@@ -40,7 +40,7 @@ class MedicationExtractorTest {
 
     @Test fun rejectsRangesAndIncompleteMixtures() {
         val extractor = MedicationExtractor(mapOf("Brufen" to listOf("ibuprofeno")))
-        for (printed in listOf("20–40 mg", "20 a 40 mg", "1.000 UI")) {
+        for (printed in listOf("20–40 mg", "20\u201440 mg", "20 a 40 mg", "1.000 UI")) {
             assertEquals("", extractor.extract(listOf(OcrLine("Brufen $printed", 1.0))).strength.text)
         }
         assertEquals(OcrExtraction(), extractor.extract(listOf(OcrLine("ibuprofeno + outra substância", 1.0))))

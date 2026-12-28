@@ -32,6 +32,21 @@ fun clearThumbnailCache() {
     thumbnailCache.evictAll()
 }
 
+/** Pre-decodes a thumbnail off the main thread so fast list scrolling hits RAM cache on frame 1. */
+suspend fun prewarmThumbnail(
+    photos: PhotoRepository,
+    uri: String?,
+    decodeSide: Int = DEFAULT_DECODE_SIDE,
+) {
+    if (uri.isNullOrBlank()) return
+    val cacheKey = "$uri@$decodeSide"
+    if (thumbnailCache.get(cacheKey) != null) return
+    val decoded = withContext(Dispatchers.IO) {
+        photos.thumbnail(uri, decodeSide)?.asImageBitmap()
+    }
+    if (decoded != null) thumbnailCache.put(cacheKey, decoded)
+}
+
 val LocalPhotos = staticCompositionLocalOf<PhotoRepository> { error("Photo repository is missing") }
 
 @Composable

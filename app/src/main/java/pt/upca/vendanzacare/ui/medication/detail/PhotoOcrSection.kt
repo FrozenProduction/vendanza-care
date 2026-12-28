@@ -1,8 +1,10 @@
 package pt.upca.vendanzacare.ui.medication.detail
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -17,6 +19,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import pt.upca.vendanzacare.ui.components.AppIcons
 import pt.upca.vendanzacare.ui.components.GroupedCard
@@ -93,26 +97,12 @@ internal fun PhotoOcrSection(
                     .height(220.dp),
             )
             Spacer(Modifier.height(10.dp))
-            val buttons: @Composable (Modifier) -> Unit = { m ->
-                SecondaryButton(t.retakePhoto, onCapture, m, icon = AppIcons.Camera)
-            }
             if (large) {
-                buttons(Modifier.fillMaxWidth())
+                SecondaryButton(t.retakePhoto, onCapture, Modifier.fillMaxWidth(), icon = AppIcons.Camera)
                 Spacer(Modifier.height(8.dp))
                 SecondaryButton(t.fromGallery, onChoose, Modifier.fillMaxWidth(), icon = AppIcons.Picture)
             } else {
-                Row(
-                    modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    buttons(Modifier.weight(1f).fillMaxHeight())
-                    SecondaryButton(
-                        t.fromGallery,
-                        onChoose,
-                        Modifier.weight(1f).fillMaxHeight(),
-                        icon = AppIcons.Picture,
-                    )
-                }
+                PhotoActionRow(t.retakePhoto, onCapture, onChoose)
             }
             Spacer(Modifier.height(8.dp))
             OutlineButton(t.removePhoto, onRemove, icon = AppIcons.Close, color = SecondaryText)
@@ -179,25 +169,46 @@ internal fun CompactPhotoCard(
                     SecondaryButton(t.addPhoto, onRetake, Modifier.fillMaxWidth(), icon = AppIcons.Camera)
                     OutlineButton(t.fromGallery, onGallery, icon = AppIcons.Picture, color = SecondaryText)
                 } else {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        SecondaryButton(
-                            t.addPhoto,
-                            onRetake,
-                            Modifier.weight(1f).fillMaxHeight(),
-                            icon = AppIcons.Camera,
-                        )
-                        SecondaryButton(
-                            t.fromGallery,
-                            onGallery,
-                            Modifier.weight(1f).fillMaxHeight(),
-                            icon = AppIcons.Picture,
-                        )
-                    }
+                    PhotoActionRow(t.addPhoto, onRetake, onGallery)
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun PhotoActionRow(cameraLabel: String, onCamera: () -> Unit, onGallery: () -> Unit) {
+    val galleryLabel = LocalAppStrings.current.fromGallery
+    val padding = PaddingValues(horizontal = 12.dp, vertical = 14.dp)
+    val measurer = rememberTextMeasurer()
+    val style = MaterialTheme.typography.labelLarge
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        // Keep both labels on one line before making room for the 22 dp icons and 10 dp gaps.
+        val labelWidth = maxOf(
+            measurer.measure(cameraLabel, style).size.width,
+            measurer.measure(galleryLabel, style).size.width,
+        )
+        val showIcons = with(LocalDensity.current) {
+            labelWidth.toDp() + 24.dp + 22.dp + 10.dp <= (maxWidth - 8.dp) / 2
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            SecondaryButton(
+                cameraLabel,
+                onCamera,
+                Modifier.weight(1f).fillMaxHeight(),
+                icon = if (showIcons) AppIcons.Camera else null,
+                contentPadding = padding,
+            )
+            SecondaryButton(
+                galleryLabel,
+                onGallery,
+                Modifier.weight(1f).fillMaxHeight(),
+                icon = if (showIcons) AppIcons.Picture else null,
+                contentPadding = padding,
+            )
         }
     }
 }

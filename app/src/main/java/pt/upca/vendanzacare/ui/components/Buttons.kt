@@ -67,6 +67,8 @@ private val PressOffsetSpring = spring<Dp>(
     stiffness = Spring.StiffnessMediumLow,
 )
 
+private val RoundButtonPaperBorder = BorderStroke(1.dp, DividerColor)
+
 @Composable
 internal fun ButtonBase(
     onClick: () -> Unit,
@@ -94,15 +96,25 @@ internal fun ButtonBase(
         animationSpec = PressOffsetSpring,
         label = "pressOffset",
     )
-    val baseColor = lerp(background, Color.Black, 0.3f)
+    val baseColor = remember(background) { lerp(background, Color.Black, 0.3f) }
+    val scaleModifier = if (scale != 1f) {
+        Modifier.graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+        }
+    } else {
+        Modifier
+    }
+    val offsetModifier = if (offset != 0.dp) {
+        Modifier.graphicsLayer { translationY = offset.toPx() }
+    } else {
+        Modifier
+    }
 
     Box(
         propagateMinConstraints = true,
         modifier = modifier
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
+            .then(scaleModifier)
             .padding(bottom = if (elevation) ButtonElevation else 0.dp)
             .drawBehind {
                 if (raised) {
@@ -126,9 +138,7 @@ internal fun ButtonBase(
             contentColor = if (enabled) ink else disabledColors.second,
             border = borderColor,
             interactionSource = interaction,
-            modifier = Modifier
-                .graphicsLayer { translationY = offset.toPx() }
-                .heightIn(min = TouchTarget),
+            modifier = offsetModifier.heightIn(min = TouchTarget),
         ) {
             Row(
                 modifier = Modifier.padding(padding),
@@ -231,6 +241,14 @@ fun LargeButton(
     )
     val background = if (highlight) tone.ink else tone.background
     val ink = if (highlight) Color.White else MidnightBlue
+    val scaleModifier = if (scale != 1f) {
+        Modifier.graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+        }
+    } else {
+        Modifier
+    }
     Surface(
         onClick = {
             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -241,10 +259,7 @@ fun LargeButton(
         contentColor = ink,
         interactionSource = interaction,
         modifier = modifier
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
+            .then(scaleModifier)
             .heightIn(min = 132.dp),
     ) {
         Column(
@@ -286,7 +301,7 @@ fun RoundButton(
         shape = CircleShape,
         color = background,
         contentColor = ink,
-        border = if (background == Paper) BorderStroke(1.dp, DividerColor) else null,
+        border = if (background == Paper) RoundButtonPaperBorder else null,
         modifier = modifier.size(TouchTarget),
     ) {
         Box(contentAlignment = Alignment.Center) {

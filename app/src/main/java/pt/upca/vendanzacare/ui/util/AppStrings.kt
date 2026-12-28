@@ -105,6 +105,27 @@ interface AppStrings {
     val offline: String
     val accountExists: String
     val accountError: String
+    val wrongPassword: String
+    val recentLoginRequired: String
+    val deleteDataFailed: String
+    val deleteAccountFailed: String
+
+    // GDPR data and account erasure
+    val dataAndPrivacyTitle: String
+    val dataAndPrivacyIntro: String
+    val deleteAllDataButton: String
+    val deleteAllDataTitle: String
+    val deleteAllDataBody: String
+    val deleteAllDataConfirm: String
+    val deleteAllDataInProgress: String
+    val deleteAllDataSuccess: String
+    val deleteAccountButton: String
+    val deleteAccountTitle: String
+    val deleteAccountBody: String
+    val deleteAccountPasswordPrompt: String
+    val deleteAccountConfirm: String
+    val deleteAccountInProgress: String
+    val accountDeletedSuccess: String
 
     // Guest-to-account import
     val guestImportTitle: String
@@ -204,6 +225,7 @@ interface AppStrings {
     val contactSuggestions: List<String>
     val dial: String
     val deleteContact: String
+    val deleteContactText: String
     val contactsOnPhoneOnly: String
     val noContacts: String
 
@@ -339,6 +361,10 @@ interface AppStrings {
         UiError.PREFERENCES_UNAVAILABLE -> preferencesUnavailable
         UiError.OCR_FAILED -> ocrFailed
         UiError.GUEST_IMPORT_FAILED -> guestImportFailed
+        UiError.WRONG_PASSWORD -> wrongPassword
+        UiError.RECENT_LOGIN_REQUIRED -> recentLoginRequired
+        UiError.DELETE_DATA_FAILED -> deleteDataFailed
+        UiError.DELETE_ACCOUNT_FAILED -> deleteAccountFailed
         null -> ""
     }
 
@@ -402,7 +428,7 @@ object PortugueseStrings : AppStrings {
     override val timesStep = "Horários dos lembretes"
     override val stepPhoto = "1. Foto"
     override val stepDetails = "2. Dados"
-    override val stepTimes = "3. Horários"
+    override val stepTimes = "3. Horas"
     override val enterManually = "Preencher manualmente"
     override val nextStep = "Seguinte"
     override val previousStep = "Anterior"
@@ -469,6 +495,25 @@ object PortugueseStrings : AppStrings {
     override val offline = "Sem ligação. Tente novamente ou continue como convidado."
     override val accountExists = "Este e-mail já tem conta. Escolha Entrar."
     override val accountError = "Não foi possível entrar ou criar a conta. Verifique o e-mail e a palavra-passe."
+    override val wrongPassword = "A palavra-passe está incorreta. Tente novamente."
+    override val recentLoginRequired = "Por segurança, saia da conta e volte a entrar antes de a apagar."
+    override val deleteDataFailed = "Não foi possível apagar os seus dados agora. Verifique a ligação e tente novamente."
+    override val deleteAccountFailed = "Não foi possível apagar a conta agora. Verifique a ligação e tente novamente."
+    override val dataAndPrivacyTitle = "Dados e privacidade"
+    override val dataAndPrivacyIntro = "Tem controlo total sobre os seus dados. Pode apagar os registos guardados ou eliminar a sua conta permanentemente."
+    override val deleteAllDataButton = "Apagar todos os dados"
+    override val deleteAllDataTitle = "Apagar todos os dados?"
+    override val deleteAllDataBody = "Serão apagados na nuvem e neste telemóvel toda a medicação, fotografias, tomas, contactos pessoais e perguntas selecionadas. A sua conta e o seu perfil mantêm-se ativos."
+    override val deleteAllDataConfirm = "Apagar dados"
+    override val deleteAllDataInProgress = "A apagar os seus dados…"
+    override val deleteAllDataSuccess = "Todos os seus dados foram apagados."
+    override val deleteAccountButton = "Apagar conta permanentemente"
+    override val deleteAccountTitle = "Apagar conta permanentemente?"
+    override val deleteAccountBody = "Esta ação é irreversível. Serão apagados o seu perfil, todos os dados sincronizados na nuvem, os dados desta conta neste telemóvel e o acesso à conta. Os dados do modo convidado neste telemóvel não são afetados."
+    override val deleteAccountPasswordPrompt = "Confirme a sua palavra-passe atual para continuar."
+    override val deleteAccountConfirm = "Apagar conta"
+    override val deleteAccountInProgress = "A apagar a conta…"
+    override val accountDeletedSuccess = "Conta apagada permanentemente."
     override val guestImportTitle = "Dados do modo convidado"
     override val guestImportButton = "Importar para esta conta"
     override val guestImportSettingsLink = "Importar dados do modo convidado"
@@ -565,6 +610,7 @@ object PortugueseStrings : AppStrings {
     override val contactSuggestions = listOf("Bombeiros", "Família", "Centro de saúde", "Farmácia", "Vizinho")
     override val dial = "Ligar para %s"
     override val deleteContact = "Apagar contacto"
+    override val deleteContactText = "Este contacto pessoal desaparece da sua lista de contactos de urgência."
     override val contactsOnPhoneOnly = "Os contactos ficam só neste telemóvel."
     override val noContacts = "Não foi possível abrir os contactos do telemóvel."
 
@@ -819,6 +865,25 @@ object EnglishStrings : AppStrings {
     override val offline = "No connection. Try again or continue as a guest."
     override val accountExists = "This email already has an account. Choose Sign in."
     override val accountError = "Could not sign in or create the account. Check your email and password."
+    override val wrongPassword = "The password is incorrect. Please try again."
+    override val recentLoginRequired = "For security, sign out and sign in again before deleting your account."
+    override val deleteDataFailed = "Could not delete your data right now. Check your connection and try again."
+    override val deleteAccountFailed = "Could not delete your account right now. Check your connection and try again."
+    override val dataAndPrivacyTitle = "Data and privacy"
+    override val dataAndPrivacyIntro = "You have full control over your data. You can erase your saved records or delete your account permanently."
+    override val deleteAllDataButton = "Delete all data"
+    override val deleteAllDataTitle = "Delete all data?"
+    override val deleteAllDataBody = "All medication, photos, dose logs, personal contacts and selected questions will be erased from the cloud and this phone. Your account and profile remain active."
+    override val deleteAllDataConfirm = "Delete data"
+    override val deleteAllDataInProgress = "Deleting your data…"
+    override val deleteAllDataSuccess = "All your data has been deleted."
+    override val deleteAccountButton = "Delete account permanently"
+    override val deleteAccountTitle = "Delete account permanently?"
+    override val deleteAccountBody = "This action cannot be undone. Your profile, all cloud-synced data, this account's data on this phone and your login will be permanently deleted. Guest mode data on this phone is not affected."
+    override val deleteAccountPasswordPrompt = "Confirm your current password to continue."
+    override val deleteAccountConfirm = "Delete account"
+    override val deleteAccountInProgress = "Deleting account…"
+    override val accountDeletedSuccess = "Account permanently deleted."
     override val guestImportTitle = "Guest mode data"
     override val guestImportButton = "Import into this account"
     override val guestImportSettingsLink = "Import guest mode data"
@@ -915,6 +980,7 @@ object EnglishStrings : AppStrings {
     override val contactSuggestions = listOf("Fire brigade", "Family", "Health centre", "Pharmacy", "Neighbour")
     override val dial = "Call %s"
     override val deleteContact = "Delete contact"
+    override val deleteContactText = "This personal contact will be removed from your emergency contacts list."
     override val contactsOnPhoneOnly = "Contacts stay on this phone only."
     override val noContacts = "The phone's contacts could not be opened."
 

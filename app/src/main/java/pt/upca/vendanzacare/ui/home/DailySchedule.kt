@@ -1,15 +1,7 @@
 package pt.upca.vendanzacare.ui.home
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -34,7 +26,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
@@ -103,7 +94,7 @@ internal fun DailySchedule(
                             )
                             .semantics { stateDescription = if (taken) t.taken else t.pendingDose }
                             .heightIn(min = TouchTarget)
-                            .padding(start = if (isNext) 12.dp else 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
+                            .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         if (!largeText()) {
@@ -143,48 +134,22 @@ internal fun DailySchedule(
     }
 }
 
-/** The tick box of a dose: green with a spring-animated tick when taken, outlined circle when not. */
+/** The tick box of a dose: green with a check when taken, outlined circle when not. */
 @Composable
 private fun DoseCheckbox(taken: Boolean) {
     val fill by animateColorAsState(
         targetValue = if (taken) GreenTone.ink else Paper,
-        animationSpec = tween(180),
+        animationSpec = tween(150),
         label = "doseFill",
-    )
-    val border by animateColorAsState(
-        targetValue = if (taken) GreenTone.ink else SecondaryText,
-        animationSpec = tween(180),
-        label = "doseBorder",
-    )
-    val scale by animateFloatAsState(
-        targetValue = if (taken) 1f else 0.94f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium,
-        ),
-        label = "doseScale",
     )
     Box(
         modifier = Modifier
             .size(32.dp)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
             .background(fill, CircleShape)
-            .border(2.dp, border, CircleShape),
+            .border(2.dp, if (taken) GreenTone.ink else SecondaryText, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
-        AnimatedVisibility(
-            visible = taken,
-            enter = scaleIn(
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioMediumBouncy,
-                    stiffness = Spring.StiffnessMedium,
-                ),
-            ) + fadeIn(tween(140)),
-            exit = scaleOut(tween(120)) + fadeOut(tween(120)),
-        ) {
+        if (taken) {
             Icon(AppIcons.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
         }
     }
