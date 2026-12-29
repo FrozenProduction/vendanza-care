@@ -1,10 +1,10 @@
-# Documentação do projeto
+# Documentação de contexto e dados (PA)
 
-Esta pasta reúne o enquadramento de saúde pública, os limites clínicos e de privacidade da aplicação e as regras de segurança do Cloud Firestore.
+Esta pasta reúne a documentação produzida no âmbito de Projeto Aplicado (PA): enquadramento de saúde pública, requisitos definidos com a ULS de Barcelos/Esposende (ULSBE), limites clínicos, modelo de privacidade/RGPD e regras de segurança do Cloud Firestore.
 
 ## Ficheiros
 
-- [Contexto e âmbito](contexto-e-ambito.md): dados de literacia em saúde (HLS-EU-PT e OMS), complementaridade face à app MyHSMM, limites clínicos e modelo de privacidade (modo convidado vs. conta com consentimento explícito na região UE `eur3`).
-- [Regras de segurança do Firestore](firestore.rules): restringem cada utilizador autenticado ao seu próprio documento `users/{uid}` (4 campos obrigatórios de perfil e 4 definições opcionais) e às subcoleções privadas `medications`, `doses` e `contacts`, com validação de tipos, tamanhos, formato de datas ISO, limite de 150 000 caracteres para miniaturas Base64 e imutabilidade de `createdAt`.
+- [Contexto e âmbito](contexto-e-ambito.md): dados de literacia em saúde (HLS-EU-PT e OMS), complementaridade face à aplicação MyHSMM, âmbito funcional, limites clínicos e modelo de privacidade (modo convidado local, conta opcional com consentimento explícito na região europeia `eur3`, importação não destrutiva e eliminação ao abrigo do Artigo 17.º do RGPD).
+- [Regras de segurança do Firestore](firestore.rules): restringem cada utilizador autenticado ao seu próprio documento `users/{uid}` (4 campos obrigatórios de perfil com `createdAt` imutável, 4 definições opcionais incluindo `selectedQuestions` até 50 itens e permissão `allow delete: if owner()`) e às subcoleções privadas `medications` (até 24 horários em `times`, `endDate` opcional em formato ISO e `photoBase64` até 150 000 caracteres), `doses` e `contacts`, validando tipos, comprimentos e formatos de data.
 
-Para detalhes técnicos e de compilação, consulte o [README principal](../README.md), a [arquitetura](../architecture.md) e a [documentação de IA](../ai/README.md).
+Consulte também o [README principal](../README.md), a [arquitetura Android (PDM)](../architecture.md) e a [documentação de Inteligência Artificial (IA)](../ai/README.md).

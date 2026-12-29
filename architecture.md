@@ -1,96 +1,107 @@
-# VendanzaCare architecture
+# Arquitetura do VendanzaCare
 
-VendanzaCare is an Android health literacy and medication safety app built for patients and caregivers of ULS Barcelos/Esposende (ULSBE). It lets users read health guides with narrated videos, track medication schedules and adherence, generate an offline emergency QR card, prepare consultation questions, and reach emergency numbers through the system dialer. Clinical texts and the local brand dictionary require ULSBE review before public clinical rollout.
+O VendanzaCare é uma aplicação Android nativa de literacia em saúde e segurança do doente, desenvolvida em Kotlin e Jetpack Compose no âmbito de Programação de Dispositivos Móveis (PDM) para os utentes e cuidadores da ULS de Barcelos/Esposende (ULSBE). Permite consultar guias de saúde com vídeos narrados, gerir horários e adesão à medicação, gerar um cartão de urgência offline com código QR, preparar perguntas para a consulta e aceder a números de emergência através do marcador do telemóvel. Os textos clínicos e o dicionário local de marcas carecem de validação pela ULSBE antes de distribuição clínica alargada.
 
-## Package layout and dependencies
+## Estrutura de pacotes e dependências
 
-The Gradle module `:app` uses package [`pt.upca.vendanzacare`](app/src/main/java/pt/upca/vendanzacare/). Dependencies point inward: `ui/` never imports Room, Firebase, or service implementations, `domain/` and `models/` contain pure Kotlin with zero Android or Firebase imports, and `repositories/` has no dependency on `ui/`.
+O módulo Gradle `:app` usa o pacote [`pt.upca.vendanzacare`](app/src/main/java/pt/upca/vendanzacare/) com Clean Architecture orientada para o interior: `ui/` nunca importa Room, Firebase nem implementações de `services/`, `domain/` e `models/` são Kotlin puro sem dependências Android ou Firebase, e `repositories/` não depende de `ui/`. Estas fronteiras são validadas automaticamente em `ArchitectureBoundaryTest`.
 
-| Package | Responsibility |
-| --- | --- |
-| `models/` | Pure Kotlin data types and shared constants (`AppLanguages`, `NationalContacts`, `FirestoreSchema`, `GuestImportModels`) for accounts, guest imports, medications, doses, contacts, guides, OCR results, cloud sync payloads, compatibility reports, and `UiError` |
-| `domain/` | Framework-independent scheduling, interval generation, expiry rules, generic brand sanitization, ingredient overlap checks, 7-day adherence calculation, emergency card formatting, compatibility PII stripping, WebVTT parsing, text scale policy, question matching, and offline OCR extraction |
-| `database/` | Room version 2 (`vendanzacare.db`), `MedicationEntity`, `DoseEntity`, `ContactEntity`, DAOs, explicit `MIGRATION_1_2`, and legacy preferences bootstrap |
-| `repositories/` | Interfaces consumed by ViewModels, Room and SharedPreferences adapters, `CloudSyncCoordinator`, `GuestDataImporter` (`DefaultGuestDataImporter`), `AccountDataManager` (`DefaultAccountDataManager`), photo/QR/OCR/compatibility contracts, and `ResultWrapper` |
-| `services/` | `cloud/` for `FirestoreSyncGateway`, `local/` for `AssetsContentParser` (including static `R.raw` bundled-video mapping), contacts, `PhotoStorage.copyPhotoFromGuest`, `PhotoStorage.deleteAll`, and ZXing QR generation, `ocr/` for `CloudAiConfig`, `FirebaseGeminiBoxReader`, `FirebaseCompatibilityChecker`, and `MlKitBoxOcrReader`, and `reminders/` for `AlarmManager` scheduling and broadcast receivers |
-| `ui/` | Feature screens and ViewModels (`account/`, `contacts/`, `guides/`, `home/`, `medication/`, `questions/`, `settings/`) plus shared `session/`, `navigation/`, `components/`, `theme/`, and `util/` |
+| Pacote | Responsabilidade |
+|---|---|
+| `models/` | Tipos de dados em Kotlin puro e constantes partilhadas (`AppLanguages`, `NationalContacts`, `FirestoreSchema` em `CloudSyncModels.kt`, `GuestImportModels`) para contas, importação de convidado, medicamentos, tomas, contactos, guias, resultados OCR, modelos de sincronização, relatórios de compatibilidade e `UiError` |
+| `domain/` | Regras independentes de framework: escalonamento de alarmes, geração de intervalos, expiração de tratamentos, saneamento de marcas genéricas, deteção de princípios ativos repetidos, cálculo de adesão a 7 dias, formatação do cartão de urgência, filtragem sem dados pessoais para compatibilidade, análise WebVTT, política de escala de texto, correspondência de perguntas (`QuestionMatcher`) e extrator OCR offline (`MedicationExtractor`) |
+| `database/` | Base de dados Room versão 2 (`vendanzacare.db`), entidades `MedicationEntity`, `DoseEntity` e `ContactEntity`, DAOs, migração explícita `MIGRATION_1_2` e arranque de migração de preferências antigas (`DatabaseBootstrap` e `LegacyPrefsMigration`) |
+| `repositories/` | Contratos consumidos pelos ViewModels, adaptadores Room e `SharedPreferences`, `CloudSyncCoordinator`, `GuestDataImporter` (`DefaultGuestDataImporter`), `AccountDataManager` (`DefaultAccountDataManager`), contratos de fotografia, código QR, OCR e compatibilidade, e `ResultWrapper` |
+| `services/` | `cloud/` com `FirestoreSyncGateway`; `local/` com `AssetsContentParser` (incluindo o mapa estático `BUNDLED_VIDEOS` para `R.raw`), `LocalStoragePaths`, `PhoneContactsReader`, `PhotoStorage` (`copyPhotoFromGuest`, `deleteAll`, codificação/restauro de miniaturas) e `QrCodeGenerator`; `ocr/` com `CloudAiConfig`, `FirebaseGeminiBoxReader`, `FirebaseCompatibilityChecker` e `MlKitBoxOcrReader`; `reminders/` com `AlarmReminderScheduler`, `AlarmReceiver`, `DoseActionReceiver`, `BootReceiver` e `ReceiverWork` |
+| `ui/` | Ecrãs e ViewModels por funcionalidade (`account/`, `contacts/`, `guides/`, `home/`, `medication/`, `questions/`, `settings/`) e módulos partilhados (`session/`, `navigation/`, `components/`, `theme/` e `util/`) |
 
-[`VendanzaApp`](app/src/main/java/pt/upca/vendanzacare/VendanzaApp.kt) initializes Hilt, observes the active user session, starts or stops cloud sync, and keeps dose alarms synchronized with local medication changes. [`AppModule`](app/src/main/java/pt/upca/vendanzacare/AppModule.kt) provides Room, DAOs, repositories, optional Firebase clients (with safe no-op fallbacks when `google-services.json` is absent), and Android service adapters. `MainActivity` hosts the Jetpack Compose navigation graph.
+[`VendanzaApp`](app/src/main/java/pt/upca/vendanzacare/VendanzaApp.kt) inicializa o Dagger Hilt, observa a sessão ativa, inicia ou termina a sincronização na nuvem e mantém os alarmes das tomas alinhados com as alterações locais da medicação. [`AppModule`](app/src/main/java/pt/upca/vendanzacare/AppModule.kt) fornece a base de dados Room, os DAOs, os repositórios, os clientes Firebase opcionais (com alternativas inativas seguras quando `google-services.json` não existe) e os adaptadores de serviços Android. [`MainActivity`](app/src/main/java/pt/upca/vendanzacare/MainActivity.kt) aloja o grafo de navegação Jetpack Compose, ativa o modo de taxa de atualização mais elevada do ecrã (incluindo `frameRateBoostOnTouchEnabled` em Android 15+) e limpa a cache de miniaturas em `onTrimMemory`.
 
-ViewModels talk only to repository contracts and expose state via `StateFlow`, collected lifecycle-aware in Compose. Operation outcomes use `ResultWrapper` (`Loading`, `Success`, `Error(UiError)`), and the UI resolves messages through `@Immutable interface AppStrings` (`PortugueseStrings` and `EnglishStrings`).
+Os ViewModels comunicam exclusivamente com contratos de `repositories/` e publicam estado através de `StateFlow`, recolhido com consciência de ciclo de vida em Compose. Os estados de operação usam `ResultWrapper` (`Loading`, `Success`, `Error(UiError)`), e a interface resolve textos através da interface `@Immutable AppStrings` (`PortugueseStrings` e `EnglishStrings`).
 
-The Compose compiler uses [compose_compiler_config.conf](app/compose_compiler_config.conf) to treat model and domain types and `java.util.Locale` as stable. This lets Compose skip work when inputs stay the same. In release builds, `androidx.profileinstaller` installs the bundled Baseline Profiles so Android can precompile frequently used code paths, including those used during scrolling.
+O compilador Compose lê [app/compose_compiler_config.conf](app/compose_compiler_config.conf) para marcar `pt.upca.vendanzacare.models.*`, `pt.upca.vendanzacare.domain.*` e `java.util.Locale` como estáveis, evitando recomposições desnecessárias quando os dados não mudam. Nas compilações de lançamento (`release`), o `androidx.profileinstaller` instala os Baseline Profiles incluídos no APK (`assets/dexopt/baseline.prof`) para pré-compilar percursos frequentes de arranque e deslocação.
 
-## Privacy model and storage (local guest vs. optional EU cloud sync)
+## Modelo de privacidade e armazenamento
 
-VendanzaCare supports two distinct operating modes:
+A aplicação funciona em dois modos independentes:
 
-- Guest mode (`local_guest`): every feature runs locally on the device with zero network dependency. `CloudSyncCoordinator` and `FirestoreSyncGateway` block all cloud reads and writes for `local_guest`.
-- Signed-in account (opt-in): creating an account requires checking an explicit GDPR Art. 9 consent box on registration (`AccountView.kt`). Once signed in, Room remains the offline-first source of truth on the device and synchronizes bidirectionally with Cloud Firestore (EU multi-region `eur3`) so patients can recover their list if they lose or replace their phone.
+- Modo convidado (`local_guest`): todas as funcionalidades correm localmente no telemóvel, sem dependência de rede. `CloudSyncCoordinator` e `FirestoreSyncGateway` bloqueiam qualquer leitura ou escrita na nuvem para `local_guest`.
+- Conta autenticada (opcional): a criação de conta exige a marcação explícita de consentimento ao abrigo do Artigo 9.º do RGPD (`AccountView.kt`). Com sessão iniciada, o Room continua a ser a fonte local offline-first no telemóvel e sincroniza bidirecionalmente com o Cloud Firestore (região europeia `eur3`), permitindo recuperar a lista em caso de troca ou perda do telemóvel.
 
-| Store | Contents and scoping |
-| --- | --- |
-| Firebase Authentication | Email/password sign-in and cached session UID |
-| Cloud Firestore `users/{uid}` | Required profile fields (`nomeUtilizador`, ISO `dataNascimento`, `email`, server `createdAt`) plus optional preference fields (`language`, `textScale`, `selectedQuestions`, `cloudAiEnabled`) |
-| Cloud Firestore subcollections under `users/{uid}/` | Owner-only `medications/{medId}` (including optional `endDate` and compressed `<= 480 px` Base64 thumbnail `photoBase64` capped at 150,000 chars), `doses/{doseDocId}` (14-day rolling window), and `contacts/{contactId}` |
-| Room `vendanzacare.db` (v2) | Tables `medicamentos` (with `fimTratamento`), `tomas`, and `contactos`. Every primary key starts with `userId` and every query filters by active UID. |
-| Scoped files and SharedPreferences | Confirmed photos in `files/fotos/<uid>/`, camera drafts in `cache/fotos/<uid>/`, and per-UID preferences |
+| Armazenamento | Conteúdo e isolamento |
+|---|---|
+| Firebase Authentication | Autenticação por e-mail/palavra-passe e UID da sessão em cache |
+| Cloud Firestore `users/{uid}` | Quatro campos obrigatórios de perfil (`nomeUtilizador`, `dataNascimento` em formato ISO, `email`, `createdAt` definido pelo servidor e imutável) e quatro definições opcionais (`language`, `textScale`, `selectedQuestions` até 50 itens e `cloudAiEnabled`) |
+| Subcoleções Cloud Firestore em `users/{uid}/` | Documentos privados do próprio utilizador: `medications/{medId}` (até 24 horários em `times`, `endDate` opcional e miniatura Base64 `photoBase64` limitada a 150 000 caracteres nas regras), `doses/{doseDocId}` (janela deslizante de 14 dias) e `contacts/{contactId}` |
+| Room `vendanzacare.db` (v2) | Tabelas `medicamentos` (com coluna `fimTratamento`), `tomas` e `contactos`. Todas as chaves primárias começam por `userId` e todas as consultas filtram pelo UID ativo |
+| Ficheiros locais e `SharedPreferences` | Fotografias confirmadas em `files/fotos/<uid>/`, rascunhos de câmara em `cache/fotos/<uid>/` e preferências isoladas por UID |
 
-`FirestoreSyncGateway` streams real-time updates through `callbackFlow`, `addSnapshotListener`, and `awaitClose`. `RoomMedicationRepository`, `RoomContactRepository`, and `RoomDoseRepository` each use a `localMutex` to reconcile Firestore snapshots with Room. They release the lock before network calls. The first two track pending saves. The dose repository counts pending marks and unmarks by user, day, and dose key so a snapshot cannot undo a change in progress. After initial sync, it removes local marks that were cleared or deleted remotely.
+`FirestoreSyncGateway` acompanha atualizações em tempo real com `callbackFlow`, `addSnapshotListener` e `awaitClose`. `RoomMedicationRepository`, `RoomContactRepository` e `RoomDoseRepository` utilizam cada um o seu `localMutex` para reconciliar snapshots do Firestore com o Room, libertando sempre o bloqueio antes das chamadas de rede. Os dois primeiros mantêm escritas em curso em `pendingSaves`, enquanto `RoomDoseRepository` contabiliza marcações e desmarcações pendentes em `pendingMarks` (por utilizador, dia e chave de toma) para evitar que um snapshot intermédio desfaça uma alteração em curso; após a sincronização inicial, remove também marcas locais eliminadas remotamente.
 
-`PhotoStorage` hashes image bytes so thumbnails are Base64-encoded before local save and uploaded only when a photo changes, and decoded on restore only when missing or updated. Access validation lives in [docs/firestore.rules](docs/firestore.rules). Android auto-backup is disabled in the manifest.
+`PhotoStorage` comprime miniaturas até 480 px e 140 000 caracteres Base64 (abaixo do teto de 150 000 caracteres em [docs/firestore.rules](docs/firestore.rules)), calcula hashes de conteúdo para enviar apenas fotografias alteradas e descodifica miniaturas restauradas apenas quando faltam ou mudaram localmente. As regras de acesso estão versionadas em [docs/firestore.rules](docs/firestore.rules) e o backup automático do Android está desativado no manifesto (`android:allowBackup="false"`).
 
-Users who start in guest mode can explicitly import their local records into a signed-in account through `DefaultGuestDataImporter`. The import copies verified `local_guest` JPEGs via `PhotoStorage.copyPhotoFromGuest` without re-compression, deduplicates medications and contacts, remaps 14-day dose keys to target medication IDs, merges `selectedQuestions` capped at 50 entries to match [docs/firestore.rules](docs/firestore.rules), and leaves all `local_guest` data untouched.
+Quem começa em modo convidado pode importar de forma explícita e não destrutiva os registos locais para uma conta autenticada através de `DefaultGuestDataImporter`. A importação copia ficheiros JPEG verificados de `local_guest` via `PhotoStorage.copyPhotoFromGuest` sem recomprimir a imagem, evita duplicação de medicamentos e contactos por identificador e assinatura normalizada, remapeia as chaves das tomas dos últimos 14 dias para os identificadores de destino, funde `selectedQuestions` respeitando o limite de 50 entradas das regras do Firestore e mantém intactos todos os dados de `local_guest`.
 
-`DefaultAccountDataManager` supports two erasure options under GDPR Article 17. `deleteAllAccountData` reads Firestore records with `Source.SERVER` and deletes medications, doses, and contacts in batches of up to 400. It clears selected questions, local records, saved and draft photos, and reminders while keeping the profile and sign-in session active. `deleteAccount` first reauthenticates the user with their password, then erases cloud and local data, including the profile and preferences, and finally deletes the Firebase Auth user. Both operations leave `local_guest` untouched.
+Ao abrigo do Artigo 17.º do RGPD, `DefaultAccountDataManager` disponibiliza duas operações de eliminação:
 
-## Room schema evolution
+- `deleteAllAccountData` (**Apagar todos os dados**): lê os registos no Firestore com `Source.SERVER` e apaga medicamentos, tomas e contactos em lotes até 400 documentos antes de limpar a base local, as fotografias guardadas e de rascunho, `selectedQuestions` e os lembretes. Mantém a conta, o perfil e a sessão ativos; se o servidor estiver inacessível, os dados locais ficam intactos.
+- `deleteAccount` (**Apagar conta permanentemente**): reautentica primeiro o utilizador com a palavra-passe atual, apaga todos os dados na nuvem (incluindo o documento de perfil `users/{uid}`) e no telemóvel (tabelas Room, fotografias, preferências e lembretes) e elimina por fim a conta no Firebase Authentication.
 
-Room keeps its original Portuguese table and column names (`medicamentos`, `tomas`, `contactos`) with explicit `@ColumnInfo` mappings to English Kotlin properties. Version 2 adds `fimTratamento TEXT NOT NULL DEFAULT ''` via `VendanzaDatabase.MIGRATION_1_2` without discarding existing records. Each repository invokes `DatabaseBootstrap.ensureMigrated` before reading so legacy SharedPreferences records from early builds migrate once per UID.
+Ambas as operações preservam na íntegra os dados de `local_guest`.
 
-## Medication workflow, hybrid AI, and safety checks
+## Evolução do esquema Room
 
-Adding or editing a medication uses a 3-step wizard (`MedicationDetailView.kt`):
+O Room mantém os nomes portugueses originais das tabelas e colunas (`medicamentos`, `tomas` e `contactos`), mapeados explicitamente com `@ColumnInfo` para propriedades Kotlin em inglês. A versão 2 adiciona a coluna `fimTratamento TEXT NOT NULL DEFAULT ''` através de `VendanzaDatabase.MIGRATION_1_2`, sem perda de registos existentes. Cada repositório invoca `DatabaseBootstrap.ensureMigrated` antes de ler dados, assegurando uma migração única por UID a partir de preferências antigas de versões iniciais.
 
-1. Photo and automatic reading: camera capture or gallery pick triggers `OcrReaderViewModel` and advances to step 2 (manual entry stays one tap away).
-2. Review and edit the name, active ingredient, strength, form, dose, and note alongside the photo, scan source, and TTS readout. Empty scans never overwrite fields the user already typed. When editing an existing medication, users can save directly from step 2 or continue to step 3 to adjust the schedule.
-3. Schedule and end date: meal presets (`08:00`, `13:00`, `20:00`, `22:00`), custom time picker, interval generator (`6/6 h`, `8/8 h`, `12/12 h`, `24/24 h` from a chosen first dose), and optional treatment end date (`Sem limite`, 7/10/14 days, or custom date).
+## Fluxo de medicação, IA híbrida e verificações de segurança
 
-Medication reading runs in hybrid mode:
+O registo e a edição de medicação usam um assistente de três passos em `MedicationDetailView.kt` (`1. Foto`, `2. Dados` e `3. Horas`):
 
-- When `cloudAiEnabled` is on and Firebase is configured, `FirebaseGeminiBoxReader` calls Firebase AI Logic (`firebase-ai`, `GenerativeBackend.googleAI()`, `gemini-3.5-flash-lite`) with `temperature = 0f`, a 12-second timeout, and a strict JSON schema. Its prompt extracts only visibly printed text, enforces an occlusion guard (returning an empty active ingredient if hidden by a pharmacy sticker or shadow instead of recalling it from the brand name), and forbids inventing doses or schedules. `MedicationRules.sanitizeGenericBrand` prevents Portuguese generic manufacturer logos (such as Zentiva or Generis) from replacing the medicine name, and `MedicationRules.formatBrandCasing` normalizes all-lowercase brand logos.
-- When offline, disabled, timed out, or empty, `OcrReaderViewModel` automatically falls back to on-device `MlKitBoxOcrReader` plus `domain/MedicationExtractor` (76-brand Portuguese dictionary, combination ingredient matching, unit/form parsing, and printed schedule/duration extraction with PRN/SOS guards).
+1. `1. Foto`: captura por câmara ou seleção na galeria aciona `OcrReaderViewModel` e avança para o passo seguinte, mantendo o preenchimento manual acessível num toque.
+2. `2. Dados`: revisão e edição do nome, princípio ativo, dosagem, forma, dose e nota, com pré-visualização da fotografia, indicação da origem da leitura e leitura em voz alta. Leituras vazias nunca apagam texto já introduzido pelo utilizador. Em modo de edição, o utilizador pode guardar diretamente no passo 2 (**Guardar**) ou avançar para o passo 3 para ajustar horários.
+3. `3. Horas`: atalhos por refeição (`08:00`, `13:00`, `20:00` e `22:00`), seletor manual de hora, gerador por intervalo fixo (`6/6 h`, `8/8 h`, `12/12 h` ou `24/24 h` a partir da primeira toma escolhida) e data limite opcional (`Sem limite`, 7, 10 ou 14 dias, ou data personalizada).
 
-Three safety and adherence tools build on the same medication data:
+A leitura de embalagens e guias corre em modo híbrido (componente de IA detalhada em [ai/README.md](ai/README.md)):
 
-- Treatment expiry: medications with `today > endDate` stop scheduling alarms, leave the Home screen, and appear under finished treatments with a confirmed delete action.
-- Compatibility and timing check: when at least two active medications exist, `CompatibilitySanitizer` strips all personal identity, photos, and personal notes before calling `FirebaseCompatibilityChecker` (`gemini-3.5-flash-lite`, non-diagnostic disclaimer). Alongside duplicate active ingredients and timing cautions, the prompt flags established high-alert drug-class interactions (such as oral anticoagulants taken with SSRIs or NSAIDs). Offline or disabled, it falls back locally to `MedicationRules.findOverlaps`, which compares both `activeIngredient` and normalized medication names.
-- Offline emergency card and 7-day adherence strip: `EmergencyCardFormatter` and `QrCodeGenerator` (`com.google.zxing:core`) render a scannable offline QR payload (`<= 900` chars) and shareable summary covering active and recently finished (`<= 14` days) treatments plus the primary emergency contact. `AdherenceCalculator` computes a 7-day adherence summary directly from the existing `tomas` table, starting from the earliest day with a recorded taken dose in the window (or today on Day 1) so prior untracked days remain neutral instead of deflating adherence.
+- Com `cloudAiEnabled` ativo e Firebase configurado, `FirebaseGeminiBoxReader` chama o Firebase AI Logic (`firebase-ai`, `GenerativeBackend.googleAI()`, `gemini-3.5-flash-lite`) com temperatura `0`, limite de 12 segundos e esquema JSON fechado. O prompt extrai apenas texto visivelmente impresso, aplica uma guarda de oclusão (devolve o princípio ativo vazio se estiver coberto por etiqueta, dedo, sombra ou recorte, sem inferir a partir da marca comercial) e impede a invenção de doses ou horários. `MedicationRules.sanitizeGenericBrand` impede que logótipos de laboratórios genéricos (como Zentiva ou Generis) substituam o nome do medicamento, e `MedicationRules.formatBrandCasing` normaliza marcas impressas integralmente em minúsculas.
+- Sem rede, com a opção desligada, em caso de timeout ou resultado vazio, `OcrReaderViewModel` recorre automaticamente ao `MlKitBoxOcrReader` local em conjunto com `domain/MedicationExtractor` (dicionário de 76 marcas portuguesas, correspondência de associações de princípios ativos, análise de unidades e formas, e extração de horários/duração impressos com guarda contra expressões `em SOS`).
 
-## Reminders and day rollover
+Três ferramentas de segurança e adesão partilham os mesmos dados locais:
 
-`AlarmReminderScheduler` schedules reminders per active non-expired medication and falls back to inexact alarms if exact-alarm permission is unavailable. `BootReceiver` reschedules after reboot, package updates, or clock changes. `AlarmReceiver` verifies the active UID, expiry status, and taken state before notifying. `DoseActionReceiver` records "Taken" or snoozes by 10 minutes while preserving the original dose day across midnight. All receivers use `goAsync()`.
+- Expiração de tratamentos: medicamentos com `today > endDate` deixam de agendar alarmes, saem do ecrã Início e passam para a secção de tratamentos terminados com eliminação confirmada.
+- Verificação de compatibilidade e horários: com dois ou mais medicamentos ativos, `CompatibilitySanitizer` remove identidade pessoal, fotografias e notas livres antes de chamar `FirebaseCompatibilityChecker` (`gemini-3.5-flash-lite`). Além de princípios ativos repetidos e cuidados de horário, assinala interações de alto risco entre classes farmacológicas (como anticoagulantes orais com ISRS ou AINE), concluindo cada nota com um lembrete declarativo de confirmação com o médico ou o farmacêutico. Sem ligação ou com a opção desligada, usa o fallback local `MedicationRules.findOverlaps`, que compara princípios ativos e nomes normalizados.
+- Cartão de urgência offline e adesão dos últimos 7 dias: `EmergencyCardFormatter` e `QrCodeGenerator` (`com.google.zxing:core`) geram um código QR offline (até 900 caracteres) e um resumo partilhável com a medicação ativa, os tratamentos terminados nos últimos 14 dias e o contacto principal. `AdherenceCalculator` calcula a adesão de 7 dias diretamente a partir da tabela `tomas`, iniciando a contagem no primeiro dia com toma registada dentro da janela (ou no próprio dia no primeiro dia de utilização), de modo a não penalizar dias anteriores sem registo.
 
-`VendanzaCareApp` triggers `MedicationViewModel.refreshDay()` on resume and every 30 seconds so midnight rollovers and account switches immediately refresh daily doses. Marking or unmarking a dose prunes local records older than 14 days.
+## Lembretes e mudança de dia
 
-## Guides, narrated videos, and accessibility
+`AlarmReminderScheduler` agenda lembretes para cada medicamento ativo não expirado e recua para alarmes inexatos se a permissão de alarme exato não estiver concedida. `BootReceiver` reagenda os alarmes após reinício do telemóvel, atualização da aplicação, alteração da hora/fuso horário ou mudança na permissão de alarmes exatos. `AlarmReceiver` valida o UID ativo, o estado de expiração e o registo de toma antes de notificar. `DoseActionReceiver` regista "Já tomei" ou adia 10 minutos, preservando o dia original da toma após a meia-noite. Todos os recetores executam trabalho em segundo plano com `goAsync()`.
 
-All 12 health guides and 17 consultation questions exist in both Portuguese (`conteudo.json`, `perguntas.json`) and English (`conteudo_en.json`, `perguntas_en.json`), paired with `res/values-en/strings.xml` and bilingual offline `TtsReader` voice selection (`pt-PT` / `en-GB` / `en-US`). `ContentRepository` and `GuidesViewModel` reactively switch content when the user changes language.
+`VendanzaCareApp` chama `MedicationViewModel.refreshDay()` no regresso ao primeiro plano e a cada 30 segundos, garantindo atualização imediata na mudança de dia ou de conta. Marcar ou desmarcar uma toma limpa automaticamente registos locais com mais de 14 dias.
 
-Each guide includes a bundled 854x480 moving video in `res/raw/guia_<safe_id>.mp4` (with optional override in external `files/guias/`) and 1-to-1 timestamp-matched WebVTT subtitle files in `assets/subtitles/pt/` and `assets/subtitles/en/`. `GuideVideoPlayer` uses Android's standard `VideoView` (no ExoPlayer dependency), stops TTS when playback starts, and provides a seekable Material 3 `Slider`, `-10 s` / `+10 s` jump chips, Play/Pause and Replay controls, and high-contrast Compose subtitles that scale up to 200%.
+## Guias, vídeos narrados e acessibilidade
 
-The UI uses Atkinson Hyperlegible Next, 56 dp touch targets, and three text scale tiers defined in `domain/TextScalePolicy.kt` (`Normal` 1.0x, `Large` 1.5x, `Very large` 2.0x). The bottom bar automatically switches to a 2-column grid at 1.5x and above.
+Os 12 guias de saúde (52 secções) e as 17 perguntas de consulta (4 temas) estão disponíveis em português (`conteudo.json`, `perguntas.json`) e em inglês (`conteudo_en.json`, `perguntas_en.json`), acompanhados por `res/values-en/strings.xml` e seleção offline bilingue de voz em `TtsReader` (`pt-PT`, `en-GB` e `en-US`). `ContentRepository` e `GuidesViewModel` atualizam o conteúdo de forma reativa ao mudar de idioma.
 
-## Verification
+Cada guia inclui um vídeo em movimento (`854x480`) em `res/raw/guia_<id>.mp4` (com suporte para substituição externa em `files/guias/`) e ficheiros WebVTT sincronizados um para um em `assets/subtitles/pt/` e `assets/subtitles/en/`. `AssetsContentParser` mantém o mapa estático `BUNDLED_VIDEOS` com referências diretas a `R.raw` para que a redução de recursos do R8 preserve os 12 vídeos na versão `release`. `GuideVideoPlayer` utiliza o `VideoView` nativo do Android (sem dependência do ExoPlayer), interrompe o TTS ao iniciar a reprodução e oferece barra de progresso Material 3 (`Slider`), saltos de `-10 s` e `+10 s`, controlos Pausa/Retomar e Repetir e legendas de alto contraste escaláveis até 200%.
 
-From the repository root:
+A interface cumpre WCAG 2.1 AA com a fonte Atkinson Hyperlegible Next, áreas táteis de 56 dp nos controlos principais e três níveis de escala em `domain/TextScalePolicy.kt` (`Normal` `1,0x`, `Grande` `1,5x` e `Muito grande` `2,0x`). A barra inferior alterna automaticamente para uma grelha de duas colunas a partir de `1,5x`. O botão compacto **Ouvir** (`ListenButton.kt`, com altura visual de 38 dp dentro de um alvo tátil de `48 x 48 dp`) surge no cabeçalho dos ecrãs e dos diálogos (`DialogTitleRow` em `CompatibilityDialog`, `EmergencyCardDialog` e `ConsultationList`).
+
+## Verificação
+
+A partir da raiz do repositório:
 
 ```sh
 ./gradlew testDebugUnitTest assembleDebug assembleDebugAndroidTest assembleRelease
 ```
 
-The 15 JVM unit test suites contain 93 tests. `ArchitectureBoundaryTest` checks import boundaries, `AccountDataManagerTest` covers both erasure options and guest isolation, and `CloudSyncTest` checks how remote changes interact with pending writes. `MedicationViewModelTest` covers account changes, error recovery, reminder cleanup, and date entry. Other suites cover domain rules, text scaling, OCR, guest imports, compatibility checks, emergency cards, adherence, and Portuguese and English content and subtitle parity.
+As 15 suites de testes unitários JVM reúnem 93 testes:
 
-The command builds the debug app and test APKs. The R8-optimized `app-release.apk` includes Baseline Profiles, all 12 guide videos referenced by the static `R.raw` map in `AssetsContentParser`, and 24 WebVTT subtitle files.
+- `ArchitectureBoundaryTest` valida as regras de dependência entre camadas da Clean Architecture.
+- `AccountDataManagerTest` cobre as duas operações de eliminação do Artigo 17.º do RGPD e o isolamento do modo convidado.
+- `CloudSyncTest` valida a reconciliação entre snapshots do Firestore e escritas locais pendentes (`pendingSaves` e `pendingMarks`).
+- `GuestDataImporterTest` testa a importação explícita, a deduplicação, o remapeamento de tomas e a preservação dos dados de `local_guest`.
+- `MedicationViewModelTest` valida mudanças de conta e de dia, recuperação após erro, limpeza de notificações e validação de datas.
+- `ContentAssetsTest` garante a paridade PT/EN dos 12 guias (52 secções), 17 perguntas, recursos de strings, limites de tamanho dos 12 vídeos MP4 e sincronização das 24 pistas WebVTT.
+- As restantes suites cobrem regras de domínio (`MedicationRulesTest`, `AlarmPolicyTest`, `AdherenceCalculatorTest`, `EmergencyCardFormatterTest`, `TextScalePolicyTest`), leitura OCR e compatibilidade (`MedicationExtractorTest`, `OcrReaderViewModelTest`, `CompatibilityCheckerTest`) e `ResultWrapperTest`.
 
-On a connected device, run `LocalStorageTest` (ML Kit OCR, legacy migration, multi-user isolation, and real SQLite Room v1-to-v2 migration) and `DualEngineAiBenchmarkTest` (15-case Cloud AI vs. local ML Kit benchmark). See [README.md](README.md) and [ai/README.md](ai/README.md).
+Em dispositivo físico ou emulador, `LocalStorageTest` executa 4 testes instrumentados (OCR local ML Kit, migração legada para convidado, isolamento multiutilizador e migração SQLite real de Room v1 para v2) e `DualEngineAiBenchmarkTest` avalia 15 cenários comparando nuvem e leitura local offline. Consulte também [README.md](README.md), [ai/README.md](ai/README.md) e [docs/README.md](docs/README.md).
