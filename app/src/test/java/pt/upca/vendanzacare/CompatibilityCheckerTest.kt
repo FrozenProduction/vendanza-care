@@ -35,6 +35,61 @@ import pt.upca.vendanzacare.ui.medication.MedicationViewModel
 @OptIn(ExperimentalCoroutinesApi::class)
 class CompatibilityCheckerTest {
 
+    @Test
+    fun malformedNotesInvalidateTheWholeResponseEvenBeyondTheLimit() {
+        val valid = """{"title":"Title","detail":"Detail"}"""
+        val ten = List(10) { valid }.joinToString(",")
+        for (bad in listOf("null", "42", "{}", """{"title":" ","detail":"D"}""", """{"title":"T","detail":""}""")) {
+            assertNull(CompatibilitySanitizer.parseResponseJson("""{"notes":[$bad]}"""))
+            assertNull(CompatibilitySanitizer.parseResponseJson("""{"notes":[$ten,$bad]}"""))
+        }
+    }
+
+    @Test
+    fun attentionInEleventhPlaceSurvivesTheNoteLimit() {
+        val info = (1..10).joinToString(",") { """{"title":"$it","detail":"Info"}""" }
+        val warning = """{"severity":"attention","title":"Warning","detail":"Review"}"""
+        val notes = requireNotNull(CompatibilitySanitizer.parseResponseJson("""{"notes":[$info,$warning]}"""))
+        assertEquals(10, notes.size)
+        assertEquals("Warning", notes.first().title)
+        assertEquals("9", notes.last().title)
+    }
+
+    @Test
+    fun successfulCloudCheckRetainsLocalWarningsMissingFromTheResponse() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val meds = listOf(Medication("a", "Brufen"), Medication("b", "Ibuprofeno"))
+            val info = CompatibilityNote(CompatibilitySeverity.INFO, "Timing", "Check timing", listOf("ibuprofeno"))
+            var response = listOf(info)
+            val model = MedicationViewModel(
+                dictionary, StaticMeds(meds), EmptyDoses, StaticAuth(), SilentReminders,
+                CompatibilityChecker { _, _ -> response }, dispatcher,
+            )
+            advanceUntilIdle()
+            model.checkCompatibility("en", true)
+            advanceUntilIdle()
+            val report = (model.compatibilityState.value as ResultWrapper.Success).data
+            assertEquals(ReadingSource.CLOUD_AI, report.source)
+            assertEquals(CompatibilitySeverity.ATTENTION, report.notes.first().severity)
+            assertEquals(listOf("Brufen", "Ibuprofeno"), report.notes.first().medications)
+            assertEquals(info, report.notes.last())
+            response = emptyList()
+            model.checkCompatibility("en", true)
+            advanceUntilIdle()
+            assertEquals(report.notes.first(), (model.compatibilityState.value as ResultWrapper.Success).data.notes.single())
+            val interaction = info.copy(severity = CompatibilitySeverity.ATTENTION, title = "Other interaction")
+            response = listOf(interaction)
+            model.checkCompatibility("en", true)
+            advanceUntilIdle()
+            val merged = (model.compatibilityState.value as ResultWrapper.Success).data.notes
+            assertEquals(listOf(interaction, report.notes.first()), merged)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
     private val dictionary = BrandDictionary(
         mapOf(
             "Ben-u-ron" to listOf("paracetamol"),

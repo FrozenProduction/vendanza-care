@@ -59,7 +59,7 @@ import pt.upca.vendanzacare.ui.theme.VendanzaBlue
 import pt.upca.vendanzacare.ui.theme.largeText
 import pt.upca.vendanzacare.ui.util.LocalAppStrings
 
-private val INTERVAL_OPTIONS = listOf(6, 8, 12, 24)
+internal val INTERVAL_OPTIONS = listOf(6, 8, 12, 24)
 private val QUICK_DURATION_DAYS = listOf(7, 10, 14)
 
 @Composable
@@ -186,7 +186,7 @@ internal fun EndDatePickerDialog(
         EndDateField(t.month, month, 1..12, 2) { month = it }
         EndDateField(t.year, year, currentYear..(currentYear + 10), 4) { year = it }
         if (dateInvalid) {
-            Text(t.invalidDate, style = MaterialTheme.typography.bodyMedium, color = EmergencyText)
+            Text(t.invalidTreatmentDate, style = MaterialTheme.typography.bodyMedium, color = EmergencyText)
         }
         PrimaryButton(t.save, { validIso?.let(onPick); onDismiss() }, enabled = validIso != null)
         OutlineButton(t.cancel, onDismiss)
@@ -264,10 +264,10 @@ internal fun ScheduleSection(
     val t = LocalAppStrings.current
     val presets = listOf(8 * 60 to t.morning, 13 * 60 to t.lunch, 20 * 60 to t.dinner, 22 * 60 to t.bedtime)
     val otherTimes = times.filter { h -> presets.none { it.first == h } }
-    val matchingInterval = INTERVAL_OPTIONS.firstOrNull { hours ->
-        times.isNotEmpty() && times == MedicationRules.generateIntervalTimes(firstDoseMinute, hours)
+    val matchingInterval = matchingIntervalHours(times, firstDoseMinute)
+    val quickDates = QUICK_DURATION_DAYS.map { days ->
+        days to MedicationRules.addDays(today, (days - 1).coerceAtLeast(0))
     }
-    val quickDates = QUICK_DURATION_DAYS.map { days -> days to MedicationRules.addDays(today, days) }
     val customEndDateSelected = endDate.isNotBlank() && quickDates.none { it.second == endDate }
 
     FormStep(3, t.timesStep) {

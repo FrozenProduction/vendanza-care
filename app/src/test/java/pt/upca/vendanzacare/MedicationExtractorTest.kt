@@ -13,6 +13,43 @@ import pt.upca.vendanzacare.models.Question
 import pt.upca.vendanzacare.models.TextBounds
 
 class MedicationExtractorTest {
+    private fun readInstruction(text: String): OcrExtraction =
+        MedicationExtractor(mapOf("Brufen" to listOf("ibuprofeno")))
+            .extract(listOf(OcrLine("Brufen", 1.0), OcrLine(text, 1.0)))
+
+    @Test fun neverUsesTheLastNumberOfAFractionOrRangeAsTheDose() {
+        for (amount in listOf("1/4", "3/4", "1 / 2", "1/ 2", "1-2", "1 a 2", "0,5 até 1", "1 1/2")) {
+            assertEquals(amount, "", readInstruction("Tomar $amount comprimidos").dose.text)
+        }
+        for (half in listOf("1/2", "meio", "meia")) {
+            assertEquals("1/2 comprimido", readInstruction("Tomar $half comprimido").dose.text)
+        }
+        assertEquals("2,5 ml", readInstruction("Tomar 2.5 ml").dose.text)
+        assertEquals("12 gotas", readInstruction("Tomar 12 gotas").dose.text)
+    }
+
+    @Test fun negatedInstructionsDoNotSuggestNotesOrMorningAlarms() {
+        for (text in listOf("Não tomar em jejum", "Nunca tomar em jejum", "Evitar tomar com água", "Tomar sem jejum")) {
+            val result = readInstruction(text)
+            assertEquals(text, "", result.note.text)
+            assertTrue(text, result.suggestedTimes.isEmpty())
+        }
+    }
+
+    @Test fun printedClocksReplaceIntervalDefaultsOnlyWhenCountsAgree() {
+        assertEquals(listOf(540, 1260), readInstruction("12/12h às 09h e 21h").suggestedTimes)
+        for (text in listOf("12/12h às 09h", "8/8h às 09h e 21h", "12/12h às 09h e 09h")) {
+            assertTrue(text, readInstruction(text).suggestedTimes.isEmpty())
+        }
+    }
+
+    @Test fun asNeededInstructionsAndPrintingTimesNeverCreateAlarms() {
+        for (condition in listOf("S.O.S.", "S. O. S.", "se necessário", "em caso de dor", "quando tiver dor")) {
+            assertTrue(condition, readInstruction("Tomar 1 comprimido às 09h $condition").suggestedTimes.isEmpty())
+        }
+        assertTrue(readInstruction("Impresso 14:30").suggestedTimes.isEmpty())
+    }
+
     @Test fun evaluatesTranscriptsWithProductionExtractor() {
         val json = JsonParser.parseString(File("src/main/assets/medicamentos_pt.json").readText()).asJsonObject
         val extractor = MedicationExtractor(json.entrySet().associate { (brand, p) ->

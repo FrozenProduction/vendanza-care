@@ -32,7 +32,10 @@ class VendanzaApp : Application() {
             auth.account.map { it.uid }.distinctUntilChanged().collectLatest { uid ->
                 medications.observe(uid)
                     .catch { Log.e("VendanzaCare", "Could not read medications for reminders") }
-                    .collect { scheduler.reschedule(uid, it) }
+                    .collect { list ->
+                        runCatching { scheduler.reschedule(uid, list) }
+                            .onFailure { Log.e("VendanzaCare", "Could not reschedule medication reminders") }
+                    }
             }
         }
         appScope.launch {

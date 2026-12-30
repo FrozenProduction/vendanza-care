@@ -8,6 +8,7 @@ import pt.upca.vendanzacare.models.CompatibilityNote
 import pt.upca.vendanzacare.models.CompatibilityReport
 import pt.upca.vendanzacare.models.CompatibilitySeverity
 import pt.upca.vendanzacare.models.Medication
+import pt.upca.vendanzacare.models.MedicationOverlap
 import pt.upca.vendanzacare.models.ReadingSource
 
 /** Display text factories used when building an offline duplicate-ingredient report. */
@@ -68,14 +69,7 @@ object CompatibilitySanitizer {
         labels: CompatibilityFallbackLabels = CompatibilityFallbackLabels(),
     ): CompatibilityReport {
         val active = medications.filter { MedicationRules.isActive(it, today) }
-        val notes = MedicationRules.findOverlaps(active, dictionary).map { overlap ->
-            CompatibilityNote(
-                severity = CompatibilitySeverity.ATTENTION,
-                title = labels.duplicateTitle(overlap.displayIngredient),
-                detail = labels.duplicateDetail(overlap.a.name, overlap.b.name, overlap.displayIngredient),
-                medications = listOf(overlap.a.name, overlap.b.name).distinct(),
-            )
-        }
+        val notes = MedicationRules.findOverlaps(active, dictionary).map { duplicateNote(it, labels) }
         return CompatibilityReport(
             notes = notes,
             source = ReadingSource.ON_DEVICE_OCR,
@@ -83,7 +77,36 @@ object CompatibilitySanitizer {
         )
     }
 
-    /** Parses `{ "notes": [...] }` JSON responses; returns null if malformed or missing `notes`. */
+    private fun duplicateNote(overlap: MedicationOverlap, labels: CompatibilityFallbackLabels) =
+        CompatibilityNote(
+            severity = CompatibilitySeverity.ATTENTION,
+            title = labels.duplicateTitle(overlap.displayIngredient),
+            detail = labels.duplicateDetail(overlap.a.name, overlap.b.name, overlap.displayIngredient),
+            medications = listOf(overlap.a.name, overlap.b.name).distinct(),
+        )
+
+    fun mergeOverlaps(
+        cloudNotes: List<CompatibilityNote>,
+        overlaps: List<MedicationOverlap>,
+        labels: CompatibilityFallbackLabels,
+    ): List<CompatibilityNote> {
+        val warnings = cloudNotes.filter { it.severity == CompatibilitySeverity.ATTENTION }
+        val missing = overlaps.mapNotNull { overlap ->
+            val local = duplicateNote(overlap, labels)
+            val ingredient = MedicationRules.normalize(overlap.displayIngredient)
+            val covered = warnings.any { warning ->
+                val medicines = warning.medications.map { MedicationRules.normalize(it.trim()) }
+                val title = MedicationRules.normalize(warning.title)
+                val duplicate = "duplic" in title || "repetid" in title || "sobreposi" in title
+                warning == local || (duplicate && (ingredient in medicines ||
+                    local.medications.all { MedicationRules.normalize(it) in medicines }))
+            }
+            local.takeUnless { covered }
+        }
+        return (cloudNotes + missing).sortedByDescending { it.severity == CompatibilitySeverity.ATTENTION }
+    }
+
+    /** Returns null when the response is missing its notes or contains an invalid entry. */
     fun parseResponseJson(rawJson: String): List<CompatibilityNote>? {
         val root = runCatching { JsonParser.parseString(rawJson) }.getOrNull()
             ?.takeIf { it.isJsonObject }
@@ -92,11 +115,11 @@ object CompatibilitySanitizer {
         val rawNotes = root.get("notes")?.takeIf { it.isJsonArray }?.asJsonArray ?: return null
         val notes = mutableListOf<CompatibilityNote>()
         for (element in rawNotes) {
-            if (!element.isJsonObject) continue
+            if (!element.isJsonObject) return null
             val obj = element.asJsonObject
-            val title = obj.get("title")?.takeIf { it.isJsonPrimitive }?.asString?.trim().orEmpty()
-            val detail = obj.get("detail")?.takeIf { it.isJsonPrimitive }?.asString?.trim().orEmpty()
-            if (title.isBlank() || detail.isBlank()) continue
+            val title = obj.get("title")?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }?.asString?.trim().orEmpty()
+            val detail = obj.get("detail")?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }?.asString?.trim().orEmpty()
+            if (title.isBlank() || detail.isBlank()) return null
             val severityText = obj.get("severity")?.takeIf { it.isJsonPrimitive }?.asString?.trim()?.lowercase(Locale.ROOT).orEmpty()
             val severity = if (severityText == "attention") CompatibilitySeverity.ATTENTION else CompatibilitySeverity.INFO
             val meds = obj.get("medications")?.takeIf { it.isJsonArray }?.asJsonArray
@@ -104,8 +127,7 @@ object CompatibilitySanitizer {
                 ?.distinct()
                 .orEmpty()
             notes += CompatibilityNote(severity = severity, title = title, detail = detail, medications = meds)
-            if (notes.size >= MAX_NOTES) break
         }
-        return notes
+        return notes.sortedByDescending { it.severity == CompatibilitySeverity.ATTENTION }.take(MAX_NOTES)
     }
 }

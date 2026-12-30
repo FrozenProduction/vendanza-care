@@ -14,6 +14,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -31,6 +32,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
@@ -45,15 +47,25 @@ import pt.upca.vendanzacare.domain.MedicationRules
 import pt.upca.vendanzacare.models.Medication
 import pt.upca.vendanzacare.models.ReadingSource
 import pt.upca.vendanzacare.repositories.ResultWrapper
+import pt.upca.vendanzacare.ui.components.AppIcons
 import pt.upca.vendanzacare.ui.components.DeleteMedicationDialog
 import pt.upca.vendanzacare.ui.components.Header
 import pt.upca.vendanzacare.ui.components.ListenButton
 import pt.upca.vendanzacare.ui.components.LocalPhotos
 import pt.upca.vendanzacare.ui.components.PageMargin
+import pt.upca.vendanzacare.ui.components.StatusMessage
 import pt.upca.vendanzacare.ui.navigation.Screen
+import pt.upca.vendanzacare.ui.theme.Tone
+import pt.upca.vendanzacare.ui.theme.WarningBackground
+import pt.upca.vendanzacare.ui.theme.WarningText
 import pt.upca.vendanzacare.ui.util.LocalAppStrings
 import pt.upca.vendanzacare.ui.util.LocalTtsReader
 import pt.upca.vendanzacare.ui.util.PreviewTheme
+
+internal fun matchingIntervalHours(initialTimes: List<Int>, initialFirstDose: Int): Int =
+    INTERVAL_OPTIONS.firstOrNull { hours ->
+        initialTimes.isNotEmpty() && initialTimes == MedicationRules.generateIntervalTimes(initialFirstDose, hours)
+    } ?: 0
 
 @Composable
 fun MedicationDetailView(
@@ -62,6 +74,7 @@ fun MedicationDetailView(
     onDelete: (String) -> Unit,
     onBack: () -> Unit,
     cloudAiEnabled: Boolean = true,
+    onEnableCloudAi: (() -> Unit)? = null,
     ocr: OcrReaderViewModel = hiltViewModel(),
 ) {
     val t = LocalAppStrings.current
@@ -72,19 +85,27 @@ fun MedicationDetailView(
     val editMode = medication != null
 
     var step by rememberSaveable(key) { mutableIntStateOf(if (editMode) STEP_DETAILS else STEP_PHOTO) }
-    var name by rememberSaveable(key) { mutableStateOf(medication?.name.orEmpty()) }
-    var ingredient by rememberSaveable(key) { mutableStateOf(medication?.activeIngredient.orEmpty()) }
-    var strength by rememberSaveable(key) { mutableStateOf(medication?.strength.orEmpty()) }
-    var form by rememberSaveable(key) { mutableStateOf(medication?.form.orEmpty()) }
-    var dose by rememberSaveable(key) { mutableStateOf(medication?.dose.orEmpty()) }
+    var name by rememberSaveable(key) { mutableStateOf(medication?.name.orEmpty().take(MedicationFieldLimits.NAME)) }
+    var ingredient by rememberSaveable(key) {
+        mutableStateOf(medication?.activeIngredient.orEmpty().take(MedicationFieldLimits.ACTIVE_INGREDIENT))
+    }
+    var strength by rememberSaveable(key) {
+        mutableStateOf(medication?.strength.orEmpty().take(MedicationFieldLimits.STRENGTH))
+    }
+    var form by rememberSaveable(key) { mutableStateOf(medication?.form.orEmpty().take(MedicationFieldLimits.FORM)) }
+    var dose by rememberSaveable(key) { mutableStateOf(medication?.dose.orEmpty().take(MedicationFieldLimits.DOSE)) }
+    val initialTimes = medication?.times.orEmpty()
+    val initialFirstDose = initialTimes.firstOrNull() ?: 8 * 60
     // Save minutes as a comma-separated string so the schedule survives rotation.
-    var savedTimes by rememberSaveable(key) { mutableStateOf(medication?.times.orEmpty().joinToString(",")) }
+    var savedTimes by rememberSaveable(key) { mutableStateOf(initialTimes.joinToString(",")) }
     var suggestedTimesApplied by rememberSaveable(key) { mutableStateOf(false) }
-    var firstDoseMinute by rememberSaveable(key) { mutableIntStateOf(medication?.times?.firstOrNull() ?: 8 * 60) }
-    var activeIntervalHours by rememberSaveable(key) { mutableIntStateOf(0) }
+    var firstDoseMinute by rememberSaveable(key) { mutableIntStateOf(initialFirstDose) }
+    var activeIntervalHours by rememberSaveable(key) {
+        mutableIntStateOf(matchingIntervalHours(initialTimes, initialFirstDose))
+    }
     var endDate by rememberSaveable(key) { mutableStateOf(medication?.endDate.orEmpty()) }
     var suggestedEndDateApplied by rememberSaveable(key) { mutableStateOf(false) }
-    var note by rememberSaveable(key) { mutableStateOf(medication?.note.orEmpty()) }
+    var note by rememberSaveable(key) { mutableStateOf(medication?.note.orEmpty().take(MedicationFieldLimits.NOTE)) }
     var photo by rememberSaveable(key) { mutableStateOf(medication?.photo.orEmpty()) }
     var error by rememberSaveable(key) { mutableStateOf("") }
     var scanStatus by rememberSaveable(key) { mutableStateOf(ScanStatus.NONE) }
@@ -96,6 +117,8 @@ fun MedicationDetailView(
     var saving by remember { mutableStateOf(false) }
     var capture by rememberSaveable(key) { mutableStateOf("") }
     val scope = rememberCoroutineScope()
+    val scrollState = rememberScrollState()
+    val focusManager = LocalFocusManager.current
 
     val busy = preparing || saving || reading is ResultWrapper.Loading
     val times = savedTimes.split(',').mapNotNull { it.toIntOrNull() }.distinct().sorted()
@@ -117,12 +140,17 @@ fun MedicationDetailView(
         suggestedEndDateApplied = false
     }
 
+    fun validateName(): Boolean {
+        if (name.trim().length >= 2) return true
+        focusManager.clearFocus()
+        error = t.invalidName
+        step = STEP_DETAILS
+        scope.launch { scrollState.animateScrollTo(0) }
+        return false
+    }
+
     fun navigateToStep(target: Int) {
-        if (target == STEP_TIMES && name.trim().length < 2) {
-            error = t.invalidName
-            step = STEP_DETAILS
-            return
-        }
+        if (target == STEP_TIMES && !validateName()) return
         error = ""
         step = target
     }
@@ -154,13 +182,17 @@ fun MedicationDetailView(
                     suggestedEndDateApplied = suggestedEndDateApplied,
                 ).applyExtraction(current.data.extraction)
 
-                name = merged.name
-                ingredient = merged.ingredient
-                strength = merged.strength
-                form = merged.form
-                dose = merged.dose
+                name = merged.name.take(MedicationFieldLimits.NAME)
+                ingredient = merged.ingredient.take(MedicationFieldLimits.ACTIVE_INGREDIENT)
+                strength = merged.strength.take(MedicationFieldLimits.STRENGTH)
+                form = merged.form.take(MedicationFieldLimits.FORM)
+                dose = merged.dose.take(MedicationFieldLimits.DOSE)
+                if (merged.times != times) {
+                    firstDoseMinute = merged.times.firstOrNull() ?: 8 * 60
+                    activeIntervalHours = matchingIntervalHours(merged.times, firstDoseMinute)
+                }
                 savedTimes = merged.times.joinToString(",")
-                note = merged.note
+                note = merged.note.take(MedicationFieldLimits.NOTE)
                 suggestedTimesApplied = merged.suggestedTimesApplied
                 endDate = merged.endDate
                 suggestedEndDateApplied = merged.suggestedEndDateApplied
@@ -230,12 +262,7 @@ fun MedicationDetailView(
     }
 
     fun saveMedication() {
-        if (saving) return
-        if (name.trim().length < 2) {
-            error = t.invalidName
-            step = STEP_DETAILS
-            return
-        }
+        if (saving || !validateName()) return
         val currentPhoto = photo
         val existingPhoto = medication?.photo
         val draftMedication = Medication(
@@ -269,6 +296,8 @@ fun MedicationDetailView(
     }
 
     MedicationDetailViewContent(
+        scrollState = scrollState,
+        onEnableCloudAi = onEnableCloudAi,
         state = MedicationWizardState(
             step = step,
             editMode = editMode,
@@ -377,16 +406,22 @@ internal fun MedicationDetailViewContent(
     onChooseEndDate: () -> Unit,
     onSave: () -> Unit,
     onRequestDelete: () -> Unit,
+    scrollState: ScrollState = rememberScrollState(),
+    onEnableCloudAi: (() -> Unit)? = null,
 ) {
     val t = LocalAppStrings.current
-    val scrollState = rememberScrollState()
     val photoMessage = state.scanStatus.message(t)
     val progressText = if (state.preparing) t.savingPhoto else t.readPhoto
 
-    LaunchedEffect(state.step) { scrollState.scrollTo(0) }
+    LaunchedEffect(state.step) {
+        if (state.error.isBlank()) scrollState.scrollTo(0)
+    }
 
     val spokenText = when (state.step) {
-        STEP_PHOTO -> listOf(t.photoStep, t.photographyHelp, photoMessage).filter(String::isNotBlank).joinToString(". ")
+        STEP_PHOTO -> listOf(
+            t.photoStep, t.photographyHelp, photoMessage,
+            if (onEnableCloudAi != null && !state.busy) t.cloudAiPhotoNotice else "",
+        ).filter(String::isNotBlank).joinToString(". ")
         STEP_DETAILS -> listOf(
             t.detailsStep, photoMessage, state.name, state.ingredient, state.strength,
             state.form, t.dose, state.dose, state.note, state.error,
@@ -411,6 +446,9 @@ internal fun MedicationDetailViewContent(
                 .padding(start = PageMargin, end = PageMargin, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
+            if (state.step == STEP_DETAILS && state.error.isNotBlank()) {
+                StatusMessage(state.error, Tone(WarningBackground, WarningText), AppIcons.Alert)
+            }
             WizardStepPills(currentStep = state.step, onSelect = onSelectStep, enabled = !state.busy)
 
             AnimatedContent(
@@ -432,6 +470,7 @@ internal fun MedicationDetailViewContent(
                             onCapture = onCapture,
                             onChooseGallery = onChooseGallery,
                             onRemovePhoto = onRemovePhoto,
+                            onEnableCloudAi = onEnableCloudAi,
                             onNext = { onSelectStep(STEP_DETAILS) },
                         )
                         STEP_DETAILS -> DetailsWizardStep(

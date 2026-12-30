@@ -29,6 +29,17 @@ import pt.upca.vendanzacare.domain.normalizeTextScale
 
 class ContentAssetsTest {
 
+    @Test
+    fun beforeSurgeryAdviceRefersMedicationChangesToTheClinicalTeam() {
+        for ((file, phrase) in listOf("conteudo.json" to "equipa clínica", "conteudo_en.json" to "clinical team")) {
+            val modules = JsonParser.parseString(mainFile("assets/$file").readText()).asJsonObject["modulos"].asJsonArray
+            val surgery = modules.single { it.asJsonObject["id"].asString == "cirurgia" }.asJsonObject
+            val advice = surgery["seccoes"].asJsonArray.first().asJsonObject["texto"].asString
+            assertTrue(file, phrase in advice)
+            assertTrue(file, "têm de ser suspensos" !in advice && "need to be paused" !in advice)
+        }
+    }
+
     private fun mainFile(relative: String): File {
         val candidates = listOf(File("src/main/$relative"), File("app/src/main/$relative"))
         return candidates.first { it.exists() }

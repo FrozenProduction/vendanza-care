@@ -12,7 +12,13 @@ import pt.upca.vendanzacare.ui.theme.SecondaryText
 import pt.upca.vendanzacare.ui.util.LocalAppStrings
 
 @Composable
-fun ConsultationList(title: String, lines: List<Pair<String, String>>, identity: String = "", close: () -> Unit) {
+fun ConsultationList(
+    title: String,
+    lines: List<Pair<String, String>>,
+    identity: String = "",
+    onShare: (() -> Unit)? = null,
+    close: () -> Unit,
+) {
     val t = LocalAppStrings.current
     val reading = (listOf(title, identity) + lines.flatMap { listOf(it.first, it.second) })
         .filter(String::isNotBlank).joinToString(". ")
@@ -28,6 +34,9 @@ fun ConsultationList(title: String, lines: List<Pair<String, String>>, identity:
                 Text(name, style = MaterialTheme.typography.titleMedium)
                 if (detail.isNotBlank()) Text(detail, style = MaterialTheme.typography.bodyLarge, color = SecondaryText)
             }
+        }
+        if (onShare != null && lines.isNotEmpty()) {
+            SecondaryButton(t.shareQuestionsAction, onShare, icon = AppIcons.Share)
         }
         PrimaryButton(t.close, close)
     }

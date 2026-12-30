@@ -39,6 +39,7 @@ data class EmergencyCardData(
 object EmergencyCardFormatter {
 
     const val MAX_QR_CHARS = 900
+    private const val MAX_HEADER_VALUE = 60
     const val RECENTLY_FINISHED_DAYS = 14
 
     fun buildCardData(
@@ -77,12 +78,12 @@ object EmergencyCardFormatter {
             if (data.generatedDay.isNotBlank()) {
                 add("${labels.datePrefix}: ${MedicationRules.formatDate(data.generatedDay)}")
             }
-            val identity = formatIdentity(data.patientName, data.dateOfBirth)
+            val identity = formatIdentity(data.patientName, data.dateOfBirth, MAX_HEADER_VALUE)
             if (identity.isNotBlank()) {
                 add("${labels.patientPrefix}: $identity")
             }
             data.primaryContact?.let { c ->
-                val contactText = listOf(c.name.trim(), c.number.trim()).filter(String::isNotBlank).joinToString(" ")
+                val contactText = headerValue(c.name.trim(), c.number.trim(), MAX_HEADER_VALUE)
                 if (contactText.isNotBlank()) {
                     add("${labels.contactPrefix}: $contactText")
                 }
@@ -140,14 +141,16 @@ object EmergencyCardFormatter {
         return sb.toString().trim()
     }
 
-    private fun formatIdentity(name: String, dob: String): String {
+    private fun headerValue(name: String, detail: String, limit: Int): String {
+        if (detail.isBlank()) return name.take(limit)
+        val shortName = name.take((limit - detail.length - 1).coerceAtLeast(0)).trimEnd()
+        return if (shortName.isBlank()) detail.take(limit) else "$shortName $detail"
+    }
+
+    private fun formatIdentity(name: String, dob: String, limit: Int = Int.MAX_VALUE): String {
         val formattedDob = if (dob.isNotBlank()) MedicationRules.formatDate(dob) else ""
-        return when {
-            name.isNotBlank() && formattedDob.isNotBlank() -> "$name ($formattedDob)"
-            name.isNotBlank() -> name
-            formattedDob.isNotBlank() -> formattedDob
-            else -> ""
-        }
+        val detail = if (name.isNotBlank() && formattedDob.isNotBlank()) "($formattedDob)" else formattedDob
+        return headerValue(name, detail, limit)
     }
 
     private fun formatMedicationLine(

@@ -1,35 +1,66 @@
 # VendanzaCare
 
-Aplicação Android de literacia em saúde e segurança do doente, desenvolvida para os utentes e cuidadores da ULS de Barcelos/Esposende (ULSBE) no âmbito do Projeto 50+10 do 3.º ano de Engenharia de Sistemas Informáticos (EST/UPCA).
+O VendanzaCare é uma aplicação Android para utentes e cuidadores da ULS de Barcelos/Esposende (ULSBE). Ajuda a compreender os cuidados de saúde, organizar a medicação e preparar a consulta. Funciona sem conta e sem ligação à internet.
 
 > "Tecnologia que traduz a saúde em clareza, capacitando o utente para um cuidado mais seguro."
 
-O projeto reúne três unidades curriculares num único produto:
+O Grupo 14 desenvolve a aplicação no Projeto 50+10 do 3.º ano de Engenharia de Sistemas Informáticos (EST/UPCA).
 
-| Unidade curricular | Responsabilidade neste repositório |
+| Unidade curricular | Responsabilidades |
 |---|---|
-| Projeto Aplicado (PA) | Organização geral do projeto, levantamento de requisitos com a ULSBE, enquadramento clínico e de privacidade/RGPD, documentação de contexto e regras de dados ([docs/README.md](docs/README.md), [docs/contexto-e-ambito.md](docs/contexto-e-ambito.md) e [docs/firestore.rules](docs/firestore.rules)), modelação UML/ER, relatório final, poster e defesa pública |
-| Programação de Dispositivos Móveis (PDM) | Aplicação Android nativa em Kotlin e Jetpack Compose no módulo [:app](app/src/main/java/pt/upca/vendanzacare/) e respetiva Clean Architecture ([architecture.md](architecture.md)): MVVM com `StateFlow`, Dagger Hilt, repositórios desacoplados com múltiplas fontes de dados, Room v2, sincronização Firebase, acessibilidade WCAG 2.1 AA e otimização de desempenho |
-| Inteligência Artificial (IA) | Componente de IA integrada na aplicação e na pasta [ai/](ai/README.md): leitura híbrida de embalagens via Firebase AI Logic (`gemini-3.5-flash-lite`) com guarda de oclusão e fallback offline (ML Kit e `MedicationExtractor`), dicionário INFARMED (`medicamentos_pt.json`), verificação de compatibilidade sem dados pessoais com alertas de interações de alto risco, correspondência local de perguntas (`QuestionMatcher`), avaliação técnica (`eval_ocr.py` e benchmark em dispositivo) e pipeline de vídeos educativos ([ai/videos/](ai/videos/README.md)) |
+| Projeto Aplicado (PA) | Organização do projeto, gestão dos sprints e levantamento de requisitos com a ULSBE. Enquadramento clínico e de proteção de dados (RGPD) em [docs/](docs/README.md) e diagramas UML e ER. Relatório final com Auto e Heteroavaliação do grupo, póster em inglês e defesa pública. |
+| Programação de Dispositivos Móveis (PDM) | Toda a aplicação Android em Kotlin e Jetpack Compose no módulo [`:app`](app/src/main/java/pt/upca/vendanzacare/), pacote `pt.upca.vendanzacare`. Inclui a [Clean Architecture](architecture.md), a interface, o armazenamento, a sincronização, a acessibilidade e o desempenho. |
+| Inteligência Artificial (IA) | Leitura de embalagens, dicionário de medicamentos, verificação de compatibilidade e pesquisa de perguntas implementados na aplicação. A pasta [ai/](ai/README.md) reúne a avaliação técnica, a conversão do dicionário e a [produção de vídeos](ai/videos/README.md). |
+
+## Equipa e contributos (Grupo 14)
+
+O trabalho decorreu de forma colaborativa entre os quatro elementos, combinando sessões de desenvolvimento e revisão em grupo com contribuições individuais no repositório.
+
+| Elemento | Papel e áreas de contributo |
+|---|---|
+| Diogo Pereira | Scrum Master e coordenação do projeto; levantamento de requisitos com a ULSBE, arquitetura Android (Clean Architecture, Room e sincronização Firebase), integração da componente de IA, documentação técnica e integração final. |
+| Bruno Paiva | Desenvolvimento Android em Kotlin e Jetpack Compose (gestão de contactos, registo de tomas e ação «Já tomei» nos lembretes), apoio à validação de interface e testes funcionais em dispositivo. |
+| Tiago Fontes | Apoio à componente de IA, revisão de conteúdos em linguagem clara (guias de saúde, perguntas para consulta e critérios de simplificação clínica) e apoio à documentação. |
+| Guilherme Nogueira | Apoio à garantia de qualidade (testes funcionais e revisão de acessibilidade), organização documental de PA e apoio à preparação do póster e da apresentação final. |
 
 ## Contexto
 
-No estudo de validação português do HLS-EU-PT, 61% dos inquiridos apresentam literacia em saúde problemática ou inadequada, acima da média europeia de 49,2%. O problema afeta sobretudo pessoas mais velhas e quem tem menos escolaridade. No hospital e em casa, isso traduz-se em diagnósticos mal compreendidos, sinais de alarme ignorados e erros na toma da medicação.
+No estudo português HLS-EU-PT, 61% dos inquiridos apresentaram um nível de literacia em saúde problemático ou inadequado. A média dos nove países foi de 49,2%. O [enquadramento de saúde pública](docs/contexto-e-ambito.md) descreve estes resultados e os limites clínicos do projeto.
 
-O VendanzaCare concentra-se no que o utente consegue gerir no dia a dia: explicar cuidados em linguagem simples, ler o conteúdo em voz alta e manter a lista de medicação pronta para mostrar numa consulta ou na urgência. Não faz diagnósticos, não substitui profissionais de saúde e não acede ao processo clínico. Funciona em complemento à aplicação MyHSMM da ULSBE, dedicada a marcações, pagamentos e documentos administrativos.
+A aplicação MyHSMM permite consultar marcações hospitalares e pedir relatórios. O VendanzaCare complementa esse serviço com guias de saúde e apoio à gestão diária da medicação. Não faz diagnósticos, não substitui os profissionais de saúde e não acede ao processo clínico.
 
 ## Funcionalidades
 
-- 12 guias de saúde (52 secções) adaptados de conteúdos da ULSBE, com leitura em voz alta offline (português e inglês) através do botão compacto **Ouvir**, e 12 vídeos ilustrados incluídos na aplicação com controlos de pausa, recuo/avanço de 10 segundos, barra de progresso e 24 ficheiros de legendas WebVTT sincronizadas (PT e EN).
-- Registo de medicação em três passos (`1. Foto`, `2. Dados` e `3. Horas`): fotografia por câmara ou galeria com leitura automática, revisão e edição dos campos (com gravação direta no passo 2 quando se edita um medicamento existente) e definição de horários por refeições, intervalo fixo (`6/6 h`, `8/8 h`, `12/12 h` ou `24/24 h`) e data limite opcional para tratamentos temporários.
-- Leitura híbrida de caixas e guias de tratamento com Firebase AI Logic (`gemini-3.5-flash-lite`, com guarda de oclusão) quando existe ligação à internet e leitura local offline com ML Kit e extrator em Kotlin quando o telemóvel está sem rede ou com a opção desligada.
-- Lembretes de toma com ações "Já tomei" e "Daqui a 10 min" na notificação, separação automática de tratamentos terminados e resumo visual da adesão dos últimos 7 dias.
-- Cartão de urgência com código QR offline ampliável em ecrã inteiro e partilha de resumo em texto (medicação ativa, tratamentos terminados nos últimos 14 dias e contacto principal).
-- Verificação de compatibilidade e horários da lista de medicação, que assinala princípios ativos repetidos, cuidados de horário e interações de maior risco entre classes farmacológicas (com fallback offline para deteção local de princípio ativo repetido e fecho declarativo de confirmação clínica), sem envio de dados pessoais.
-- Lista de 17 perguntas organizadas por 4 temas para levar à consulta, com pesquisa local de respostas validadas (`QuestionMatcher`).
-- Atalhos para o 112, o SNS 24, o Centro de Informação Antivenenos e contactos pessoais, abrindo sempre o marcador do telemóvel para confirmação.
-- Três níveis de tamanho de texto (Normal, Grande e Muito grande, até 200% de escala), tradução integral em português e inglês, modo convidado 100% local e conta Firebase opcional com consentimento explícito (Artigo 9.º do RGPD) para sincronização e recuperação noutro telemóvel. Quem começa em modo convidado pode importar de forma explícita a medicação (com fotografias), as tomas dos últimos 14 dias, os contactos e as definições para a conta, sem apagar os dados do modo convidado.
-- Com sessão iniciada, o utilizador pode escolher **Apagar todos os dados** para remover a medicação, as fotografias, as tomas, os contactos e as perguntas selecionadas na nuvem e no telemóvel, mantendo a conta e o perfil ativos. Para eliminar definitivamente a conta e todos os respetivos dados (Artigo 17.º do RGPD), basta escolher **Apagar conta permanentemente** e confirmar com a palavra-passe atual. Em ambos os casos, os dados do modo convidado permanecem intactos.
+### Guias, consultas e urgência
+
+- A interface está disponível em português e inglês, com três tamanhos de texto até 200% da escala normal.
+- Os 12 guias reúnem 52 secções adaptadas de conteúdos da ULSBE. O botão **Ouvir** permite escutar os textos em português ou inglês sem ligação à internet.
+- Os 12 vídeos incluem 24 pistas de legendas WebVTT em português e inglês. O leitor permite pausar, retomar, avançar ou recuar 10 segundos e percorrer a barra de progresso.
+- O utente pode escolher entre 17 perguntas de quatro temas para levar à consulta. O motor local `QuestionMatcher` está preparado para pesquisar respostas validadas pela ULSBE. A aplicação ainda não inclui respostas aprovadas e encaminha o utente para o médico, o farmacêutico ou o SNS 24.
+- O cartão de urgência inclui um código QR ampliável, disponível sem internet. O resumo partilhável reúne a medicação ativa, os tratamentos terminados nos últimos 14 dias e o contacto principal.
+- Os atalhos abrem o marcador para o 112, o SNS 24 e o Centro de Informação Antivenenos. O utente confirma a chamada, tal como faz com os contactos pessoais.
+
+### Medicação e lembretes
+
+1. **Foto.** O utente fotografa a embalagem ou o guia de tratamento, escolhe uma imagem da galeria ou preenche a ficha manualmente.
+2. **Dados.** O utente revê e corrige os campos sugeridos. Ao editar uma ficha existente, pode guardá-la neste passo.
+3. **Horas.** Pode escolher horários por refeição, horas específicas ou intervalos de 6, 8, 12 ou 24 horas. Nos tratamentos temporários, pode indicar a data de fim.
+
+No telemóvel, o ML Kit reconhece o texto e o `MedicationExtractor` identifica os campos. Com internet e IA na nuvem ativa, a aplicação envia a fotografia escolhida para o Firebase AI Logic.
+
+Os lembretes permitem escolher **Já tomei** ou **Daqui a 10 min**. A aplicação separa os tratamentos terminados e estima a adesão nos últimos 7 dias com base nos horários atuais.
+
+A verificação local procura princípios ativos repetidos. A pesquisa de possíveis interações e de cuidados com os horários exige internet e IA na nuvem ativa. O resultado inclui sempre um aviso para confirmar com um profissional de saúde.
+
+## Modo convidado e conta opcional
+
+Por predefinição, o modo convidado (`local_guest`) é **100% local e funciona sem internet**. A IA na nuvem começa desligada (`cloudAiEnabled = false`). Após ler o aviso de envio de dados, o convidado pode ativá-la com um toque. Os registos do convidado continuam fora do Firestore.
+
+A conta Firebase permite sincronizar dados e recuperá-los noutro telemóvel. O registo exige consentimento explícito. No protótipo, a IA na nuvem está ativa por predefinição com conta e pode ser desligada nas definições. Os [requisitos de consentimento e aprovação institucional](docs/contexto-e-ambito.md) aplicam-se antes da utilização em produção.
+
+- A importação opcional copia a medicação, as fotografias, as tomas recentes, os contactos e as definições. Os originais ficam no modo convidado.
+- **Apagar todos os dados** elimina os registos, as fotografias e as perguntas selecionadas da conta. Mantém o perfil e a sessão.
+- **Apagar conta permanentemente** exige a palavra-passe atual e elimina também o perfil e a conta. Ambas as opções preservam os dados do convidado.
 
 ## Estrutura do repositório
 
@@ -41,31 +72,49 @@ docs/              contexto de saúde pública, limites clínicos/RGPD e regras 
 architecture.md    Clean Architecture da aplicação Android, fluxos de dados, desempenho e privacidade
 ```
 
-O projeto pode ser aberto diretamente na raiz do repositório no Android Studio (`settings.gradle.kts` encontra-se na raiz).
+A aplicação segue o padrão MVVM. O Dagger Hilt fornece as dependências e os modelos de apresentação publicam o estado através de `StateFlow`. A base de dados Room mantém os registos locais na versão 2, com migração explícita `MIGRATION_1_2`. A [arquitetura Android](architecture.md) descreve os fluxos de dados e os limites da sincronização.
 
 ## Compilação e testes
 
-A compilação requer JDK 21 e Android SDK Platform 37. A aplicação corre em Android 7.0 (API 24) ou superior.
+Abra a raiz do repositório no Android Studio, onde se encontra `settings.gradle.kts`. A compilação requer JDK 21 e Android SDK Platform 37. A aplicação funciona a partir do Android 7.0 (API 24).
 
-A partir da raiz do repositório (no Windows PowerShell, use `.\gradlew.bat` em vez de `./gradlew`):
+Execute os comandos na raiz do repositório. No Windows PowerShell, use `.\gradlew.bat` em vez de `./gradlew`.
 
 ```sh
 ./gradlew testDebugUnitTest assembleDebug assembleDebugAndroidTest assembleRelease
 ```
 
-Este comando executa as 15 suites de testes unitários JVM (93 testes) e gera os APKs em `app/build/outputs/apk/`:
+O comando executa **120 testes unitários na JVM, distribuídos por 15 classes de teste**. Gera também os seguintes ficheiros em `app/build/outputs/apk/`.
 
-- `debug/app-debug.apk`: versão de desenvolvimento com ML Kit, 12 vídeos dos guias e 24 ficheiros de legendas PT/EN.
-- `release/app-release.apk` (68,21 MiB): versão otimizada com R8, incluindo os 12 vídeos dos guias (preservados pelo mapa estático `BUNDLED_VIDEOS`), os 24 ficheiros WebVTT e os Baseline Profiles instalados pelo `androidx.profileinstaller`.
-- `androidTest/debug/app-debug-androidTest.apk`: testes instrumentados (`LocalStorageTest` com 4 testes e `DualEngineAiBenchmarkTest` com 15 casos) para dispositivo físico ou emulador.
+| Ficheiro | Conteúdo |
+|---|---|
+| `debug/app-debug.apk` | Versão de desenvolvimento com ML Kit, vídeos e legendas. |
+| `release/app-release.apk` | Versão otimizada com R8, vídeos, legendas e perfis de desempenho instalados pelo `androidx.profileinstaller`. |
+| `androidTest/debug/app-debug-androidTest.apk` | Quatro testes de `LocalStorageTest` e o ensaio `DualEngineAiBenchmarkTest` com 15 casos sintéticos. |
 
-Para correr os testes instrumentados num telemóvel ligado por USB:
+### Avaliação da leitura de embalagens
+
+> **Os resultados de 10/10 e 15/15 não medem a precisão do OCR em caixas físicas de medicamentos.**
+> O `eval_ocr.py` verifica a extração a partir de dez textos sintéticos controlados. O `DualEngineAiBenchmarkTest` obteve 15/15 num ensaio experimental em dispositivo com rótulos sintéticos. A asserção automática verifica apenas a execução dos casos locais.
+
+A equipa fez uma pequena verificação qualitativa com caixas reais. A futura avaliação quantitativa com a ULSBE deverá abranger diferentes condições de iluminação, reflexos, embalagens curvas e etiquetas vincadas.
+
+Os testes da JVM leem [ai/data/sample_eval.json](ai/data/sample_eval.json) e gravam `app/build/reports/ocr/predictions.json`. Execute depois os oito testes Python e o avaliador descritos em [ai/README.md](ai/README.md).
+
+```sh
+python -m unittest discover -s ai -v
+python ai/eval_ocr.py --check-targets
+```
+
+### Testes em dispositivo ou emulador
+
+Com um emulador ativo ou um telemóvel ligado por USB, execute o comando seguinte.
 
 ```sh
 ./gradlew connectedDebugAndroidTest
 ```
 
-Em dispositivos que bloqueiam a concessão automática de permissões com `-g` durante a instalação ADB (como MIUI/HyperOS), instale ambos os APKs com `adb install -r` e execute o runner diretamente:
+Se o dispositivo bloquear a concessão automática de permissões com `-g`, instale os dois APK por ADB. Para executar apenas os testes de armazenamento local, use a sequência seguinte.
 
 ```sh
 adb install -r app/build/outputs/apk/debug/app-debug.apk
@@ -73,32 +122,13 @@ adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 adb shell am instrument -w -e class pt.upca.vendanzacare.LocalStorageTest pt.upca.vendanzacare.test/androidx.test.runner.AndroidJUnitRunner
 ```
 
-Os testes JVM leem [ai/data/sample_eval.json](ai/data/sample_eval.json) e gravam `app/build/reports/ocr/predictions.json` para o avaliador Python (`eval_ocr.py --check-targets`, 10/10) e para o conjunto de 8 testes Python em [ai/](ai/README.md).
+## Configuração opcional do Firebase
 
-## Modo convidado e configuração Firebase opcional
+Uma cópia limpa do repositório compila e funciona em modo convidado sem configuração do Firebase. Para disponibilizar contas, sincronização e IA na nuvem, siga estes passos.
 
-Um clone limpo compila e corre sem credenciais Firebase. Todas as funcionalidades locais ficam disponíveis de imediato em `local_guest`: base de dados Room, lembretes, leitura offline com ML Kit, deteção local de duplicações, cartão de urgência com código QR offline e os 12 vídeos dos guias com legendas PT/EN.
+1. Registe `pt.upca.vendanzacare` na Firebase Console. Coloque o ficheiro de configuração em `app/google-services.json`, seguindo o [exemplo](app/google-services.json.example).
+2. Ative **Authentication** com e-mail e palavra-passe, **Cloud Firestore** e **Firebase AI Logic** com a Gemini Developer API.
+3. Configure a localização do Firestore na Firebase Console. O projeto usa `eur3`. Publique as [regras de acesso](docs/firestore.rules).
+4. Volte a compilar. O ficheiro `app/build.gradle.kts` aplica o módulo Google Services quando encontra `app/google-services.json`.
 
-Para ativar contas opcionais, sincronização na nuvem e leitura assistida por IA no seu projeto Firebase:
-
-1. Registe `pt.upca.vendanzacare` na Firebase Console e coloque o ficheiro `google-services.json` em `app/google-services.json` (ignorado no Git; modelo em [app/google-services.json.example](app/google-services.json.example)).
-2. Ative **Authentication** (Email/Password), **Cloud Firestore** e **Firebase AI Logic** (Gemini Developer API).
-3. Publique as regras de segurança de [docs/firestore.rules](docs/firestore.rules) no Cloud Firestore.
-4. Volte a compilar a aplicação. O ficheiro `app/build.gradle.kts` aplica o plugin Google Services automaticamente quando `app/google-services.json` existe.
-
-Nenhuma chave de API Gemini fica guardada em `local.properties` ou no código-fonte; os pedidos de IA autenticam através do Firebase AI Logic.
-
-## Arquitetura resumida
-
-A aplicação segue Clean Architecture com MVVM no módulo `:app`. Os modelos em `models/` e as regras em `domain/` são escritos em Kotlin puro, sem dependências Android ou Firebase. Os ViewModels em `ui/` comunicam apenas com contratos de `repositories/` injetados com Dagger Hilt e publicam estado através de `StateFlow` e `ResultWrapper`. O armazenamento local usa Room (versão 2, com migração explícita `MIGRATION_1_2`) em `database/`, enquanto os serviços de sincronização, câmara, código QR, leitura IA/OCR e alarmes vivem em `services/`.
-
-Em modo convidado, todos os dados permanecem apenas no telemóvel. Com conta criada mediante consentimento explícito, o Firebase Authentication gere o acesso e o Cloud Firestore sincroniza o perfil, as definições, a medicação (com miniaturas comprimidas das caixas), as tomas dos últimos 14 dias e os contactos com a cache local em Room.
-
-Detalhes completos em [architecture.md](architecture.md), [ai/README.md](ai/README.md) e [docs/README.md](docs/README.md).
-
-## Equipa
-
-- Diogo Pereira
-- Bruno Paiva
-- Tiago Fontes
-- Guilherme Nogueira
+O código-fonte público não contém chaves da API Gemini. O Git ignora `app/google-services.json` e o Gradle incorpora a configuração do cliente Firebase durante a compilação local.

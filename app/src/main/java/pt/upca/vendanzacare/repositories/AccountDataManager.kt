@@ -90,11 +90,12 @@ class DefaultAccountDataManager internal constructor(
             medications.clearAllLocal(userId)
             doses.clearAllLocal(userId)
             contacts.clearAllLocal(userId)
-            photos.forUser(userId).deleteAll()
+            val photosDeleted = photos.forUser(userId).deleteAll()
             preferences.saveSelectedQuestions(userId, emptySet())
             preferences.clearGuestSettingsImported(userId)
             reminders.cancelAll(userId)
             sync.notifyPreferencesChanged(userId)
+            check(photosDeleted) { "Could not delete all medication photos" }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
@@ -113,9 +114,10 @@ class DefaultAccountDataManager internal constructor(
             medications.clearAllLocal(uid)
             doses.clearAllLocal(uid)
             contacts.clearAllLocal(uid)
-            photos.forUser(uid).deleteAll()
-            preferences.clearAll(uid)
+            val photosDeleted = photos.forUser(uid).deleteAll()
+            val preferencesCleared = preferences.clearAll(uid)
             reminders.cancelAll(uid)
+            check(photosDeleted && preferencesCleared) { "Could not clear all local account data" }
         }
         if (outcome is ResultWrapper.Success) {
             _accountDeleted.tryEmit(Unit)

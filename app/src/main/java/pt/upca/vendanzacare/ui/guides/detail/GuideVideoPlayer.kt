@@ -1,6 +1,8 @@
 package pt.upca.vendanzacare.ui.guides.detail
 
+import android.media.MediaPlayer
 import android.net.Uri
+import android.os.Build
 import android.widget.VideoView
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -33,10 +35,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableLongState
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -79,18 +84,30 @@ private const val SEEK_SETTLE_MS = 600L
 private val VideoCardBorder = BorderStroke(1.dp, CareTeal.copy(alpha = 0.25f))
 
 /** Holds mutable playback state so 120 ms ticks recompose only the controls child, never AndroidView. */
-private class VideoPlaybackController {
+private class VideoPlaybackController(
+    savedPositionMs: MutableLongState,
+    shouldResumePlayback: MutableState<Boolean>,
+) {
     var videoView: VideoView? = null
-    var isPlaying by mutableStateOf(false)
+    var isPlaying by shouldResumePlayback
     var completed by mutableStateOf(false)
     var durationMs by mutableLongStateOf(0L)
-    var positionMs by mutableLongStateOf(0L)
+    var positionMs by savedPositionMs
+    var restoring = false
     var pendingSeekTargetMs: Long? = null
     var pendingSeekDeadlineMs: Long = 0L
+
+    fun savePosition() {
+        val view = videoView ?: return
+        if (completed || restoring || pendingSeekTargetMs != null || view.duration <= 0) return
+        positionMs = view.currentPosition.toLong().coerceIn(0L, durationMs)
+    }
 
     fun reset() {
         isPlaying = false
         completed = false
+        restoring = false
+        durationMs = 0L
         positionMs = 0L
         pendingSeekTargetMs = null
         pendingSeekDeadlineMs = 0L
@@ -128,8 +145,12 @@ internal fun GuideVideoPlayer(
             if (path == null) {
                 Text(t.noVideo, style = MaterialTheme.typography.bodyMedium, color = SecondaryText)
             } else {
-                var expanded by remember(path) { mutableStateOf(false) }
-                val controller = remember(path) { VideoPlaybackController() }
+                var expanded by rememberSaveable(path) { mutableStateOf(false) }
+                val savedPositionMs = rememberSaveable(path) { mutableLongStateOf(0L) }
+                val shouldResumePlayback = rememberSaveable(path) { mutableStateOf(false) }
+                val controller = remember(path) {
+                    VideoPlaybackController(savedPositionMs, shouldResumePlayback)
+                }
 
                 if (expanded) {
                     SecondaryButton(
@@ -149,6 +170,7 @@ internal fun GuideVideoPlayer(
                         onClick = {
                             tts.stop()
                             controller.reset()
+                            controller.isPlaying = true
                             expanded = true
                         },
                         icon = AppIcons.Play,
@@ -159,6 +181,7 @@ internal fun GuideVideoPlayer(
 
                 DisposableEffect(path) {
                     onDispose {
+                        controller.savePosition()
                         controller.videoView?.stopPlayback()
                         controller.videoView = null
                     }
@@ -204,10 +227,28 @@ private fun VideoSurface(
                 VideoView(context).apply {
                     setOnPreparedListener { mediaPlayer ->
                         controller.durationMs = mediaPlayer.duration.toLong().coerceAtLeast(1L)
-                        controller.completed = false
-                        controller.isPlaying = true
-                        tts.stop()
-                        start()
+                        val position = controller.positionMs.coerceIn(0L, controller.durationMs)
+                        controller.completed = position == controller.durationMs
+                        if (position > 0L) {
+                            // Ignore the player's initial zero until the saved frame is ready.
+                            controller.restoring = true
+                            mediaPlayer.setOnSeekCompleteListener {
+                                controller.restoring = false
+                                it.setOnSeekCompleteListener(null)
+                            }
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                mediaPlayer.seekTo(position, MediaPlayer.SEEK_CLOSEST)
+                            } else {
+                                seekTo(position.toInt())
+                            }
+                        }
+                        if (controller.isPlaying && !controller.completed) {
+                            tts.stop()
+                            start()
+                        } else {
+                            controller.isPlaying = false
+                            pause()
+                        }
                     }
                     setOnCompletionListener {
                         controller.isPlaying = false
@@ -225,6 +266,7 @@ private fun VideoSurface(
             update = { view -> controller.videoView = view },
             modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f),
             onRelease = { view ->
+                if (controller.videoView === view) controller.savePosition()
                 view.stopPlayback()
                 if (controller.videoView === view) controller.videoView = null
             },
@@ -280,6 +322,7 @@ private fun VideoPlaybackControls(
             controller.completed -> restartPlayback()
             controller.isPlaying -> {
                 view.pause()
+                controller.savePosition()
                 controller.isPlaying = false
             }
             else -> {
@@ -294,10 +337,10 @@ private fun VideoPlaybackControls(
         tts.stop()
         while (true) {
             val view = controller.videoView
-            if (view != null && !isSeeking) {
+            if (view != null && !isSeeking && !controller.restoring) {
                 val dur = runCatching { view.duration.toLong() }.getOrNull()
                 if (dur != null && dur > 0L) controller.durationMs = dur
-                val pos = runCatching { view.currentPosition.toLong() }.getOrNull()
+                val pos = if (dur != null && dur > 0L) runCatching { view.currentPosition.toLong() }.getOrNull() else null
                 if (pos != null && !controller.completed) {
                     val target = controller.pendingSeekTargetMs
                     val settled = target == null ||

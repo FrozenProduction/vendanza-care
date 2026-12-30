@@ -402,6 +402,10 @@ private fun UserNavigation(
                             takenLast7Days = data?.takenLast7Days.orEmpty(),
                             compatibilityState = compatibilityState,
                             onCheckCompatibility = checkCompatibility,
+                            onEnableCloudAi = if (state.cloudAiEnabled) null else ({
+                                saveCloudAi(true)
+                                medication.checkCompatibility(state.language, allowCloudAi = true)
+                            }),
                             onDismissCompatibility = dismissCompatibility,
                             onOpenEmergencyCard = openEmergencyCard,
                             guestMedicationCount = guestImport.medicationCount,
@@ -418,6 +422,7 @@ private fun UserNavigation(
                             onDelete = deleteMedication,
                             onBack = navigateBack,
                             cloudAiEnabled = state.cloudAiEnabled,
+                            onEnableCloudAi = if (state.cloudAiEnabled) null else ({ saveCloudAi(true) }),
                         )
                     }
 

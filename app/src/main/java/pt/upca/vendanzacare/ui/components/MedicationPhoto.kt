@@ -62,6 +62,7 @@ fun MedicationPhoto(
     val cacheKey = "$uri@$decodeSide"
     val cached = remember(cacheKey) { thumbnailCache.get(cacheKey) }
     val image by produceState<ImageBitmap?>(initialValue = cached, photos, cacheKey) {
+        value = cached
         if (value == null) {
             val decoded = withContext(Dispatchers.IO) {
                 photos.thumbnail(uri, decodeSide)?.asImageBitmap()

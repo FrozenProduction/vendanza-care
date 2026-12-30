@@ -107,6 +107,7 @@ fun MedicationListView(
     takenLast7Days: Map<String, Set<String>> = emptyMap(),
     compatibilityState: ResultWrapper<CompatibilityReport>? = null,
     onCheckCompatibility: () -> Unit = {},
+    onEnableCloudAi: (() -> Unit)? = null,
     onDismissCompatibility: () -> Unit = {},
     onOpenEmergencyCard: () -> Unit = {},
     guestMedicationCount: Int = 0,
@@ -136,6 +137,7 @@ fun MedicationListView(
         takenLast7Days = takenLast7Days,
         compatibilityState = compatibilityState,
         onCheckCompatibility = onCheckCompatibility,
+        onEnableCloudAi = onEnableCloudAi,
         onDismissCompatibility = onDismissCompatibility,
         guestMedicationCount = guestMedicationCount,
         importingGuest = importingGuest,
@@ -160,6 +162,7 @@ fun MedicationListViewContent(
     takenLast7Days: Map<String, Set<String>> = emptyMap(),
     compatibilityState: ResultWrapper<CompatibilityReport>? = null,
     onCheckCompatibility: () -> Unit = {},
+    onEnableCloudAi: (() -> Unit)? = null,
     onDismissCompatibility: () -> Unit = {},
     guestMedicationCount: Int = 0,
     importingGuest: Boolean = false,
@@ -214,7 +217,9 @@ fun MedicationListViewContent(
     val text = remember(t.myMedication, identity, lines) {
         (listOf(t.myMedication, identity) + lines.flatMap { listOf(it.first, it.second) }).joinToString(". ")
     }
-    compatibilityState?.let { CompatibilityDialog(state = it, onClose = onDismissCompatibility) }
+    compatibilityState?.let {
+        CompatibilityDialog(state = it, onClose = onDismissCompatibility, onEnableCloudAi = onEnableCloudAi)
+    }
     pendingDelete?.let { med ->
         DeleteMedicationDialog(
             medicationName = med.name,

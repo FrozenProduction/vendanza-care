@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -13,6 +14,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 import pt.upca.vendanzacare.domain.normalizeTextScale
 import pt.upca.vendanzacare.models.Account
@@ -30,6 +32,18 @@ import pt.upca.vendanzacare.repositories.PhotoRepository
 import pt.upca.vendanzacare.repositories.PreferencesRepository
 import pt.upca.vendanzacare.repositories.QrCodeEncoder
 import pt.upca.vendanzacare.repositories.ResultWrapper
+
+// Import and erasure run in different ViewModels. Never queue one behind the other.
+private val accountDataLock = Mutex()
+
+internal fun CoroutineScope.launchAccountDataChange(change: suspend () -> Unit): Job = launch {
+    if (!accountDataLock.tryLock()) return@launch
+    try {
+        change()
+    } finally {
+        accountDataLock.unlock()
+    }
+}
 
 @HiltViewModel
 class SessionViewModel @Inject constructor(
@@ -148,9 +162,8 @@ class SessionViewModel @Inject constructor(
     fun importGuestData() {
         val uid = auth.account.value.uid
         if (uid == GUEST_UID || uid.isBlank() || _importState.value is ResultWrapper.Loading) return
-        importJob?.cancel()
-        _importState.value = ResultWrapper.Loading
-        importJob = viewModelScope.launch {
+        importJob = viewModelScope.launchAccountDataChange {
+            _importState.value = ResultWrapper.Loading
             try {
                 val result = guestImporter.importToAccount(uid)
                 if (result.importedSettings) {

@@ -35,6 +35,15 @@ import pt.upca.vendanzacare.ui.theme.VendanzaBlue
 import pt.upca.vendanzacare.ui.theme.largeText
 import pt.upca.vendanzacare.ui.util.LocalAppStrings
 
+internal object MedicationFieldLimits {
+    const val NAME = 200
+    const val ACTIVE_INGREDIENT = 200
+    const val STRENGTH = 100
+    const val FORM = 100
+    const val DOSE = 200
+    const val NOTE = 500
+}
+
 @Composable
 internal fun FormStep(number: Int, title: String, content: @Composable () -> Unit) {
     GroupedCard {
@@ -59,10 +68,11 @@ internal fun FormStep(number: Int, title: String, content: @Composable () -> Uni
 }
 
 @Composable
-internal fun FormField(
+private fun FormField(
     value: String,
     onChange: (String) -> Unit,
     label: String,
+    maxLength: Int,
     help: String = "",
     words: Boolean = false,
     isError: Boolean = false,
@@ -79,7 +89,7 @@ internal fun FormField(
     }
     OutlinedTextField(
         value = value,
-        onValueChange = onChange,
+        onValueChange = { onChange(it.take(maxLength)) },
         label = { Text(label, style = MaterialTheme.typography.bodyMedium) },
         supportingText = if (help.isBlank()) null else ({ Text(help, style = MaterialTheme.typography.bodySmall) }),
         isError = isError,
@@ -112,13 +122,13 @@ internal fun MedicationForm(
     val t = LocalAppStrings.current
     FormStep(2, t.detailsStep) {
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            FormField(name, onName, t.name, t.nameHelp, words = true, isError = nameError)
-            FormField(ingredient, onIngredient, t.ingredient)
-            FormField(strength, onStrength, t.strength)
-            FormField(form, onForm, t.form)
+            FormField(name, onName, t.name, MedicationFieldLimits.NAME, t.nameHelp, words = true, isError = nameError)
+            FormField(ingredient, onIngredient, t.ingredient, MedicationFieldLimits.ACTIVE_INGREDIENT)
+            FormField(strength, onStrength, t.strength, MedicationFieldLimits.STRENGTH)
+            FormField(form, onForm, t.form, MedicationFieldLimits.FORM)
             HorizontalDivider(color = DividerColor)
-            FormField(dose, onDose, t.dose, t.doseHelp)
-            FormField(note, onNote, t.note, t.noteHelp, imeAction = ImeAction.Done)
+            FormField(dose, onDose, t.dose, MedicationFieldLimits.DOSE, t.doseHelp)
+            FormField(note, onNote, t.note, MedicationFieldLimits.NOTE, t.noteHelp, imeAction = ImeAction.Done)
         }
     }
 }

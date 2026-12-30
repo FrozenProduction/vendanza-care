@@ -4,6 +4,7 @@ import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
+import pt.upca.vendanzacare.domain.MedicationRules
 import pt.upca.vendanzacare.services.local.LocalStoragePaths
 
 object LegacyPrefsMigration {
@@ -44,7 +45,7 @@ object LegacyPrefsMigration {
                     times = if (times == null) {
                         ""
                     } else {
-                        (0 until times.length()).map { times.optInt(it) }.distinct().sorted().joinToString(",")
+                        schedule((0 until times.length()).map { times.opt(it) })
                     },
                     note = o.optString("nota"),
                     photo = o.optString("foto").ifBlank { null },
@@ -58,6 +59,11 @@ object LegacyPrefsMigration {
         // Clear the source only after all upserts succeed so an interrupted import can be retried.
         for (e in entities) database.medications().save(e)
         check(legacy.edit().remove(LIST_KEY).commit())
+    }
+
+    internal fun schedule(values: List<*>): String {
+        val numbers = values.mapNotNull { value -> value as? Number ?: (value as? String)?.toIntOrNull() }
+        return MedicationRules.validMinutes(numbers).joinToString(",")
     }
 
     private suspend fun migrateContacts(context: Context, userId: String, database: VendanzaDatabase) {
@@ -91,6 +97,7 @@ object LegacyPrefsMigration {
                 val separator = key.lastIndexOf('@')
                 if (separator <= 0) continue
                 val time = key.substring(separator + 1).toIntOrNull() ?: continue
+                if (time !in 0 until MedicationRules.MINUTES_PER_DAY) continue
                 database.doses().mark(
                     DoseEntity(
                         userId = userId,

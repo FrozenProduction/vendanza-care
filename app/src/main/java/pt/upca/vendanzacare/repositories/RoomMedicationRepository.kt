@@ -12,6 +12,7 @@ import kotlinx.coroutines.withContext
 import pt.upca.vendanzacare.database.DatabaseBootstrap
 import pt.upca.vendanzacare.database.MedicationDao
 import pt.upca.vendanzacare.database.MedicationEntity
+import pt.upca.vendanzacare.domain.MedicationRules
 import pt.upca.vendanzacare.models.CloudMedication
 import pt.upca.vendanzacare.models.CloudSyncIds
 import pt.upca.vendanzacare.models.GUEST_UID
@@ -151,15 +152,18 @@ class RoomMedicationRepository internal constructor(
         localMutex.withLock {
             val localById = dao.list(userId).associateBy { it.id }
             val remoteIds = remote.map { it.id }.toSet()
+            // A save may finish while another medication's thumbnail is being restored.
+            fun locallyChanged(id: String) = id in pendingIds || isPendingLocked(userId, id) ||
+                localById[id] != existingById[id]
             for (item in remote) {
-                if (isPendingLocked(userId, item.id)) continue
+                if (locallyChanged(item.id)) continue
                 val existing = localById[item.id]
                 val updated = MedicationEntity(
                     userId = userId,
                     id = item.id,
                     name = item.name,
                     dose = item.dose,
-                    times = item.times.distinct().sorted().joinToString(","),
+                    times = MedicationRules.validMinutes(item.times).joinToString(","),
                     note = item.note,
                     photo = resolvedPhotos[item.id],
                     activeIngredient = item.activeIngredient,
@@ -172,7 +176,7 @@ class RoomMedicationRepository internal constructor(
                 }
             }
             for (localId in localById.keys) {
-                if (localId !in remoteIds && !isPendingLocked(userId, localId)) {
+                if (localId !in remoteIds && !locallyChanged(localId)) {
                     dao.delete(userId, localId)
                 }
             }
@@ -204,7 +208,7 @@ class RoomMedicationRepository internal constructor(
         id = e.id,
         name = e.name,
         dose = e.dose,
-        times = e.times.split(',').mapNotNull { it.trim().toIntOrNull() }.distinct().sorted(),
+        times = MedicationRules.validMinutes(e.times.split(',').mapNotNull { it.trim().toIntOrNull() }),
         note = e.note,
         photo = e.photo,
         activeIngredient = e.activeIngredient,
@@ -218,7 +222,7 @@ class RoomMedicationRepository internal constructor(
         id = m.id,
         name = m.name,
         dose = m.dose,
-        times = m.times.distinct().sorted().joinToString(","),
+        times = MedicationRules.validMinutes(m.times).joinToString(","),
         note = m.note,
         photo = m.photo,
         activeIngredient = m.activeIngredient,
@@ -231,7 +235,7 @@ class RoomMedicationRepository internal constructor(
         id = m.id,
         name = m.name,
         dose = m.dose,
-        times = m.times.distinct().sorted(),
+        times = MedicationRules.validMinutes(m.times),
         note = m.note,
         activeIngredient = m.activeIngredient,
         strength = m.strength,

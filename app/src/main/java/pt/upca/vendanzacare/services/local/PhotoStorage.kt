@@ -108,11 +108,21 @@ class PhotoStorage(private val userId: String) {
     }
 
     /** Deletes every permanent and draft medication photo scoped to [userId]. */
-    fun deleteAll(context: Context) {
-        directory(context).listFiles()?.forEach { it.delete() }
-        drafts(context).listFiles()?.forEach { it.delete() }
+    fun deleteAll(context: Context): Boolean {
+        var success = true
+        for (folder in listOf(directory(context), drafts(context))) {
+            val files = folder.listFiles()
+            if (files == null) {
+                if (folder.exists()) success = false
+                continue
+            }
+            for (file in files) {
+                if (!file.delete() && file.exists()) success = false
+            }
+        }
         val prefix = "$userId/"
         uploadedHashes.keys.filter { it.startsWith(prefix) }.forEach { uploadedHashes.remove(it) }
+        return success
     }
 
     fun clear(context: Context, inUse: Collection<String?>) {

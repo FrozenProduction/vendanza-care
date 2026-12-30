@@ -206,7 +206,7 @@ class MedicationViewModel internal constructor(
                 }
                 if (cloudNotes != null) {
                     CompatibilityReport(
-                        notes = cloudNotes,
+                        notes = CompatibilitySanitizer.mergeOverlaps(cloudNotes, current.overlaps, fallbackLabels),
                         source = ReadingSource.CLOUD_AI,
                         checkedAtMillis = now,
                     )

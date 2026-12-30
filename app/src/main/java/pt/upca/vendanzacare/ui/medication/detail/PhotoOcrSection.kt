@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
+import pt.upca.vendanzacare.ui.components.ActionLink
 import pt.upca.vendanzacare.ui.components.AppIcons
 import pt.upca.vendanzacare.ui.components.GroupedCard
 import pt.upca.vendanzacare.ui.components.LargeButton
@@ -43,6 +44,7 @@ internal fun PhotoOcrSection(
     onCapture: () -> Unit,
     onChoose: () -> Unit,
     onRemove: () -> Unit,
+    onEnableCloudAi: (() -> Unit)?,
 ) {
     val t = LocalAppStrings.current
     val large = largeText()
@@ -107,6 +109,11 @@ internal fun PhotoOcrSection(
             Spacer(Modifier.height(8.dp))
             OutlineButton(t.removePhoto, onRemove, icon = AppIcons.Close, color = SecondaryText)
         }
+    }
+    if (!preparing && onEnableCloudAi != null) {
+        Spacer(Modifier.height(12.dp))
+        Text(t.cloudAiPhotoNotice, style = MaterialTheme.typography.bodyMedium, color = SecondaryText)
+        ActionLink(t.enableCloudAiInline, onEnableCloudAi, AppIcons.Globe)
     }
 }
 

@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -46,8 +47,110 @@ import pt.upca.vendanzacare.repositories.RoomDoseRepository
 import pt.upca.vendanzacare.repositories.RoomMedicationRepository
 import pt.upca.vendanzacare.domain.LARGE_TEXT_SCALE
 import pt.upca.vendanzacare.domain.MAX_TEXT_SCALE
+import pt.upca.vendanzacare.services.reminders.markFromNotification
 
 class CloudSyncTest {
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun notificationDismissesAfterLocalMarkWhileTheCloudWaitIsBounded() = runTest {
+        val cloud = SuspendingCloudGateway(CompletableDeferred(Unit), CompletableDeferred(Unit), CompletableDeferred())
+        val repo = RoomDoseRepository(InMemoryDoseDao(), {}, cloud)
+        val day = "2099-01-01"
+        var dismissed = false
+        val action = launch {
+            markFromNotification(repo, "account", day, "m@480") { dismissed = true }
+        }
+        runCurrent()
+        assertEquals(setOf("m@480"), repo.takenDoses("account", day))
+        assertTrue(dismissed)
+        assertFalse(action.isCompleted)
+        advanceUntilIdle()
+        assertTrue(action.isCompleted)
+        assertEquals(3_000L, testScheduler.currentTime)
+    }
+
+    @Test
+    fun failedLocalDoseWriteKeepsTheNotificationVisible() = runTest {
+        val repo = RoomDoseRepository(InMemoryDoseDao(), { error("Unavailable") })
+        var dismissed = false
+        val result = runCatching {
+            markFromNotification(repo, "account", "2099-01-01", "m@480") { dismissed = true }
+        }
+        assertTrue(result.isFailure)
+        assertFalse(dismissed)
+    }
+
+    @Test
+    fun receivedSchedulesDiscardInvalidMinutesBeforeReachingReminders() = runTest {
+        val repo = RoomMedicationRepository(InMemoryMedicationDao(), {})
+        val med = CloudMedication("m", "Example", times = listOf(1440, 0, 1439, -1, 0))
+        repo.syncFromCloud("account", listOf(med))
+        assertEquals(listOf(0, 1439), repo.list("account").single().times)
+    }
+
+    @Test
+    fun cloudAiDefaultsToLocalForGuestsAndCanBeEnabledExplicitly() {
+        val prefs = InMemoryPreferencesRepository()
+        assertFalse(prefs.cloudAiEnabled(GUEST_UID))
+        assertFalse(prefs.hasCustomPreferences(GUEST_UID))
+        assertTrue(prefs.cloudAiEnabled("account"))
+        prefs.saveCloudAiEnabled(GUEST_UID, true)
+        assertTrue(prefs.cloudAiEnabled(GUEST_UID))
+        assertTrue(prefs.hasCustomPreferences(GUEST_UID))
+    }
+
+    @Test
+    fun emptySnapshotsOnlySeedTheCloudOncePerAccountAcrossRestarts() = runTest {
+        val cloud = RecordingCloudGateway()
+        val prefs = InMemoryPreferencesRepository()
+        val dao = InMemoryMedicationDao()
+        val contacts = InMemoryContactDao()
+        val doses = InMemoryDoseDao()
+        val uid = "account"
+        val day = "2099-01-01"
+        fun coordinator() = CloudSyncCoordinator(
+            cloud, RoomMedicationRepository(dao, {}, cloud), RoomDoseRepository(doses, {}, cloud),
+            RoomContactRepository(contacts, {}, cloud), prefs,
+        )
+        dao.save(MedicationEntity(uid, "m", "Medicine", times = "480"))
+        contacts.save(ContactEntity(uid, "c", "Contact", "123", 0L))
+        doses.mark(DoseEntity(uid, day, "m@480", "m", 480, taken = true))
+        coordinator().syncUser(uid)
+        assertTrue(prefs.hasSyncedWithCloud(uid))
+        assertEquals(1, dao.list(uid).size)
+        assertEquals(1, contacts.list(uid).size)
+        assertEquals(1, doses.takenDoses(uid, day).size)
+
+        coordinator().syncUser(uid)
+        assertEquals(1, cloud.upsertedMeds.size)
+        assertTrue(dao.list(uid).isEmpty())
+        assertTrue(contacts.list(uid).isEmpty())
+        assertTrue(doses.takenDoses(uid, day).isEmpty())
+        dao.save(MedicationEntity("other", "m", "Other", times = "480"))
+        coordinator().syncUser("other")
+        assertEquals(2, cloud.upsertedMeds.size)
+        assertTrue(prefs.clearAll(uid))
+        assertFalse(prefs.hasSyncedWithCloud(uid))
+        assertTrue(prefs.hasSyncedWithCloud("other"))
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun saveCompletingDuringThumbnailRestoreSurvivesAStaleSnapshot() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val cloud = SuspendingCloudGateway(gate, CompletableDeferred(Unit))
+        val photos = RecordingPhotoRepository { gate.complete(Unit) }
+        val repo = RoomMedicationRepository(InMemoryMedicationDao(), {}, cloud, PhotoRepository.Factory { photos })
+        val current = Medication("m", "New", photo = "content://local/new.jpg")
+        val save = launch(UnconfinedTestDispatcher(testScheduler)) { repo.save("account", current) }
+        assertFalse(save.isCompleted)
+        val snapshot = listOf(CloudMedication("m", "Old"), CloudMedication("other", "Other", photoBase64 = "photo"))
+        repo.syncFromCloud("account", snapshot)
+        assertTrue(save.isCompleted)
+        assertEquals(current, repo.findById("account", "m"))
+        assertEquals(1, photos.restoreCalls)
+    }
 
     @Test
     fun guestModeNeverCallsCloudGateway() = runTest {
@@ -354,7 +457,7 @@ class CloudSyncTest {
         override suspend fun count(userId: String) = list(userId).size
     }
 
-    private class RecordingPhotoRepository : PhotoRepository {
+    private class RecordingPhotoRepository(private val onRestore: () -> Unit = {}) : PhotoRepository {
         var encodeCalls = 0
         var restoreCalls = 0
         override fun newCapture(): Uri = error("unused")
@@ -371,6 +474,7 @@ class CloudSyncTest {
         }
         override fun saveRestoredThumbnail(medicationId: String, photoBase64: String): String {
             restoreCalls++
+            onRestore()
             val hash = CloudSyncIds.shortHash(photoBase64)
             return "content://local/sync-$medicationId-$hash.jpg"
         }
@@ -413,6 +517,11 @@ class CloudSyncTest {
     }
 
     private class InMemoryPreferencesRepository : PreferencesRepository {
+        private val synced = mutableSetOf<String>()
+        override fun hasSyncedWithCloud(userId: String) = userId in synced
+        override fun markSyncedWithCloud(userId: String) { synced += userId }
+        override fun clearAll(userId: String) = synced.remove(userId)
+
         private val scales = mutableMapOf<String, Float>()
         private val langs = mutableMapOf<String, String>()
         private val names = mutableMapOf<String, String>()
@@ -430,7 +539,7 @@ class CloudSyncTest {
         override fun saveBirthDate(userId: String, value: String) { dobs[userId] = value }
         override fun selectedQuestions(userId: String) = questions[userId].orEmpty()
         override fun saveSelectedQuestions(userId: String, ids: Set<String>) { questions[userId] = ids }
-        override fun cloudAiEnabled(userId: String) = cloudAi[userId] ?: true
+        override fun cloudAiEnabled(userId: String) = cloudAi[userId] ?: super.cloudAiEnabled(userId)
         override fun saveCloudAiEnabled(userId: String, enabled: Boolean) { cloudAi[userId] = enabled }
     }
 

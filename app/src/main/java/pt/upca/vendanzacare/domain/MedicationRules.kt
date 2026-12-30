@@ -15,6 +15,13 @@ object MedicationRules {
 
     const val MINUTES_PER_DAY = 24 * 60
 
+    /** Reject fractional and overflowing values before using a stored minute of the day. */
+    fun validMinutes(values: Iterable<Number>): List<Int> =
+        values.mapNotNull { value ->
+            val minute = value.toInt()
+            minute.takeIf { it in 0 until MINUTES_PER_DAY && value.toDouble() == it.toDouble() }
+        }.distinct().sorted()
+
     /** Result of reading what someone typed into the time field. */
     data class ParsedTimes(val times: List<Int>, val invalid: List<String>) {
         val allValid: Boolean get() = invalid.isEmpty() && times.isNotEmpty()
@@ -88,14 +95,21 @@ object MedicationRules {
         if (time >= currentMinute) time - currentMinute else time + MINUTES_PER_DAY - currentMinute
 
     /** Skip today's [takenDoses] by [doseKey]. If no dose remains, return tomorrow's first scheduled dose. */
-    fun nextDose(medications: List<Medication>, currentMinute: Int, takenDoses: Set<String> = emptySet()): ScheduledDose? {
+    fun nextDose(
+        medications: List<Medication>,
+        currentMinute: Int,
+        takenDoses: Set<String> = emptySet(),
+        tomorrowIso: String = "",
+    ): ScheduledDose? {
         val candidates = medications.flatMap { m -> m.times.map { h -> ScheduledDose(m, h) } }
         if (candidates.isEmpty()) return null
         val today = candidates
             .filter { it.time >= currentMinute && doseKey(it.medication.id, it.time) !in takenDoses }
             .minByOrNull { it.time }
         if (today != null) return today
-        return candidates.minByOrNull { it.time }?.copy(tomorrow = true)
+        return candidates.asSequence()
+            .filter { tomorrowIso.isBlank() || isActive(it.medication, tomorrowIso) }
+            .minByOrNull { it.time }?.copy(tomorrow = true)
     }
 
     const val MISSED_DOSE_WINDOW = 180
@@ -171,16 +185,21 @@ object MedicationRules {
         }
     }
 
+    private val ingredientSeparator = Regex("""[+/,;]|\s+e\s+""", RegexOption.IGNORE_CASE)
+
     fun activeIngredients(name: String, dictionary: BrandDictionary): List<String> =
-        name.split('+', '/', ',', ';')
+        name.split(ingredientSeparator)
             .flatMap { part -> ingredientsInPart(part, dictionary) }
             .distinct()
 
-    private fun ingredientsInPart(part: String, dictionary: BrandDictionary): List<String> {
-        val words = normalize(part)
+    private fun ingredientWords(part: String): List<String> =
+        normalize(part)
             .replace(Regex("[^a-z0-9%\\s-]"), " ")
             .split(Regex("\\s+"))
             .filter { it.isNotEmpty() }
+
+    private fun ingredientsInPart(part: String, dictionary: BrandDictionary): List<String> {
+        val words = ingredientWords(part)
         if (words.isEmpty()) return emptyList()
 
         dictionary.brand(words)?.let { return it }
@@ -204,8 +223,9 @@ object MedicationRules {
 
     fun findOverlaps(medications: List<Medication>, dictionary: BrandDictionary): List<MedicationOverlap> {
         val ingredients = medications.map { m ->
-            val fromField = if (m.activeIngredient.isNotBlank()) activeIngredients(m.activeIngredient, dictionary) else emptyList()
-            fromField.ifEmpty { activeIngredients(m.name, dictionary) }
+            val fromField = activeIngredients(m.activeIngredient, dictionary)
+            if (fromField.isEmpty()) activeIngredients(m.name, dictionary)
+            else (fromField + dictionary.brand(ingredientWords(m.name)).orEmpty()).distinct()
         }
         val result = mutableListOf<MedicationOverlap>()
         for (i in medications.indices) {
@@ -235,8 +255,8 @@ object MedicationRules {
         return sb.toString().trim()
     }
 
-    /** Formats the weekday, day and month using Lisbon time by default. */
-    fun todayLabel(millis: Long, locale: String = "pt-PT", zone: String = "Europe/Lisbon"): String {
+    /** Formats the weekday, day and month in the device time zone unless a zone is supplied. */
+    fun todayLabel(millis: Long, locale: String = "pt-PT", zone: String = TimeZone.getDefault().id): String {
         val tag = Locale.forLanguageTag(locale)
         val pattern = if (tag.language == AppLanguages.EN) "EEEE, d MMMM" else "EEEE, d 'de' MMMM"
         val format = SimpleDateFormat(pattern, tag)

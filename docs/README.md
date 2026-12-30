@@ -1,10 +1,20 @@
 # Documentação de contexto e dados (PA)
 
-Esta pasta reúne a documentação produzida no âmbito de Projeto Aplicado (PA): enquadramento de saúde pública, requisitos definidos com a ULS de Barcelos/Esposende (ULSBE), limites clínicos, modelo de privacidade/RGPD e regras de segurança do Cloud Firestore.
+Em Projeto Aplicado (PA), a equipa definiu os requisitos com a ULS de Barcelos/Esposende (ULSBE). O documento [Contexto e âmbito](contexto-e-ambito.md) descreve as necessidades dos utentes, os limites clínicos e a proteção de dados.
 
-## Ficheiros
+## Acesso ao Cloud Firestore
 
-- [Contexto e âmbito](contexto-e-ambito.md): dados de literacia em saúde (HLS-EU-PT e OMS), complementaridade face à aplicação MyHSMM, âmbito funcional, limites clínicos e modelo de privacidade (modo convidado local, conta opcional com consentimento explícito na região europeia `eur3`, importação não destrutiva e eliminação ao abrigo do Artigo 17.º do RGPD).
-- [Regras de segurança do Firestore](firestore.rules): restringem cada utilizador autenticado ao seu próprio documento `users/{uid}` (4 campos obrigatórios de perfil com `createdAt` imutável, 4 definições opcionais incluindo `selectedQuestions` até 50 itens e permissão `allow delete: if owner()`) e às subcoleções privadas `medications` (até 24 horários em `times`, `endDate` opcional em formato ISO e `photoBase64` até 150 000 caracteres), `doses` e `contacts`, validando tipos, comprimentos e formatos de data.
+As [regras do Firestore](firestore.rules) limitam o acesso de cada utilizador autenticado ao seu perfil e às respetivas subcoleções. O modo convidado funciona localmente, sem sincronização com o Firestore.
+
+| Dados | Restrições principais |
+|---|---|
+| Perfil `users/{uid}` | Quatro campos obrigatórios e quatro definições opcionais. O servidor fixa `createdAt` na criação. A lista `selectedQuestions` admite até 50 itens. |
+| Medicação (`medications`) | Até 24 horários em `times`, data de fim opcional em `endDate` e até 150 000 caracteres em `photoBase64`. |
+| Tomas (`doses`) | Cada registo inclui o dia (`day`) e a chave da toma (`doseKey`). |
+| Contactos (`contacts`) | O nome admite até 120 caracteres e o número de telefone até 40. |
+
+As expressões regulares de `firestore.rules` verificam o formato ISO `YYYY-MM-DD` e os intervalos do mês e do dia. A aplicação confirma se a data existe no calendário, incluindo nos anos bissextos.
+
+A equipa configurou a localização europeia `eur3` do Cloud Firestore na Firebase Console. O ficheiro `firestore.rules` controla o acesso aos dados e não define a localização da base de dados.
 
 Consulte também o [README principal](../README.md), a [arquitetura Android (PDM)](../architecture.md) e a [documentação de Inteligência Artificial (IA)](../ai/README.md).

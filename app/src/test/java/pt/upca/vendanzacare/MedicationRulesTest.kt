@@ -2,6 +2,7 @@ package pt.upca.vendanzacare
 
 import com.google.gson.JsonParser
 import java.io.File
+import java.util.TimeZone
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -13,6 +14,42 @@ import pt.upca.vendanzacare.models.Medication
 
 /** JVM tests for scheduling, ingredient matching, date formatting and contact numbers. */
 class MedicationRulesTest {
+    @Test
+    fun tomorrowSkipsExpiredTreatmentsWithoutHidingTodaysFinalDose() {
+        val last = Medication("a", "Last", times = listOf(480), endDate = "2026-12-25")
+        val ongoing = Medication("b", "Ongoing", times = listOf(600))
+        val tomorrow = "2026-12-26"
+        assertEquals(last, MedicationRules.nextDose(listOf(last), 480, tomorrowIso = tomorrow)?.medication)
+        assertNull(MedicationRules.nextDose(listOf(last), 481, tomorrowIso = tomorrow))
+        val next = MedicationRules.nextDose(listOf(last, ongoing), 601, tomorrowIso = tomorrow)
+        assertEquals(ongoing, next?.medication)
+        assertEquals(true, next?.tomorrow)
+        assertEquals(last, MedicationRules.nextDose(listOf(last), 481)?.medication)
+    }
+
+    @Test
+    fun dayLabelUsesTheDeviceTimeZoneByDefault() {
+        val original = TimeZone.getDefault()
+        try {
+            TimeZone.setDefault(TimeZone.getTimeZone("America/Los_Angeles"))
+            assertEquals(MedicationRules.todayLabel(0L, "en-GB", "America/Los_Angeles"), MedicationRules.todayLabel(0L, "en-GB"))
+        } finally {
+            TimeZone.setDefault(original)
+        }
+    }
+
+    @Test
+    fun overlapsIncludeJoinedIngredientsAndMissingBrandComponents() {
+        val metformin = Medication("a", "Metformina")
+        val combo = Medication("b", "Janumet", activeIngredient = "sitagliptina")
+        val brands = BrandDictionary(mapOf("Janumet" to listOf("sitagliptina", "metformina")))
+        val manual = combo.copy(name = "Other", activeIngredient = "sitagliptina e metformina")
+        for (med in listOf(manual, combo)) {
+            assertEquals("metformina", MedicationRules.findOverlaps(listOf(metformin, med), brands).single().displayIngredient)
+        }
+        assertTrue(MedicationRules.findOverlaps(listOf(metformin, combo.copy(name = "Other")), brands).isEmpty())
+    }
+
     private val dictionary = BrandDictionary(
         JsonParser.parseString(File("src/main/assets/medicamentos_pt.json").readText()).asJsonObject.entrySet()
             .associate { (brand, ingredients) -> brand to ingredients.asJsonArray.map { it.asString } },

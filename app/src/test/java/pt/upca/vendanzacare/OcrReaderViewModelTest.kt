@@ -246,8 +246,8 @@ class OcrReaderViewModelTest {
         assertEquals(listOf(480, 1200), firstMerge.times)
         assertTrue(firstMerge.suggestedTimesApplied)
 
-        // Existing user schedule must not be replaced by a subsequent scan.
-        val existingSchedule = MedicationDraft(name = "Brufen", times = listOf(13 * 60))
+        // A new scan of the same medicine keeps the user's schedule.
+        val existingSchedule = MedicationDraft(name = "BEN-U-RON", times = listOf(13 * 60))
         val secondMerge = existingSchedule.applyExtraction(extraction)
         assertEquals(listOf(13 * 60), secondMerge.times)
         assertFalse(secondMerge.suggestedTimesApplied)
@@ -277,11 +277,47 @@ class OcrReaderViewModelTest {
         )
         val merged = MedicationDraft().applyExtraction(extraction, today = "2026-12-24")
         assertEquals("amoxicilina", merged.name)
-        assertEquals("2026-12-31", merged.endDate)
+        assertEquals("2026-12-30", merged.endDate)
         assertTrue(merged.suggestedEndDateApplied)
 
         val kept = MedicationDraft(endDate = "2027-01-15").applyExtraction(extraction, today = "2026-12-24")
         assertEquals("2027-01-15", kept.endDate)
         assertFalse(kept.suggestedEndDateApplied)
+    }
+
+    @Test
+    fun singleDayTreatmentEndsToday() {
+        val scan = OcrExtraction(brand = ExtractedField("Brufen", 1.0), durationDays = 1)
+        assertEquals("2026-12-24", MedicationDraft().applyExtraction(scan, "2026-12-24").endDate)
+    }
+
+    @Test
+    fun brandOnlyScanDoesNotInheritAnUnrelatedIngredientOnlyDraft() {
+        val draft = MedicationDraft(ingredient = "ibuprofeno", dose = "1 tablet", times = listOf(480))
+        val scan = OcrExtraction(brand = ExtractedField("Ben-u-ron", 1.0))
+        assertEquals(MedicationDraft(name = "Ben-u-ron"), draft.applyExtraction(scan))
+    }
+
+    @Test
+    fun differentBrandOrIngredientClearsThePreviousRegimenBeforeMerging() {
+        val draft = MedicationDraft(
+            name = "Brufen", ingredient = "ibuprofeno", strength = "400 mg", form = "tablet",
+            dose = "1", times = listOf(480), endDate = "2026-12-31", note = "old note",
+            suggestedTimesApplied = true, suggestedEndDateApplied = true,
+        )
+        val brand = OcrExtraction(brand = ExtractedField("Ben-u-ron", 1.0))
+        assertEquals(MedicationDraft(name = "Ben-u-ron"), draft.applyExtraction(brand))
+        val ingredient = OcrExtraction(
+            ingredient = ExtractedField("paracetamol", 1.0), suggestedTimes = listOf(540), durationDays = 1,
+        )
+        assertEquals(
+            MedicationDraft(
+                name = "paracetamol", ingredient = "paracetamol", times = listOf(540), endDate = "2026-12-25",
+                suggestedTimesApplied = true, suggestedEndDateApplied = true,
+            ),
+            draft.applyExtraction(ingredient, "2026-12-25"),
+        )
+        val same = OcrExtraction(ingredient = ExtractedField(" IBUPROFENO ", 1.0))
+        assertEquals(draft.times, draft.applyExtraction(same).times)
     }
 }

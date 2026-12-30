@@ -43,6 +43,27 @@ import pt.upca.vendanzacare.repositories.ResultWrapper
 class AccountDataManagerTest {
 
     @Test
+    fun incompletePhotoCleanupReportsFailureAndStillCancelsReminders() = runTest {
+        val harness = TestHarness(StandardTestDispatcher(testScheduler))
+        harness.seedAccountAndGuest("account")
+        harness.photosDeleted = false
+        assertEquals(ResultWrapper.Error(UiError.DELETE_DATA_FAILED), harness.manager.deleteAllAccountData("account"))
+        assertEquals(listOf("account"), harness.reminders.cancelledUsers)
+        assertEquals(ResultWrapper.Error(UiError.DELETE_ACCOUNT_FAILED), harness.manager.deleteAccount("correct-pass"))
+        assertEquals("account", harness.auth.account.value.uid)
+    }
+
+    @Test
+    fun failedPreferenceCommitPreventsReportingAccountDeletion() = runTest {
+        val harness = TestHarness(StandardTestDispatcher(testScheduler))
+        harness.seedAccountAndGuest("account")
+        harness.preferences.commitSucceeds = false
+        assertEquals(ResultWrapper.Error(UiError.DELETE_ACCOUNT_FAILED), harness.manager.deleteAccount("correct-pass"))
+        assertEquals("account", harness.auth.account.value.uid)
+        assertEquals(listOf("account"), harness.reminders.cancelledUsers)
+    }
+
+    @Test
     fun deleteAllAccountDataErasesCloudAndLocalWhileKeepingAccountAndGuestIntact() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val harness = TestHarness(dispatcher)
@@ -181,6 +202,7 @@ class AccountDataManagerTest {
     private class TestHarness(dispatcher: kotlinx.coroutines.CoroutineDispatcher) {
         val events = mutableListOf<String>()
         val deletedPhotosFor = mutableListOf<String>()
+        var photosDeleted = true
         val auth = FakeAuthRepository(events)
         val cloud = FakeCloudGateway(events)
         val medications = InMemoryMedicationRepo()
@@ -194,7 +216,10 @@ class AccountDataManagerTest {
                 override fun importPhoto(source: Uri): String? = null
                 override fun confirm(photo: String): String? = photo
                 override fun deleteOwned(photo: String?) = Unit
-                override fun deleteAll() { deletedPhotosFor += uid }
+                override fun deleteAll(): Boolean {
+                    deletedPhotosFor += uid
+                    return photosDeleted
+                }
                 override fun clear(inUse: Collection<String?>) = Unit
                 override fun thumbnail(photo: String?, side: Int): Bitmap? = null
             }
@@ -350,12 +375,13 @@ class AccountDataManagerTest {
         override fun saveBirthDate(userId: String, value: String) { dobs[userId] = value }
         override fun selectedQuestions(userId: String) = questions[userId].orEmpty()
         override fun saveSelectedQuestions(userId: String, ids: Set<String>) { questions[userId] = ids }
-        override fun cloudAiEnabled(userId: String) = cloudAi[userId] ?: true
+        override fun cloudAiEnabled(userId: String) = cloudAi[userId] ?: super.cloudAiEnabled(userId)
         override fun saveCloudAiEnabled(userId: String, enabled: Boolean) { cloudAi[userId] = enabled }
         override fun hasGuestSettingsImported(userId: String) = userId in guestImported
         override fun markGuestSettingsImported(userId: String) { guestImported += userId }
         override fun clearGuestSettingsImported(userId: String) { guestImported -= userId }
-        override fun clearAll(userId: String) {
+        var commitSucceeds = true
+        override fun clearAll(userId: String): Boolean {
             clearedAllUsers += userId
             scales.remove(userId)
             langs.remove(userId)
@@ -364,6 +390,7 @@ class AccountDataManagerTest {
             questions.remove(userId)
             cloudAi.remove(userId)
             guestImported.remove(userId)
+            return commitSucceeds
         }
     }
 

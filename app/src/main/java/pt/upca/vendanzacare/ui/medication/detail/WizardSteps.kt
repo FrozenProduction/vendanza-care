@@ -98,6 +98,7 @@ internal fun PhotoWizardStep(
     onCapture: () -> Unit,
     onChooseGallery: () -> Unit,
     onRemovePhoto: () -> Unit,
+    onEnableCloudAi: (() -> Unit)?,
     onNext: () -> Unit,
 ) {
     val t = LocalAppStrings.current
@@ -109,6 +110,7 @@ internal fun PhotoWizardStep(
             onCapture = onCapture,
             onChoose = onChooseGallery,
             onRemove = onRemovePhoto,
+            onEnableCloudAi = onEnableCloudAi,
         )
         if (photoMessage.isNotBlank() && !state.busy) {
             Spacer(Modifier.height(12.dp))
@@ -177,13 +179,13 @@ internal fun DetailsWizardStep(
         nameError = state.error.isNotEmpty() && state.name.trim().length < 2,
     )
 
-    if (state.error.isNotEmpty()) {
-        Text(state.error, style = MaterialTheme.typography.bodyLarge, color = EmergencyText)
-    }
-
-    if (state.editMode) {
+    if (state.editMode && !state.suggestedTimesApplied && !state.suggestedEndDateApplied) {
         PrimaryButton(enabled = !state.busy, text = t.save, icon = AppIcons.Check, onClick = onSave)
         SecondaryButton(enabled = !state.busy, text = t.nextStep, arrow = true, onClick = onNext)
+    } else {
+        PrimaryButton(enabled = !state.busy, text = t.nextStep, arrow = true, onClick = onNext)
+    }
+    if (state.editMode) {
         OutlineButton(
             text = t.deleteMedication,
             onClick = onRequestDelete,
@@ -191,7 +193,6 @@ internal fun DetailsWizardStep(
             color = EmergencyText,
         )
     } else {
-        PrimaryButton(enabled = !state.busy, text = t.nextStep, arrow = true, onClick = onNext)
         OutlineButton(
             text = t.previousStep,
             onClick = onPrevious,

@@ -25,6 +25,7 @@ import pt.upca.vendanzacare.models.CompatibilityReport
 import pt.upca.vendanzacare.models.CompatibilitySeverity
 import pt.upca.vendanzacare.models.ReadingSource
 import pt.upca.vendanzacare.repositories.ResultWrapper
+import pt.upca.vendanzacare.ui.components.ActionLink
 import pt.upca.vendanzacare.ui.components.AppDialog
 import pt.upca.vendanzacare.ui.components.AppIcons
 import pt.upca.vendanzacare.ui.components.LabelChip
@@ -50,24 +51,28 @@ import pt.upca.vendanzacare.ui.util.LocalAppStrings
 internal fun CompatibilityDialog(
     state: ResultWrapper<CompatibilityReport>,
     onClose: () -> Unit,
+    onEnableCloudAi: (() -> Unit)? = null,
 ) {
     val t = LocalAppStrings.current
     val successReport = (state as? ResultWrapper.Success)?.data
+    val cloudReport = successReport?.source == ReadingSource.CLOUD_AI
+    val emptyMessage = if (cloudReport) t.compatibilityNoIssues else t.compatibilityOfflineNoDuplicates
     val sourceLabel = successReport?.let {
-        if (it.source == ReadingSource.CLOUD_AI) t.compatibilityCloudSource else t.compatibilityOfflineSource
+        if (cloudReport) t.compatibilityCloudSource else t.compatibilityOfflineSource
     }
     val spoken = if (successReport != null && sourceLabel != null) {
         buildList {
             add(t.compatibilityTitle)
             add(sourceLabel)
             if (successReport.notes.isEmpty()) {
-                add(t.compatibilityNoIssues)
+                add(emptyMessage)
             } else {
                 for (note in successReport.notes) {
                     add(note.title)
                     add(note.detail)
                 }
             }
+            if (!cloudReport && onEnableCloudAi != null) add(t.cloudAiCheckNotice)
             add(t.compatibilityDisclaimer)
         }.joinToString(". ")
     } else {
@@ -100,18 +105,26 @@ internal fun CompatibilityDialog(
                 val report = state.data
                 LabelChip(
                     text = sourceLabel.orEmpty(),
-                    background = if (report.source == ReadingSource.CLOUD_AI) BlueTone.background else TealTone.background,
-                    ink = if (report.source == ReadingSource.CLOUD_AI) BlueTone.ink else TealTone.ink,
+                    background = if (cloudReport) BlueTone.background else TealTone.background,
+                    ink = if (cloudReport) BlueTone.ink else TealTone.ink,
                 )
 
                 if (report.notes.isEmpty()) {
-                    StatusMessage(t.compatibilityNoIssues, GreenTone, AppIcons.Check)
+                    if (cloudReport) {
+                        StatusMessage(emptyMessage, GreenTone, AppIcons.Check)
+                    } else {
+                        StatusMessage(emptyMessage, BlueTone, AppIcons.Info)
+                    }
                 } else {
                     for (note in report.notes) {
                         CompatibilityNoteCard(note)
                     }
                 }
 
+                if (!cloudReport && onEnableCloudAi != null) {
+                    Text(t.cloudAiCheckNotice, style = MaterialTheme.typography.bodyMedium, color = SecondaryText)
+                    ActionLink(t.enableCloudAiInline, onEnableCloudAi, AppIcons.Globe)
+                }
                 StatusMessage(t.compatibilityDisclaimer, BlueTone, AppIcons.Info)
                 PrimaryButton(t.close, onClose)
             }

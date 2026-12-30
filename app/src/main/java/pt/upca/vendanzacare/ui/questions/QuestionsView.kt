@@ -1,5 +1,6 @@
 package pt.upca.vendanzacare.ui.questions
 
+import android.content.Intent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -42,6 +43,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
@@ -85,7 +87,28 @@ fun QuestionsView(
     val selectedQuestions = remember(questions, selected) {
         questions.filter { it.id in selected }.map { it.text to "" }
     }
-    if (showList) ConsultationList(t.questionsForProfessionals, selectedQuestions) { showList = false }
+    if (showList) {
+        val context = LocalContext.current
+        ConsultationList(
+            title = t.questionsForProfessionals,
+            lines = selectedQuestions,
+            onShare = {
+                val text = buildString {
+                    append(t.questionsForProfessionals)
+                    selectedQuestions.forEachIndexed { index, (question, _) ->
+                        append("\n\n${index + 1}. $question")
+                    }
+                }
+                val intent = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_SUBJECT, t.questionsForProfessionals)
+                    putExtra(Intent.EXTRA_TEXT, text)
+                }
+                context.startActivity(Intent.createChooser(intent, t.shareQuestionsAction))
+            },
+            close = { showList = false },
+        )
+    }
 
     QuestionsViewContent(
         questions = questions,

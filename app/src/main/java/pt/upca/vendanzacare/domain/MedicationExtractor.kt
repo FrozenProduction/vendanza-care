@@ -40,21 +40,29 @@ class MedicationExtractor(entries: Map<String, List<String>>, private val thresh
         """\b(?:revestid\w*|por\s+pelicula|gastrorresistent\w*|moles?|duras?|efervescent\w*|mastigav\w*|orodispersiv\w*|de\s+libertacao\s+(?:prolongada|modificada)|libertacao\s+(?:prolongada|modificada)|em\s+po|para\s+(?:solucao|suspensao)\s+oral|generico|mg)\b""",
     )
     private val instruction = Regex("""\b(tom[ae]\w*|administr\w*|aplicar|posologia|dia|dias|semanas?|horas?|manha|noite|jejum|diari\w*|almoco|jantar|deitar|sos|durante|tratamento)\b""")
-    private val prn = Regex("""\b(sos|se necessario|em caso de)\b""")
+    private val prn = Regex("""\b(?:s\.?\s*o\.?\s*s\b\.?|se\s+necessario\b|em\s+caso\s+de\b|quando\s+tiver\b)""")
+    private val negation = Regex("""\b(?:nao|nunca|evitar|sem)\b""")
     private val separator = Regex("""[/+%]|\bpor\s+(?!pelicula\b)\w+|[-–]\s*\d""")
 
     private val interval12h = Regex("""\b(?:12\s*/\s*12\s*h|12\s+em\s+12\s*(?:h|horas?)|2\s*x\s*/?\s*dia|(?:2|duas)\s+vezes\s+(?:ao|por)\s+dia)\b""")
     private val interval8h = Regex("""\b(?:8\s*/\s*8\s*h|8\s+em\s+8\s*(?:h|horas?))\b""")
     private val threeTimesDaily = Regex("""\b(?:3\s*x\s*/?\s*dia|(?:3|tres)\s+vezes\s+(?:ao|por)\s+dia)\b""")
     private val interval6h = Regex("""\b(?:6\s*/\s*6\s*h|6\s+em\s+6\s*(?:h|horas?))\b""")
+    private val intervals = listOf(
+        interval12h to listOf(MORNING, DINNER),
+        interval8h to listOf(0, MORNING, 16 * 60),
+        threeTimesDaily to listOf(MORNING, LUNCH, DINNER),
+        interval6h to listOf(0, 6 * 60, 12 * 60, 18 * 60),
+    )
     private val clockTime = Regex("""(?<![/\d])([01]?\d|2[0-3])\s*(?::\s*([0-5]\d)|h(?:\s*([0-5]\d))?)\b""")
     private val morningWord = Regex("""\b(?:pequeno[- ]almoco|manha|jejum)\b""")
     private val lunchWord = Regex("""(?<!pequeno[- ])\balmoco\b""")
     private val dinnerWord = Regex("""\bjantar\b""")
     private val bedtimeWord = Regex("""\b(?:deitar|noite)\b""")
     private val doseAmount = Regex(
-        """\b(1/2|meio|meia|um|uma|dois|duas|\d+(?:[.,]\d+)?)\s*(comprimidos?|comp\.?|capsulas?|caps\.?|gotas?|saquetas?|ml|colher(?:es)?(?:\s+de\s+(?:cha|sopa))?)\b""",
+        """\b(?<![\d/.,])(1/2|meio|meia|um|uma|dois|duas|\d+(?:[.,]\d+)?)\s*(comprimidos?|comp\.?|capsulas?|caps\.?|gotas?|saquetas?|ml|colher(?:es)?(?:\s+de\s+(?:cha|sopa))?)\b""",
     )
+    private val incompleteQuantity = Regex("""(?:/|\d\s*(?:[-\u2013\u2014]|a|ate)?)\s*$""")
     private val durationPattern = Regex(
         """\b(?:durante|por|tratamento(?:\s+de)?|toma\s+de)\s+(\d{1,3})\s*(dias?|semanas?|mes(?:es)?)\b""",
     )
@@ -243,14 +251,14 @@ class MedicationExtractor(entries: Map<String, List<String>>, private val thresh
             if (prn.containsMatchIn(text)) continue
 
             val isInstruction = instruction.containsMatchIn(text)
-            val hasInterval = interval12h.containsMatchIn(text) || interval8h.containsMatchIn(text) ||
-                threeTimesDaily.containsMatchIn(text) || interval6h.containsMatchIn(text)
-            val hasClock = clockTime.containsMatchIn(text)
+            val printedIntervals = intervals.filter { (pattern, _) -> pattern.containsMatchIn(text) }
+            val hasInterval = printedIntervals.isNotEmpty()
             val hasDuration = durationPattern.containsMatchIn(text)
-            if (!isInstruction && !hasInterval && !hasClock && !hasDuration) continue
+            if (!isInstruction && !hasInterval && !hasDuration) continue
 
-            if (isInstruction || hasInterval || hasClock) {
+            if (isInstruction || hasInterval) {
                 for (m in doseAmount.findAll(text)) {
+                    if (incompleteQuantity.containsMatchIn(text.take(m.range.first))) continue
                     val qty = when (m.groupValues[1]) {
                         "um", "uma" -> "1"
                         "dois", "duas" -> "2"
@@ -280,39 +288,30 @@ class MedicationExtractor(entries: Map<String, List<String>>, private val thresh
                 }
             }
 
-            var remainder = text
-            if (interval12h.containsMatchIn(remainder)) {
-                times += listOf(MORNING, DINNER)
-                remainder = interval12h.replace(remainder, " ")
-            }
-            if (interval8h.containsMatchIn(remainder)) {
-                times += listOf(0, MORNING, 16 * 60)
-                remainder = interval8h.replace(remainder, " ")
-            }
-            if (threeTimesDaily.containsMatchIn(remainder)) {
-                times += listOf(MORNING, LUNCH, DINNER)
-                remainder = threeTimesDaily.replace(remainder, " ")
-            }
-            if (interval6h.containsMatchIn(remainder)) {
-                times += listOf(0, 6 * 60, 12 * 60, 18 * 60)
-                remainder = interval6h.replace(remainder, " ")
-            }
+            if (!isInstruction && !hasInterval) continue
+            val remainder = printedIntervals.fold(text) { lineText, (pattern, _) -> pattern.replace(lineText, " ") }
 
-            val explicitClocks = mutableListOf<Int>()
+            val explicitClocks = mutableSetOf<Int>()
             for (m in clockTime.findAll(remainder)) {
                 val hour = m.groupValues[1].toIntOrNull() ?: continue
                 val minute = m.groupValues[2].ifEmpty { m.groupValues[3] }.toIntOrNull() ?: 0
                 if (hour in 0..23 && minute in 0..59) explicitClocks += hour * 60 + minute
             }
+            val negated = negation.containsMatchIn(text)
             if (explicitClocks.isNotEmpty()) {
-                times += explicitClocks
-            } else if (isInstruction) {
+                if (printedIntervals.all { (_, defaults) -> defaults.size == explicitClocks.size }) {
+                    times += explicitClocks
+                }
+            } else if (hasInterval) {
+                printedIntervals.singleOrNull()?.let { (_, defaults) -> times += defaults }
+            } else if (!negated) {
                 if (morningWord.containsMatchIn(remainder)) times += MORNING
                 if (lunchWord.containsMatchIn(remainder)) times += LUNCH
                 if (dinnerWord.containsMatchIn(remainder)) times += DINNER
                 if (bedtimeWord.containsMatchIn(remainder)) times += BEDTIME
             }
 
+            if (negated) continue
             for ((pattern, label) in notePatterns) {
                 if (pattern.containsMatchIn(text)) {
                     notes += label

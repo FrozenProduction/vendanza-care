@@ -22,6 +22,26 @@ import pt.upca.vendanzacare.models.Medication
 import pt.upca.vendanzacare.repositories.AuthRepository
 import pt.upca.vendanzacare.repositories.ReminderScheduler
 
+internal data class ReminderDose(val id: String, val time: Int) {
+    val notificationId: Int get() = "aviso-$id-$time".hashCode()
+}
+
+internal fun activeReminderDoses(medications: List<Medication>, today: String): List<ReminderDose> =
+    medications.filter { MedicationRules.isActive(it, today) }.flatMap { medication ->
+        MedicationRules.validMinutes(medication.times).map { ReminderDose(medication.id, it) }
+    }
+
+internal fun updateReminders(
+    doses: List<ReminderDose>,
+    posted: List<Int>,
+    cancel: (Int) -> Unit,
+    scheduleNext: (ReminderDose) -> Unit,
+) {
+    val current = doses.mapTo(mutableSetOf()) { it.notificationId }
+    for (id in posted) if (id !in current) runCatching { cancel(id) }
+    for (dose in doses) runCatching { scheduleNext(dose) }
+}
+
 @Singleton
 class AlarmReminderScheduler @Inject constructor(
     @param:ApplicationContext private val context: Context,
@@ -61,13 +81,12 @@ class AlarmReminderScheduler @Inject constructor(
         val manager = context.getSystemService(AlarmManager::class.java) ?: return
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val changed = prefs.getString("uid", null) != userId
-        val today = CalendarUtils.day()
-        val activeMedications = medications.filter { MedicationRules.isActive(it, today) }
+        val doses = activeReminderDoses(medications, CalendarUtils.day())
         val newRequests = mutableSetOf<String>()
         val snoozable = mutableSetOf<String>()
-        for (m in activeMedications) for (time in m.times) {
-            newRequests += requestId(userId, m.id, time).toString()
-            snoozable += snoozeRequestId(userId, m.id, time).toString()
+        for ((id, time) in doses) {
+            newRequests += requestId(userId, id, time).toString()
+            snoozable += snoozeRequestId(userId, id, time).toString()
         }
         val snoozed = prefs.getStringSet("adiados", emptySet()).orEmpty()
         val retained = if (changed) emptySet() else snoozed.intersect(snoozable)
@@ -78,15 +97,24 @@ class AlarmReminderScheduler @Inject constructor(
             manager.cancel(pending)
             pending.cancel()
         }
-        if (changed) NotificationManagerCompat.from(context).cancelAll()
+        val notifications = context.getSystemService(NotificationManager::class.java)
+        if (changed) runCatching { notifications?.cancelAll() }
+        val posted = runCatching {
+            notifications?.activeNotifications.orEmpty()
+                .filter { Build.VERSION.SDK_INT < Build.VERSION_CODES.O || it.notification.channelId == CHANNEL }
+                .map { it.id }
+        }.getOrDefault(emptyList())
         prefs.edit().putString("uid", userId).putStringSet(KEY, newRequests).putStringSet("adiados", retained).apply()
-        for (m in activeMedications) for (time in m.times) scheduleNext(context, userId, m.id, time)
+        updateReminders(doses, posted, { notifications?.cancel(it) }) { (id, time) ->
+            scheduleNext(context, userId, id, time)
+        }
     }
 
     private fun requestId(uid: String, id: String, time: Int) = "diario-$uid-$id-$time".hashCode()
     private fun snoozeRequestId(uid: String, id: String, time: Int) = "adiar-$uid-$id-$time".hashCode()
 
     fun scheduleNext(context: Context, uid: String, id: String, time: Int) {
+        if (time !in 0 until MedicationRules.MINUTES_PER_DAY) return
         val intent = Intent(context, AlarmReceiver::class.java).apply {
             putExtra(EXTRA_UID, uid)
             putExtra(EXTRA_ID, id)
@@ -105,7 +133,7 @@ class AlarmReminderScheduler @Inject constructor(
             { manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerTime, pending) })
     }
 
-    fun notificationId(medicationId: String, time: Int): Int = "aviso-$medicationId-$time".hashCode()
+    fun notificationId(medicationId: String, time: Int): Int = ReminderDose(medicationId, time).notificationId
 
     /** Dismiss the notification when the user marks a dose as taken in the app. */
     override fun dismissNotification(medicationId: String, time: Int) {
@@ -136,6 +164,7 @@ class AlarmReminderScheduler @Inject constructor(
         val uid = original.getStringExtra(EXTRA_UID) ?: return
         val id = original.getStringExtra(EXTRA_ID) ?: return
         val time = original.getIntExtra(EXTRA_TIME, -1)
+        if (time !in 0 until MedicationRules.MINUTES_PER_DAY) return
         val intent = Intent(context, AlarmReceiver::class.java).apply {
             putExtras(original)
             action = null

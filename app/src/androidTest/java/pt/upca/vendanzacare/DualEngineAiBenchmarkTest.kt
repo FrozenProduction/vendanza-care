@@ -356,6 +356,7 @@ class DualEngineAiBenchmarkTest {
             putString("benchmark_report", reportLines.joinToString("\n"))
         }
         InstrumentationRegistry.getInstrumentation().sendStatus(0, statusBundle)
+        // This assertion checks coverage. Scores on synthetic labels are reported without a pass threshold.
         assertTrue("Expected benchmark to evaluate all 15 cases", localScore.totalCases == cases.size)
     }
 

@@ -42,6 +42,36 @@ import pt.upca.vendanzacare.repositories.RoomMedicationRepository
 class GuestDataImporterTest {
 
     @Test
+    fun importsDifferentRegimensSeparatelyEvenWhenIdsCollide() = runTest {
+        val harness = TestHarness(StandardTestDispatcher(testScheduler))
+        val account = Medication("same", "Example", strength = "5 mg", dose = "1 tablet", times = listOf(480, 1200))
+        harness.medications.save("account", account)
+        harness.medications.save(GUEST_UID, account.copy(dose = "2 tablets"))
+        harness.medications.save(GUEST_UID, account.copy(id = "later", times = listOf(600)))
+        harness.medications.save(GUEST_UID, account.copy(id = "match", dose = " 1 TABLET ", times = listOf(1200, 480)))
+        val day = "2026-12-27"
+        harness.doses.mark(GUEST_UID, day, listOf("same@480", "later@600", "match@1200"), true)
+
+        val result = harness.importer.importToAccount("account")
+        assertEquals(2, result.importedMedications)
+        val different = harness.medications.list("account").single { it.dose == "2 tablets" }
+        assertTrue(different.id != account.id)
+        assertEquals(setOf("${different.id}@480", "later@600", "same@1200"), harness.doses.takenDoses("account", day))
+        assertFalse(harness.importer.inspect("account").hasData)
+    }
+
+    @Test
+    fun importingGuestOptInPreservesAccountOptOutLocallyAndRemotely() = runTest {
+        val harness = TestHarness(StandardTestDispatcher(testScheduler))
+        harness.preferences.saveCloudAiEnabled("account", false)
+        harness.preferences.saveCloudAiEnabled(GUEST_UID, true)
+        harness.preferences.saveLanguage(GUEST_UID, AppLanguages.EN)
+        assertTrue(harness.importer.importToAccount("account").importedSettings)
+        assertFalse(harness.preferences.cloudAiEnabled("account"))
+        assertEquals(false, harness.cloud.prefUpdates.single().second[FirestoreSchema.FIELD_CLOUD_AI_ENABLED])
+    }
+
+    @Test
     fun rejectsGuestTargetUser() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val harness = TestHarness(dispatcher)
@@ -321,7 +351,7 @@ class GuestDataImporterTest {
         override fun saveBirthDate(userId: String, value: String) { dobs[userId] = value }
         override fun selectedQuestions(userId: String) = questions[userId].orEmpty()
         override fun saveSelectedQuestions(userId: String, ids: Set<String>) { questions[userId] = ids }
-        override fun cloudAiEnabled(userId: String) = cloudAi[userId] ?: true
+        override fun cloudAiEnabled(userId: String) = cloudAi[userId] ?: super.cloudAiEnabled(userId)
         override fun saveCloudAiEnabled(userId: String, enabled: Boolean) { cloudAi[userId] = enabled }
         override fun hasGuestSettingsImported(userId: String) = userId in guestImported
         override fun markGuestSettingsImported(userId: String) { guestImported += userId }

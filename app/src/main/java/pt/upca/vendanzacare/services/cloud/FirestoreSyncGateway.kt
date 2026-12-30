@@ -4,6 +4,7 @@ import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.firestore.MetadataChanges
 import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.Source
 import kotlinx.coroutines.CancellationException
@@ -12,6 +13,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.tasks.await
+import pt.upca.vendanzacare.domain.MedicationRules
 import pt.upca.vendanzacare.models.AppLanguages
 import pt.upca.vendanzacare.models.CloudContact
 import pt.upca.vendanzacare.models.CloudDose
@@ -23,7 +25,10 @@ import pt.upca.vendanzacare.models.GUEST_UID
 import pt.upca.vendanzacare.repositories.CloudSyncGateway
 import pt.upca.vendanzacare.repositories.CloudUnavailableException
 
-/** Real-time Cloud Firestore gateway; guest sessions stay strictly local. */
+internal fun cloudSchedule(values: List<*>?): List<Int> =
+    MedicationRules.validMinutes(values.orEmpty().filterIsInstance<Number>())
+
+/** Real-time Cloud Firestore gateway. Guest sessions stay strictly local. */
 class FirestoreSyncGateway(
     private val firestore: FirebaseFirestore,
 ) : CloudSyncGateway {
@@ -57,15 +62,12 @@ class FirestoreSyncGateway(
     override fun observeMedications(userId: String): Flow<List<CloudMedication>> {
         if (userId == GUEST_UID) return emptyFlow()
         return callbackFlow {
-            val registration = userDoc(userId).collection(FirestoreSchema.MEDICATIONS).addSnapshotListener { snap, error ->
-                if (error != null || snap == null) return@addSnapshotListener
+            // A cache miss is not evidence that the remote collection is empty.
+            val registration = userDoc(userId).collection(FirestoreSchema.MEDICATIONS).addSnapshotListener(MetadataChanges.INCLUDE) { snap, error ->
+                if (error != null || snap == null || snap.metadata.isFromCache) return@addSnapshotListener
                 val list = snap.documents.mapNotNull { doc ->
                     val name = doc.getString(FirestoreSchema.FIELD_NAME)?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
-                    val times = (doc.get(FirestoreSchema.FIELD_TIMES) as? List<*>)
-                        ?.mapNotNull { (it as? Number)?.toInt() }
-                        ?.distinct()
-                        ?.sorted()
-                        .orEmpty()
+                    val times = cloudSchedule(doc.get(FirestoreSchema.FIELD_TIMES) as? List<*>)
                     CloudMedication(
                         id = doc.getString(FirestoreSchema.FIELD_ID)?.takeIf { it.isNotBlank() } ?: doc.id,
                         name = name,
@@ -125,11 +127,13 @@ class FirestoreSyncGateway(
             val registration = userDoc(userId)
                 .collection(FirestoreSchema.DOSES)
                 .whereGreaterThanOrEqualTo(FirestoreSchema.FIELD_DAY, cutoffDay)
-                .addSnapshotListener { snap, error ->
-                    if (error != null || snap == null) return@addSnapshotListener
+                .addSnapshotListener(MetadataChanges.INCLUDE) { snap, error ->
+                    if (error != null || snap == null || snap.metadata.isFromCache) return@addSnapshotListener
                     val list = snap.documents.mapNotNull { doc ->
                         val day = doc.getString(FirestoreSchema.FIELD_DAY)?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
                         val doseKey = doc.getString(FirestoreSchema.FIELD_DOSE_KEY)?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                        val minute = doseKey.substringAfterLast('@', "").toIntOrNull() ?: return@mapNotNull null
+                        if (minute !in 0 until MedicationRules.MINUTES_PER_DAY) return@mapNotNull null
                         CloudDose(
                             day = day,
                             doseKey = doseKey,
@@ -164,8 +168,8 @@ class FirestoreSyncGateway(
     override fun observeContacts(userId: String): Flow<List<CloudContact>> {
         if (userId == GUEST_UID) return emptyFlow()
         return callbackFlow {
-            val registration = userDoc(userId).collection(FirestoreSchema.CONTACTS).addSnapshotListener { snap, error ->
-                if (error != null || snap == null) return@addSnapshotListener
+            val registration = userDoc(userId).collection(FirestoreSchema.CONTACTS).addSnapshotListener(MetadataChanges.INCLUDE) { snap, error ->
+                if (error != null || snap == null || snap.metadata.isFromCache) return@addSnapshotListener
                 val list = snap.documents.mapNotNull { doc ->
                     val name = doc.getString(FirestoreSchema.FIELD_NAME)?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
                     val phone = doc.getString(FirestoreSchema.FIELD_PHONE)?.takeIf { it.isNotBlank() } ?: return@mapNotNull null

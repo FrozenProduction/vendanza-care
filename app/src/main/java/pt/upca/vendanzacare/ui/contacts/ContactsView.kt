@@ -39,6 +39,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -91,6 +92,8 @@ import pt.upca.vendanzacare.ui.util.PreviewTheme
 import pt.upca.vendanzacare.ui.util.openDialer
 
 private val EmergencyCardBorder = BorderStroke(1.5.dp, EmergencyBorder)
+private const val CONTACT_NAME_LIMIT = 120
+private const val CONTACT_NUMBER_LIMIT = 40
 
 @Composable
 fun ContactsView(
@@ -102,10 +105,27 @@ fun ContactsView(
     guest: Boolean = true,
 ) {
     val t = LocalAppStrings.current
-    var editing by remember { mutableStateOf<Contact?>(null) }
+    var dialogOpen by rememberSaveable { mutableStateOf(false) }
+    var editingId by rememberSaveable { mutableStateOf("") }
+    var draftName by rememberSaveable { mutableStateOf("") }
+    var draftNumber by rememberSaveable { mutableStateOf("") }
     var pendingDelete by remember { mutableStateOf<Contact?>(null) }
     var pickerUnavailable by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+
+    fun openEditor(contact: Contact) {
+        editingId = contact.id
+        draftName = contact.name.take(CONTACT_NAME_LIMIT)
+        draftNumber = contact.number.take(CONTACT_NUMBER_LIMIT)
+        dialogOpen = true
+    }
+
+    fun closeEditor() {
+        dialogOpen = false
+        editingId = ""
+        draftName = ""
+        draftNumber = ""
+    }
 
     val pick = rememberLauncherForActivityResult(PickPhoneNumber()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
@@ -115,26 +135,35 @@ fun ContactsView(
                 pickerUnavailable = true
             } else {
                 pickerUnavailable = false
-                editing = Contact(id = "", name = picked.first, number = picked.second)
+                openEditor(Contact(id = "", name = picked.first, number = picked.second))
             }
         }
     }
 
-    ContactsViewContent(contacts, pickerUnavailable, { editing = it }, onBack, guest) {
+    ContactsViewContent(contacts, pickerUnavailable, ::openEditor, onBack, guest) {
         runCatching { pick.launch(Unit) }.onFailure { pickerUnavailable = true }
     }
-    editing?.let { initial ->
+    if (dialogOpen) {
         ContactDialog(
-            initial = initial,
+            isNew = editingId.isBlank(),
+            name = draftName,
+            number = draftNumber,
+            onName = { draftName = it.take(CONTACT_NAME_LIMIT) },
+            onNumber = { draftNumber = it.take(CONTACT_NUMBER_LIMIT) },
             onSave = {
-                onSave(it.copy(id = it.id.ifBlank { UUID.randomUUID().toString() }))
-                editing = null
+                val number = draftNumber.trim()
+                onSave(Contact(
+                    id = editingId.ifBlank { UUID.randomUUID().toString() },
+                    name = draftName.trim().ifBlank { number },
+                    number = number,
+                ))
+                closeEditor()
             },
             onDelete = {
-                editing = null
-                pendingDelete = initial
+                pendingDelete = contacts.firstOrNull { it.id == editingId }
+                closeEditor()
             },
-            onClose = { editing = null },
+            onClose = ::closeEditor,
         )
     }
     pendingDelete?.let { contact ->
@@ -341,21 +370,22 @@ private fun ContactRow(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ContactDialog(
-    initial: Contact,
-    onSave: (Contact) -> Unit,
+    isNew: Boolean,
+    name: String,
+    number: String,
+    onName: (String) -> Unit,
+    onNumber: (String) -> Unit,
+    onSave: () -> Unit,
     onDelete: () -> Unit,
     onClose: () -> Unit,
 ) {
     val t = LocalAppStrings.current
     val focusManager = LocalFocusManager.current
-    val isNew = initial.id.isBlank()
-    var name by remember { mutableStateOf(initial.name) }
-    var number by remember { mutableStateOf(initial.number) }
-    var showError by remember { mutableStateOf(false) }
+    var showError by rememberSaveable { mutableStateOf(false) }
     val colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = VendanzaBlue, focusedLabelColor = VendanzaBlue)
     val submitContact = {
         if (MedicationRules.isValidNumber(number)) {
-            onSave(initial.copy(name = name.trim().ifBlank { number.trim() }, number = number.trim()))
+            onSave()
         } else {
             showError = true
         }
@@ -367,7 +397,7 @@ private fun ContactDialog(
                 for (s in t.contactSuggestions) {
                     val chosen = name == s
                     Surface(
-                        onClick = { name = s },
+                        onClick = { onName(s) },
                         modifier = Modifier.heightIn(min = TouchTarget),
                         shape = MaterialTheme.shapes.small,
                         color = if (chosen) TealTone.ink else Paper,
@@ -386,7 +416,7 @@ private fun ContactDialog(
         }
         OutlinedTextField(
             value = name,
-            onValueChange = { name = it },
+            onValueChange = onName,
             label = { Text(t.contactName, style = MaterialTheme.typography.bodyMedium) },
             supportingText = { Text(t.contactNameHelp, style = MaterialTheme.typography.bodySmall) },
             singleLine = true,
@@ -405,7 +435,7 @@ private fun ContactDialog(
         val error = showError && !MedicationRules.isValidNumber(number)
         OutlinedTextField(
             value = number,
-            onValueChange = { number = it },
+            onValueChange = onNumber,
             label = { Text(t.number, style = MaterialTheme.typography.bodyMedium) },
             supportingText = {
                 Text(if (error) t.invalidNumber else t.numberHelp, style = MaterialTheme.typography.bodySmall)

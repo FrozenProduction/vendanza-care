@@ -81,12 +81,15 @@ interface AppStrings {
     val saveProfile: String
     val invalidEmail: String
     val invalidPassword: String
+    val enterCurrentPassword: String
     val invalidProfileName: String
     val invalidDate: String
+    val invalidTreatmentDate: String
     val saved: String
     val alreadyRegistered: String
     val continueAsGuest: String
     val signOut: String
+    val signOutSubtitle: String
     val sample: String
     val brand: String
     val doseWriteFailed: String
@@ -114,12 +117,14 @@ interface AppStrings {
     val dataAndPrivacyTitle: String
     val dataAndPrivacyIntro: String
     val deleteAllDataButton: String
+    val deleteAllDataSubtitle: String
     val deleteAllDataTitle: String
     val deleteAllDataBody: String
     val deleteAllDataConfirm: String
     val deleteAllDataInProgress: String
     val deleteAllDataSuccess: String
     val deleteAccountButton: String
+    val deleteAccountSubtitle: String
     val deleteAccountTitle: String
     val deleteAccountBody: String
     val deleteAccountPasswordPrompt: String
@@ -161,6 +166,9 @@ interface AppStrings {
     val viewMedications: String
     val noMedicationTitle: String
     val noMedicationText: String
+    val noActiveMedicationsTitle: String
+    val noActiveMedicationsText: String
+    val noUpcomingDoses: String
     val addToList: String
     val doseDue: String
     val minutesAgo: String
@@ -193,11 +201,14 @@ interface AppStrings {
     val compatibilityCloudSource: String
     val compatibilityOfflineSource: String
     val compatibilityNoIssues: String
+    val compatibilityOfflineNoDuplicates: String
     val compatibilityDisclaimer: String
     val adherenceTitle: String
     val adherenceCount: String
+    val adherenceCountOne: String
     val adherenceDayStatus: String
     val shareQuestions: String
+    val shareQuestionsAction: String
     val shareOneQuestion: String
     val otherContacts: String
 
@@ -336,6 +347,9 @@ interface AppStrings {
     val cloudAiTitle: String
     val cloudAiToggle: String
     val cloudAiHelp: String
+    val enableCloudAiInline: String
+    val cloudAiPhotoNotice: String
+    val cloudAiCheckNotice: String
     val about: String
     val aboutText: String
     val version: String
@@ -383,7 +397,8 @@ interface AppStrings {
     fun daysLabel(days: Int) = String.format(daysCount, days)
     fun takeUntilLabel(date: String) = String.format(takeUntil, date)
     fun finishedOnLabel(date: String) = String.format(finishedOn, date)
-    fun adherenceSummary(taken: Int, expected: Int) = String.format(adherenceCount, taken, expected)
+    fun adherenceSummary(taken: Int, expected: Int) =
+        String.format(if (expected == 1) adherenceCountOne else adherenceCount, taken, expected)
     fun adherenceDayLabel(day: String, taken: Int, expected: Int) = String.format(adherenceDayStatus, day, taken, expected)
 
     fun emergencyCardLabels(): EmergencyCardLabels
@@ -471,12 +486,15 @@ object PortugueseStrings : AppStrings {
     override val saveProfile = "Guardar perfil"
     override val invalidEmail = "Escreva um e-mail válido."
     override val invalidPassword = "Escreva a palavra-passe. Ao criar conta, use pelo menos 6 caracteres."
+    override val enterCurrentPassword = "Escreva a sua palavra-passe atual."
     override val invalidProfileName = "Escreva o seu nome."
     override val invalidDate = "Verifique o dia, o mês e o ano de nascimento."
+    override val invalidTreatmentDate = "Verifique o dia, o mês e o ano do fim do tratamento."
     override val saved = "Dados guardados."
     override val alreadyRegistered = "Já tenho conta"
     override val continueAsGuest = "Continuar como convidado"
     override val signOut = "Sair da conta"
+    override val signOutSubtitle = "Mantém os seus dados seguros na nuvem."
     override val sample = "Aa"
     override val brand = "VendanzaCare"
     override val doseWriteFailed = "Não foi possível guardar a toma."
@@ -499,8 +517,10 @@ object PortugueseStrings : AppStrings {
     override val recentLoginRequired = "Por segurança, saia da conta e volte a entrar antes de a apagar."
     override val deleteDataFailed = "Não foi possível apagar os seus dados agora. Verifique a ligação e tente novamente."
     override val deleteAccountFailed = "Não foi possível apagar a conta agora. Verifique a ligação e tente novamente."
-    override val dataAndPrivacyTitle = "Dados e privacidade"
-    override val dataAndPrivacyIntro = "Tem controlo total sobre os seus dados. Pode apagar os registos guardados ou eliminar a sua conta permanentemente."
+    override val dataAndPrivacyTitle = "Sessão e privacidade"
+    override val dataAndPrivacyIntro = "Pode apagar apenas os seus registos ou eliminar também a conta."
+    override val deleteAllDataSubtitle = "Remove registos; mantém a conta ativa."
+    override val deleteAccountSubtitle = "Ação irreversível. Pede palavra-passe."
     override val deleteAllDataButton = "Apagar todos os dados"
     override val deleteAllDataTitle = "Apagar todos os dados?"
     override val deleteAllDataBody = "Serão apagados na nuvem e neste telemóvel toda a medicação, fotografias, tomas, contactos pessoais e perguntas selecionadas. A sua conta e o seu perfil mantêm-se ativos."
@@ -523,7 +543,7 @@ object PortugueseStrings : AppStrings {
     override val guestImportConfirmBody = "Os itens encontrados neste telemóvel serão copiados para a sua conta e sincronizados na nuvem. Os dados do modo convidado ficam intactos neste telemóvel."
     override val guestImportConfirmAction = "Importar agora"
     override val guestImportInProgress = "A importar e sincronizar…"
-    override val guestImportSuccess = "Dados importados e sincronizados com a sua conta."
+    override val guestImportSuccess = "Dados importados para a sua conta. A sincronização na nuvem conclui-se assim que houver ligação."
     override val guestImportFailed = "Não foi possível importar os dados agora. Tente novamente."
     override val language = AppLanguages.PT
     override val locale = "pt-PT"
@@ -547,6 +567,9 @@ object PortugueseStrings : AppStrings {
     override val viewMedications = "Ver a minha medicação"
     override val noMedicationTitle = "Ainda não tem medicação"
     override val noMedicationText = "Registe a sua medicação uma só vez. Assim, terá sempre a lista pronta para mostrar nas consultas ou na urgência."
+    override val noActiveMedicationsTitle = "Sem tratamentos ativos"
+    override val noActiveMedicationsText = "Pode consultar os tratamentos que já terminaram na sua lista de medicação."
+    override val noUpcomingDoses = "Sem mais tomas previstas para hoje"
     override val addToList = "Adicionar à minha lista"
     override val doseDue = "Está na hora"
     override val minutesAgo = "há %d minutos"
@@ -578,11 +601,14 @@ object PortugueseStrings : AppStrings {
     override val compatibilityCloudSource = "Verificação inteligente (IA)"
     override val compatibilityOfflineSource = "Verificação offline"
     override val compatibilityNoIssues = "Não foram encontrados alertas conhecidos nesta lista."
+    override val compatibilityOfflineNoDuplicates = "A verificação neste telemóvel não detetou substâncias ativas repetidas. A análise de possíveis interações entre medicamentos requer ligação à internet e a IA na nuvem ativa."
     override val compatibilityDisclaimer = "Esta verificação não substitui o médico ou o farmacêutico. Nunca altere ou pare a medicação sem aconselhamento profissional."
     override val adherenceTitle = "Resumo dos últimos 7 dias"
     override val adherenceCount = "%1\$d de %2\$d tomas registadas"
+    override val adherenceCountOne = "%1\$d de %2\$d toma registada"
     override val adherenceDayStatus = "%1\$s: %2\$d de %3\$d"
     override val shareQuestions = "Mostrar %d perguntas"
+    override val shareQuestionsAction = "Partilhar perguntas"
     override val shareOneQuestion = "Mostrar 1 pergunta"
     override val otherContacts = "Outros contactos"
 
@@ -714,11 +740,14 @@ object PortugueseStrings : AppStrings {
     override val english = "English"
     override val cloudAiTitle = "Leitura inteligente (IA)"
     override val cloudAiToggle = "Usar leitura assistida na nuvem"
-    override val cloudAiHelp = "Quando tem internet, melhora a leitura de fotografias de caixas e guias e a verificação da lista. Sem internet ou desligado, a aplicação funciona localmente no telemóvel."
+    override val cloudAiHelp = "No modo convidado, os registos ficam apenas neste telemóvel e a IA está desativada por predefinição. Com uma conta, está ativada por predefinição. Com a IA ativa e ligação à internet, a aplicação envia fotografias para leitura ou dados dos medicamentos para verificar a lista. Sem IA ou sem ligação, a leitura e a pesquisa de substâncias ativas repetidas são feitas neste telemóvel."
+    override val enableCloudAiInline = "Ativar leitura inteligente na nuvem (IA)"
+    override val cloudAiPhotoNotice = "Com a IA ativa e ligação à internet, a aplicação envia para a nuvem as fotografias que escolher para leitura."
+    override val cloudAiCheckNotice = "Ao ativar a IA, repete a verificação e envia dados dos medicamentos para a nuvem, sem o seu perfil, fotografias ou notas."
     override val about = "Sobre esta aplicação"
     override val aboutText = "Os guias são protótipos e aguardam validação pela ULSBE. " +
-        "Como convidado, toda a informação fica só neste telemóvel, sem envio para a nuvem. " +
-        "Com conta (mediante consentimento explícito), o Firebase (UE) guarda de forma privada o perfil, a lista de medicação (com miniaturas comprimidas das caixas), as tomas dos últimos 14 dias, os contactos e as definições, permitindo recuperá-los noutro telemóvel.\n\nProjeto 50+10 · Grupo 14"
+        "No modo convidado, os seus registos ficam guardados apenas neste telemóvel. Com uma conta e o seu consentimento, o Firebase (UE) sincroniza o perfil, a medicação, as miniaturas das caixas, as tomas, os contactos e as definições. Pode recuperar noutro telemóvel estes dados, incluindo as tomas dos últimos 14 dias.\n\n" +
+        "A IA na nuvem é opcional e independente da sincronização. Por predefinição, está desativada no modo convidado e ativada nas contas. Se estiver ativa, pode enviar fotografias para leitura e dados dos medicamentos para verificar a lista. Pode alterar esta opção nas definições.\n\nProjeto 50+10 · Grupo 14"
     override val version = "Versão %s"
 
     override fun emergencyCardLabels() = EmergencyCardLabels(
@@ -841,12 +870,15 @@ object EnglishStrings : AppStrings {
     override val saveProfile = "Save profile"
     override val invalidEmail = "Enter a valid email address."
     override val invalidPassword = "Enter your password. Use at least 6 characters for a new account."
+    override val enterCurrentPassword = "Enter your current password."
     override val invalidProfileName = "Enter your name."
     override val invalidDate = "Check the day, month and year of birth."
+    override val invalidTreatmentDate = "Check the day, month and year of the treatment end date."
     override val saved = "Details saved."
     override val alreadyRegistered = "I already have an account"
     override val continueAsGuest = "Continue as a guest"
     override val signOut = "Sign out"
+    override val signOutSubtitle = "Keeps your data safe in the cloud."
     override val sample = "Aa"
     override val brand = "VendanzaCare"
     override val doseWriteFailed = "Could not save this dose."
@@ -869,8 +901,10 @@ object EnglishStrings : AppStrings {
     override val recentLoginRequired = "For security, sign out and sign in again before deleting your account."
     override val deleteDataFailed = "Could not delete your data right now. Check your connection and try again."
     override val deleteAccountFailed = "Could not delete your account right now. Check your connection and try again."
-    override val dataAndPrivacyTitle = "Data and privacy"
-    override val dataAndPrivacyIntro = "You have full control over your data. You can erase your saved records or delete your account permanently."
+    override val dataAndPrivacyTitle = "Session and privacy"
+    override val dataAndPrivacyIntro = "You can delete just your records or delete your account as well."
+    override val deleteAllDataSubtitle = "Removes your records and keeps your account active."
+    override val deleteAccountSubtitle = "This cannot be undone. Your password is required."
     override val deleteAllDataButton = "Delete all data"
     override val deleteAllDataTitle = "Delete all data?"
     override val deleteAllDataBody = "All medication, photos, dose logs, personal contacts and selected questions will be erased from the cloud and this phone. Your account and profile remain active."
@@ -893,7 +927,7 @@ object EnglishStrings : AppStrings {
     override val guestImportConfirmBody = "The items found on this phone will be copied into your account and synced to the cloud. Your guest mode data stays untouched on this phone."
     override val guestImportConfirmAction = "Import now"
     override val guestImportInProgress = "Importing and syncing…"
-    override val guestImportSuccess = "Data imported and synced to your account."
+    override val guestImportSuccess = "Data imported into your account. Cloud sync will finish as soon as you have an internet connection."
     override val guestImportFailed = "Could not import your data right now. Please try again."
     override val language = AppLanguages.EN
     override val locale = "en-GB"
@@ -917,6 +951,9 @@ object EnglishStrings : AppStrings {
     override val viewMedications = "Open my medication"
     override val noMedicationTitle = "No medication yet"
     override val noMedicationText = "Add your medicines once. Your list will always be ready to show at appointments or in emergencies."
+    override val noActiveMedicationsTitle = "No active treatments"
+    override val noActiveMedicationsText = "You can review past treatments in your medication list."
+    override val noUpcomingDoses = "No more doses scheduled for today"
     override val addToList = "Add to my list"
     override val doseDue = "Time to take"
     override val minutesAgo = "%d minutes ago"
@@ -948,11 +985,14 @@ object EnglishStrings : AppStrings {
     override val compatibilityCloudSource = "Smart AI check"
     override val compatibilityOfflineSource = "Offline check"
     override val compatibilityNoIssues = "No known alerts were found in this list."
+    override val compatibilityOfflineNoDuplicates = "The check on this phone found no duplicate active ingredients. Checking for possible drug interactions requires an internet connection and cloud AI."
     override val compatibilityDisclaimer = "This check does not replace your doctor or pharmacist. Never change or stop a medicine without professional advice."
     override val adherenceTitle = "Last 7 days summary"
-    override val adherenceCount = "%1\$d of %2\$d doses taken"
+    override val adherenceCount = "%1\$d of %2\$d doses recorded"
+    override val adherenceCountOne = "%1\$d of %2\$d dose recorded"
     override val adherenceDayStatus = "%1\$s: %2\$d of %3\$d"
     override val shareQuestions = "Show %d questions"
+    override val shareQuestionsAction = "Share questions"
     override val shareOneQuestion = "Show 1 question"
     override val otherContacts = "Other contacts"
 
@@ -1084,11 +1124,14 @@ object EnglishStrings : AppStrings {
     override val english = "English"
     override val cloudAiTitle = "Smart AI reading"
     override val cloudAiToggle = "Use cloud-assisted reading"
-    override val cloudAiHelp = "When online, improves reading photos of boxes and guides and checking your list. When offline or turned off, the app works locally on your phone."
+    override val cloudAiHelp = "In guest mode, records are stored only on this phone and AI is off by default. With an account, AI is on by default. When AI is on and you are online, the app sends photos for reading or medication details for a list check. Without AI or an internet connection, this phone reads photos and checks for duplicate active ingredients locally."
+    override val enableCloudAiInline = "Turn on smart reading with cloud AI"
+    override val cloudAiPhotoNotice = "When AI is on and you are online, the app sends the photos you choose to scan to the cloud."
+    override val cloudAiCheckNotice = "Turning on AI repeats the check and sends medication details to the cloud without your profile, photos or notes."
     override val about = "About this app"
     override val aboutText = "Prototype guides await ULSBE validation. " +
-        "As a guest, all data stays on this phone only, with no cloud sync. " +
-        "With an account (by explicit consent), Firebase (EU) privately stores your profile, medication list (with compressed box thumbnails), last 14 days of dose logs, contacts and settings so you can recover them on another phone.\n\nProjeto 50+10 · Group 14"
+        "In guest mode, your records are stored only on this phone. With an account and your consent, Firebase (EU) syncs your profile, medication list, box thumbnails, dose logs, contacts and settings. You can restore these details on another phone, including the last 14 days of dose logs.\n\n" +
+        "Cloud AI is optional and separate from sync. It is off by default in guest mode and on by default for accounts. When enabled, it can send photos for reading and medication details for list checks. You can change this in Settings.\n\nProjeto 50+10 · Group 14"
     override val version = "Version %s"
 
     override fun emergencyCardLabels() = EmergencyCardLabels()

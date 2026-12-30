@@ -3,6 +3,7 @@ package pt.upca.vendanzacare.ui.account
 import android.util.Patterns
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
@@ -51,10 +53,12 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.flow.first
 import pt.upca.vendanzacare.domain.MedicationRules
 import pt.upca.vendanzacare.models.Account
 import pt.upca.vendanzacare.models.GUEST_UID
@@ -74,11 +78,11 @@ import pt.upca.vendanzacare.ui.components.PrimaryButton
 import pt.upca.vendanzacare.ui.components.SecondaryButton
 import pt.upca.vendanzacare.ui.components.StatusMessage
 import pt.upca.vendanzacare.ui.components.clearThumbnailCache
+import pt.upca.vendanzacare.ui.session.launchAccountDataChange
 import pt.upca.vendanzacare.ui.theme.BlueTone
 import pt.upca.vendanzacare.ui.theme.CareTeal
 import pt.upca.vendanzacare.ui.theme.DividerColor
 import pt.upca.vendanzacare.ui.theme.EmergencyBackground
-import pt.upca.vendanzacare.ui.theme.EmergencyBorder
 import pt.upca.vendanzacare.ui.theme.EmergencyText
 import pt.upca.vendanzacare.ui.theme.GreenTone
 import pt.upca.vendanzacare.ui.theme.MidnightBlue
@@ -281,10 +285,15 @@ fun AccountView(
         )
     }
 
-    if (confirmDeleteData && !guest) {
+    if ((confirmDeleteData || deleteDataState is ResultWrapper.Loading) && !guest) {
         DeleteAllDataDialog(
             state = deleteDataState,
-            onConfirm = viewModel::deleteAllData,
+            onConfirm = {
+                viewModel.viewModelScope.launchAccountDataChange {
+                    viewModel.deleteAllData()
+                    viewModel.deleteDataState.first { it !is ResultWrapper.Loading }
+                }
+            },
             onDismiss = {
                 if (deleteDataState !is ResultWrapper.Loading) {
                     confirmDeleteData = false
@@ -294,10 +303,15 @@ fun AccountView(
         )
     }
 
-    if (confirmDeleteAccount && !guest) {
+    if ((confirmDeleteAccount || deleteAccountState is ResultWrapper.Loading) && !guest) {
         DeleteAccountDialog(
             state = deleteAccountState,
-            onConfirm = viewModel::deleteAccount,
+            onConfirm = { currentPassword ->
+                viewModel.viewModelScope.launchAccountDataChange {
+                    viewModel.deleteAccount(currentPassword)
+                    viewModel.deleteAccountState.first { it !is ResultWrapper.Loading }
+                }
+            },
             onDismiss = {
                 if (deleteAccountState !is ResultWrapper.Loading) {
                     confirmDeleteAccount = false
@@ -587,42 +601,83 @@ internal fun AccountViewContent(
                         }
                     }
                 }
-                OutlineButton(t.signOut, onSignOut, color = EmergencyText)
-
-                // Clearly separated GDPR Art. 17 data and account erasure card.
-                GroupedCard(borderColor = EmergencyBorder) {
-                    Box(Modifier.fillMaxWidth().background(EmergencyBackground).padding(16.dp)) {
-                        Text(t.dataAndPrivacyTitle, style = MaterialTheme.typography.titleSmall, color = EmergencyText)
+                val canErase = importState !is ResultWrapper.Loading
+                GroupedCard(borderColor = DividerColor) {
+                    Box(Modifier.fillMaxWidth().background(BlueTone.background).padding(16.dp)) {
+                        Text(t.dataAndPrivacyTitle, style = MaterialTheme.typography.titleSmall, color = MidnightBlue)
                     }
-                    HorizontalDivider(color = EmergencyBorder)
+                    HorizontalDivider(color = DividerColor)
+                    AccountActionRow(
+                        title = t.signOut,
+                        subtitle = t.signOutSubtitle,
+                        icon = AppIcons.Person,
+                        onClick = onSignOut,
+                    )
+                    HorizontalDivider(color = DividerColor)
                     Column(
-                        Modifier.padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Text(t.dataAndPrivacyIntro, style = MaterialTheme.typography.bodyMedium, color = SecondaryText)
                         if (deleteDataState is ResultWrapper.Success) {
-                            StatusMessage(
-                                text = t.deleteAllDataSuccess,
-                                tone = GreenTone,
-                                icon = AppIcons.Check,
-                            )
+                            StatusMessage(t.deleteAllDataSuccess, GreenTone, AppIcons.Check)
                         }
-                        OutlineButton(
-                            text = t.deleteAllDataButton,
-                            onClick = onRequestDeleteData,
-                            icon = AppIcons.Trash,
-                            color = EmergencyText,
-                        )
-                        OutlineButton(
-                            text = t.deleteAccountButton,
-                            onClick = onRequestDeleteAccount,
-                            icon = AppIcons.Alert,
-                            color = EmergencyText,
-                        )
                     }
+                    HorizontalDivider(color = DividerColor)
+                    AccountActionRow(
+                        title = t.deleteAllDataButton,
+                        subtitle = t.deleteAllDataSubtitle,
+                        icon = AppIcons.Trash,
+                        destructive = true,
+                        enabled = canErase,
+                        onClick = onRequestDeleteData,
+                    )
+                    HorizontalDivider(color = DividerColor)
+                    AccountActionRow(
+                        title = t.deleteAccountButton,
+                        subtitle = t.deleteAccountSubtitle,
+                        icon = AppIcons.Alert,
+                        destructive = true,
+                        enabled = canErase,
+                        onClick = onRequestDeleteAccount,
+                    )
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun AccountActionRow(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    destructive: Boolean = false,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    val accent = when {
+        !enabled -> SecondaryText
+        destructive -> EmergencyText
+        else -> VendanzaBlue
+    }
+    val large = largeText()
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(if (destructive && enabled) EmergencyBackground.copy(alpha = 0.45f) else Paper)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .heightIn(min = 56.dp)
+            .padding(horizontal = if (large) 12.dp else 16.dp, vertical = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(if (large) 8.dp else 12.dp),
+    ) {
+        Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(24.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, color = accent)
+            Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = SecondaryText)
+        }
+        Icon(AppIcons.Next, contentDescription = null, tint = SecondaryText, modifier = Modifier.size(18.dp))
     }
 }
 
@@ -678,7 +733,7 @@ private fun DeleteAccountDialog(
     val busy = state is ResultWrapper.Loading
 
     fun submit() {
-        if (password.isEmpty()) {
+        if (password.isBlank()) {
             missingPassword = true
             return
         }
@@ -721,7 +776,7 @@ private fun DeleteAccountDialog(
             ),
         )
         val errorText = when {
-            missingPassword -> t.invalidPassword
+            missingPassword -> t.enterCurrentPassword
             state is ResultWrapper.Error -> t.messageFor(state.reason)
             else -> ""
         }

@@ -40,36 +40,45 @@ data class MedicationDraft(
     val endDate: String = "",
     val suggestedEndDateApplied: Boolean = false,
 ) {
-    /** Merges [extraction] without overwriting fields the user already typed. */
+    /**
+     * Printed fields replace matching draft fields. Suggested times and dates only fill gaps.
+     * A change of brand or ingredient starts a fresh draft before applying the scan.
+     */
     fun applyExtraction(extraction: OcrExtraction, today: String = CalendarUtils.day()): MedicationDraft {
         if (!extraction.hasAnyField) return this
         val extractedIngredient = extraction.ingredient.text.trim()
-        val extractedName = extraction.brand.text.trim().ifBlank { extractedIngredient }
+        val brand = extraction.brand.text.trim()
+        fun changed(previous: String, scanned: String) =
+            previous.isNotBlank() && scanned.isNotBlank() &&
+                MedicationRules.normalize(previous.trim()) != MedicationRules.normalize(scanned)
+
+        val newMedicine = changed(name, brand) || changed(ingredient, extractedIngredient) ||
+            (brand.isBlank() && ingredient.isBlank() && changed(name, extractedIngredient)) ||
+            (name.isBlank() && extractedIngredient.isBlank() && changed(ingredient, brand))
+        val draft = if (newMedicine) MedicationDraft() else this
+        val extractedName = brand.ifBlank { draft.name.ifBlank { extractedIngredient } }
         val extractedStrength = extraction.strength.text.trim()
         val extractedForm = extraction.form.text.trim()
         val extractedDose = extraction.dose.text.trim()
         val extractedNote = extraction.note.text.trim()
-        val validSuggested = extraction.suggestedTimes
-            .filter { it in 0 until MedicationRules.MINUTES_PER_DAY }
-            .distinct()
-            .sorted()
-        val applySuggestedTimes = validSuggested.isNotEmpty() && times.isEmpty()
+        val validSuggested = MedicationRules.validMinutes(extraction.suggestedTimes)
+        val applySuggestedTimes = validSuggested.isNotEmpty() && draft.times.isEmpty()
         val suggestedEndDate = extraction.durationDays
-            ?.takeIf { it in 1..365 && endDate.isBlank() }
-            ?.let { MedicationRules.addDays(today, it) }
+            ?.takeIf { it in 1..365 && draft.endDate.isBlank() }
+            ?.let { MedicationRules.addDays(today, (it - 1).coerceAtLeast(0)) }
             ?.takeIf { it.isNotBlank() }
         val applySuggestedEndDate = suggestedEndDate != null
-        return copy(
-            name = extractedName.ifBlank { name },
-            ingredient = extractedIngredient.ifBlank { ingredient },
-            strength = extractedStrength.ifBlank { strength },
-            form = extractedForm.ifBlank { form },
-            dose = extractedDose.ifBlank { dose },
-            note = extractedNote.ifBlank { note },
-            times = if (applySuggestedTimes) validSuggested else times,
-            suggestedTimesApplied = applySuggestedTimes || suggestedTimesApplied,
-            endDate = suggestedEndDate ?: endDate,
-            suggestedEndDateApplied = applySuggestedEndDate || suggestedEndDateApplied,
+        return draft.copy(
+            name = extractedName,
+            ingredient = extractedIngredient.ifBlank { draft.ingredient },
+            strength = extractedStrength.ifBlank { draft.strength },
+            form = extractedForm.ifBlank { draft.form },
+            dose = extractedDose.ifBlank { draft.dose },
+            note = extractedNote.ifBlank { draft.note },
+            times = if (applySuggestedTimes) validSuggested else draft.times,
+            suggestedTimesApplied = applySuggestedTimes || draft.suggestedTimesApplied,
+            endDate = suggestedEndDate ?: draft.endDate,
+            suggestedEndDateApplied = applySuggestedEndDate || draft.suggestedEndDateApplied,
         )
     }
 }

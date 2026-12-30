@@ -1,5 +1,6 @@
 package pt.upca.vendanzacare.repositories
 
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.coroutineScope
@@ -40,13 +41,20 @@ class CloudSyncCoordinator @Inject constructor(
     /** Starts live Firestore listeners for [userId] until cancelled. */
     suspend fun syncUser(userId: String) {
         if (userId == GUEST_UID || !cloud.enabled) return
+        // All three listeners share the same initial decision, regardless of which one responds first.
+        val previouslySynced = preferences.hasSyncedWithCloud(userId)
+        val synced = AtomicBoolean(previouslySynced)
+        fun markSynced() {
+            if (synced.compareAndSet(false, true)) preferences.markSyncedWithCloud(userId)
+        }
         coroutineScope {
             launch {
                 var firstSnapshot = true
                 cloud.observeMedications(userId)
                     .catch { /* keep local Room cache when offline */ }
                     .collect { remote ->
-                        medications.syncFromCloud(userId, remote, allowUploadWhenRemoteEmpty = firstSnapshot)
+                        medications.syncFromCloud(userId, remote, allowUploadWhenRemoteEmpty = firstSnapshot && !previouslySynced)
+                        markSynced()
                         firstSnapshot = false
                     }
             }
@@ -56,7 +64,8 @@ class CloudSyncCoordinator @Inject constructor(
                 cloud.observeDoses(userId, cutoff)
                     .catch { /* keep local Room cache when offline */ }
                     .collect { remote ->
-                        doses.syncFromCloud(userId, cutoff, remote, allowUploadWhenRemoteEmpty = firstSnapshot)
+                        doses.syncFromCloud(userId, cutoff, remote, allowUploadWhenRemoteEmpty = firstSnapshot && !previouslySynced)
+                        markSynced()
                         firstSnapshot = false
                     }
             }
@@ -65,7 +74,8 @@ class CloudSyncCoordinator @Inject constructor(
                 cloud.observeContacts(userId)
                     .catch { /* keep local Room cache when offline */ }
                     .collect { remote ->
-                        contacts.syncFromCloud(userId, remote, allowUploadWhenRemoteEmpty = firstSnapshot)
+                        contacts.syncFromCloud(userId, remote, allowUploadWhenRemoteEmpty = firstSnapshot && !previouslySynced)
+                        markSynced()
                         firstSnapshot = false
                     }
             }

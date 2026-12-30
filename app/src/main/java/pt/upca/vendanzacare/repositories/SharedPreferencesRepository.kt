@@ -46,7 +46,7 @@ class SharedPreferencesRepository(private val context: Context) : PreferencesRep
     }
 
     override fun cloudAiEnabled(userId: String): Boolean =
-        prefs(userId).getBoolean(CLOUD_AI_KEY, true)
+        prefs(userId).getBoolean(CLOUD_AI_KEY, super.cloudAiEnabled(userId))
 
     override fun saveCloudAiEnabled(userId: String, enabled: Boolean) {
         prefs(userId).edit().putBoolean(CLOUD_AI_KEY, enabled).apply()
@@ -63,9 +63,14 @@ class SharedPreferencesRepository(private val context: Context) : PreferencesRep
         prefs(userId).edit().remove(GUEST_IMPORTED_KEY).apply()
     }
 
-    override fun clearAll(userId: String) {
-        prefs(userId).edit().clear().commit()
+    override fun hasSyncedWithCloud(userId: String): Boolean =
+        prefs(userId).getBoolean(SYNCED_KEY, false)
+
+    override fun markSyncedWithCloud(userId: String) {
+        prefs(userId).edit().putBoolean(SYNCED_KEY, true).apply()
     }
+
+    override fun clearAll(userId: String): Boolean = prefs(userId).edit().clear().commit()
 
     private companion object {
         const val FILE_NAME = "vendanzacare_prefs"
@@ -76,5 +81,6 @@ class SharedPreferencesRepository(private val context: Context) : PreferencesRep
         const val QUESTIONS_KEY = "perguntas"
         const val CLOUD_AI_KEY = "ia_nuvem"
         const val GUEST_IMPORTED_KEY = "convidado_importado"
+        const val SYNCED_KEY = "synced_with_cloud"
     }
 }

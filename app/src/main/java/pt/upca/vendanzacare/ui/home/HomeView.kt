@@ -83,11 +83,16 @@ fun HomeViewContent(
     val missedDose = remember(activeMedications, now, takenDoses) {
         MedicationRules.missedDose(activeMedications, now, takenDoses)
     }
-    val next = remember(activeMedications, now, takenDoses) {
-        MedicationRules.nextDose(activeMedications, now, takenDoses)
+    val tomorrowIso = remember(day) { MedicationRules.addDays(day, 1) }
+    val next = remember(activeMedications, now, takenDoses, tomorrowIso) {
+        MedicationRules.nextDose(activeMedications, now, takenDoses, tomorrowIso = tomorrowIso)
     }
+    val elapsed = missedDose?.let { now - it.first }
     val remaining = next?.let { MedicationRules.minutesUntil(now, it.time) } ?: 0
     val triggerTime = when {
+        elapsed == 0 -> t.now
+        elapsed != null && elapsed < 60 -> t.minutesElapsed(elapsed)
+        elapsed != null -> t.hoursMinutesElapsed(elapsed / 60, elapsed % 60)
         next == null -> ""
         next.tomorrow -> t.tomorrow
         remaining == 0 -> t.now
@@ -99,24 +104,47 @@ fun HomeViewContent(
     val todayLabel = remember(day, t.locale) {
         MedicationRules.todayLabel(System.currentTimeMillis(), locale = t.locale)
     }
-    val nextMedications = remember(activeMedications, next, takenDoses) {
+    val nextMedications = remember(activeMedications, next, takenDoses, tomorrowIso) {
         if (next == null) {
             emptyList()
         } else {
             activeMedications.filter {
-                next.time in it.times &&
-                    (next.tomorrow || MedicationRules.doseKey(it.id, next.time) !in takenDoses)
+                next.time in it.times && if (next.tomorrow) {
+                    MedicationRules.isActive(it, tomorrowIso)
+                } else {
+                    MedicationRules.doseKey(it.id, next.time) !in takenDoses
+                }
             }
         }
     }
-    val listenText = remember(greeting, name, triggerTime, activeMedications, t) {
-        listOf(
-            greeting,
-            name,
-            triggerTime,
-            MedicationRules.listText(activeMedications, t.dailyDoses),
-            t.helpNowText,
-        ).joinToString(". ")
+    val cardTime = missedDose?.first ?: next?.time
+    val cardMedications = missedDose?.second ?: nextMedications
+    val invitation = when {
+        cardTime != null -> null
+        today.isNotEmpty() -> t.noUpcomingDoses to t.scheduleHelp
+        activeMedications.isNotEmpty() -> t.noTimes to t.timesHelp
+        medications.isNotEmpty() -> t.noActiveMedicationsTitle to t.noActiveMedicationsText
+        else -> t.noMedicationTitle to t.noMedicationText
+    }
+    val listenText = remember(greeting, name, cardTime, cardMedications, missedDose, triggerTime, invitation, activeMedications, t) {
+        buildList {
+            add(greeting)
+            if (name.isNotBlank()) add(name)
+            if (cardTime != null) {
+                add(if (missedDose != null) t.doseDue else t.nextDose)
+                add(MedicationRules.formatTime(cardTime))
+                add(triggerTime)
+                for (medication in cardMedications) {
+                    add(medication.name)
+                    if (medication.dose.isNotBlank()) add(medication.dose)
+                }
+            } else if (invitation != null) {
+                add(invitation.first)
+                add(invitation.second)
+            }
+            if (activeMedications.isNotEmpty()) add(MedicationRules.listText(activeMedications, t.dailyDoses))
+            add(t.helpNowText)
+        }.joinToString(". ")
     }
 
     LazyColumn(
@@ -178,41 +206,23 @@ fun HomeViewContent(
 
         item(key = "next-dose", contentType = "dose-card") {
             Box(Modifier.padding(start = PageMargin, end = PageMargin, top = 16.dp)) {
-                when {
-                    missedDose != null -> {
-                        val (time, list) = missedDose
-                        val elapsed = now - time
-                        DoseCard(
-                            medications = list,
-                            time = time,
-                            triggerTime = when {
-                                elapsed == 0 -> t.now
-                                elapsed < 60 -> t.minutesElapsed(elapsed)
-                                else -> t.hoursMinutesElapsed(elapsed / 60, elapsed % 60)
-                            },
-                            onOpenMedications = onOpenMedications,
-                            onTake = { onMarkDose(day, list.map { it.id }, time, true) },
-                        )
-                    }
-                    next != null -> DoseCard(
-                        medications = nextMedications,
-                        time = next.time,
+                if (cardTime != null) {
+                    DoseCard(
+                        medications = cardMedications,
+                        time = cardTime,
                         triggerTime = triggerTime,
                         onOpenMedications = onOpenMedications,
+                        onTake = if (missedDose == null) null else {
+                            { onMarkDose(day, cardMedications.map { it.id }, cardTime, true) }
+                        },
                     )
-                    activeMedications.isNotEmpty() -> InvitationCard(
-                        title = t.noTimes,
-                        text = t.timesHelp,
-                        button = t.viewMedications,
-                        icon = AppIcons.Clock,
-                        onClick = onOpenMedications,
-                    )
-                    else -> InvitationCard(
-                        title = t.noMedicationTitle,
-                        text = t.noMedicationText,
-                        button = t.addToList,
-                        icon = AppIcons.Pill,
-                        onClick = onAddMedication,
+                } else if (invitation != null) {
+                    InvitationCard(
+                        title = invitation.first,
+                        text = invitation.second,
+                        button = if (medications.isEmpty()) t.addToList else t.viewMedications,
+                        icon = if (activeMedications.isEmpty()) AppIcons.Pill else AppIcons.Clock,
+                        onClick = if (medications.isEmpty()) onAddMedication else onOpenMedications,
                     )
                 }
             }

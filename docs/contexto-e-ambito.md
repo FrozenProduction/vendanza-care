@@ -1,42 +1,72 @@
 # Contexto e âmbito do VendanzaCare
 
-O VendanzaCare enquadra-se na unidade curricular de Projeto Aplicado (PA) para responder à baixa literacia em saúde junto dos utentes e cuidadores da ULS de Barcelos/Esposende (ULSBE), definindo a complementaridade face à aplicação hospitalar existente e os limites clínicos e de privacidade adotados.
+O VendanzaCare destina-se aos utentes e cuidadores da ULS de Barcelos/Esposende (ULSBE). A equipa de Projeto Aplicado (PA) definiu com a ULSBE as necessidades a que a aplicação responde.
 
-## Enquadramento em saúde pública
+## Literacia em saúde e segurança do doente
 
-O desenho do projeto apoia-se em dois documentos de referência.
+No estudo de validação do HLS-EU-PT, 61% dos inquiridos em Portugal apresentaram literacia em saúde problemática ou inadequada. A média dos nove países foi de 49,2%. Na promoção da saúde, a proporção em Portugal atingiu 60,2%. Nos cuidados de saúde, apenas 44,2% dos inquiridos atingiram um nível suficiente ou excelente.
 
-No estudo de validação português do HLS-EU-PT, 61% dos inquiridos apresentam literacia em saúde problemática ou inadequada, contra 49,2% na média de nove países europeus. A promoção da saúde é a dimensão mais fraca (60,2% problemática ou inadequada) e apenas 44,2% atingem nível suficiente ou excelente nos cuidados de saúde. Os grupos mais expostos são os idosos, as pessoas com menor escolaridade e quem se encontra desempregado.
+As dificuldades foram mais frequentes entre pessoas mais velhas, com menor escolaridade ou em situação de desemprego. Em casa, compreender as instruções de uma receita pode ser tão importante como esclarecer dúvidas na consulta.
 
-No Plano de Ação Global para a Segurança do Doente 2021-2030 da OMS, estima-se que cerca de 1 em cada 10 doentes sofre um evento adverso em cuidados hospitalares nos países de rendimento alto. O quarto objetivo estratégico ("envolver e capacitar doentes e famílias") orienta diretamente o foco da aplicação na participação informada do utente.
+Nos países de rendimento elevado, um em cada dez doentes hospitalizados sofre um evento adverso, segundo estimativas da OMS. O quarto objetivo do plano mundial de segurança do doente prevê a participação dos doentes e das famílias. Em Portugal, o Plano Nacional para a Segurança dos Doentes inclui a comunicação segura e os cuidados no domicílio.
 
-Na prática clínica e em casa, a baixa literacia traduz-se em diagnósticos mal compreendidos, sinais de alarme desvalorizados e erros na toma da medicação.
+## Como o VendanzaCare complementa a aplicação MyHSMM
 
-## Complementaridade face à aplicação MyHSMM
+A aplicação MyHSMM permite consultar marcações de consultas, exames e cirurgias, cancelá-las ou pedir o reagendamento. Também permite pedir relatórios médicos e resultados de exames, consultar tempos de espera na urgência e localizar farmácias de serviço.
 
-A ULS de Barcelos/Esposende já disponibiliza a aplicação MyHSMM (desenvolvida pela SPMS) para a vertente administrativa e transacional: marcações de consultas e exames, taxas moderadoras, check-in, pedido de relatórios, tempos de espera na urgência e farmácias de serviço.
+O VendanzaCare ajuda o utente a compreender os cuidados, organizar a medicação e preparar a consulta. Funciona de forma autónoma, sem acesso ao processo clínico hospitalar.
 
-O VendanzaCare não substitui nem replica o MyHSMM. Funciona como uma camada complementar dedicada à literacia e à segurança do doente: explica cuidados em linguagem simples com áudio e vídeo legendado, ajuda a organizar a medicação diária e facilita a comunicação com médicos, enfermeiros e farmacêuticos.
+## Funções e limites clínicos
 
-## Âmbito funcional e limites clínicos
-
-| Área | Incluído na aplicação | Fora do âmbito (por segurança clínica) |
+| Área | O que o utente pode fazer | Limite |
 |---|---|---|
-| Literacia e prevenção | 12 guias de saúde (52 secções) com leitura TTS offline (PT/EN) e 12 vídeos ilustrados com 24 pistas de legendas WebVTT sincronizadas (PT/EN) | Diagnóstico clínico ou resposta automática a sintomas |
-| Medicação e adesão | Assistente em 3 passos (`1. Foto`, `2. Dados`, `3. Horas`, com gravação direta no passo 2 em modo de edição), leitura híbrida (IA na nuvem com guarda de oclusão e ML Kit offline), intervalos fixos (`6/6 h`, `8/8 h`, `12/12 h`, `24/24 h`), data limite opcional, lembretes, resumo de 7 dias e aviso de princípio ativo repetido | Alteração de posologia, prescrição ou recomendação para suspender medicamentos |
-| Preparação de consultas e urgência | Cartão de urgência com código QR offline ampliável, partilha de resumo, 17 perguntas (em 4 temas) com pesquisa local de respostas validadas e atalhos para 112, SNS 24 e Centro de Informação Antivenenos | Integração direta com o processo clínico eletrónico (SPMS) ou chat clínico em tempo real |
-| Verificação de compatibilidade | Alertas informativos de duplicação de princípio ativo, cuidados de horário e interações de maior risco entre classes farmacológicas (sem envio de dados pessoais, com fallback offline e aviso declarativo obrigatório para confirmar com o médico ou o farmacêutico) | Parecer médico ou farmacêutico vinculativo |
+| Educação para a saúde | Ler ou ouvir 12 guias com 52 secções em português e inglês. Ver 12 vídeos com 24 pistas de legendas. | A aplicação não interpreta sintomas nem faz diagnósticos. |
+| Medicação | Fotografar a embalagem, rever os dados, definir horários e registar tomas. Consultar uma estimativa da adesão nos últimos 7 dias. | A aplicação não prescreve medicamentos, não altera doses nem recomenda a suspensão do tratamento. |
+| Consulta | Escolher entre 17 perguntas, agrupadas em quatro temas, para discutir com um profissional de saúde. | Não há consulta clínica em tempo real. |
+| Urgência | Mostrar o cartão com código QR sem ligação à internet ou partilhar o resumo. Abrir o marcador para o 112, o SNS 24 ou o Centro de Informação Antivenenos. | Cabe ao utente confirmar a chamada. |
 
-Os conteúdos educativos e o dicionário de marcas comerciais carecem de validação clínica pela ULSBE antes de qualquer distribuição alargada a utentes.
+O motor de pesquisa local `QuestionMatcher` está implementado e testado. A aplicação inclui **0 respostas aprovadas pela ULSBE**. Enquanto aguarda essa validação, encaminha o utente para o médico, o farmacêutico ou o SNS 24.
 
-## Privacidade e proteção de dados (RGPD)
+### Leitura e compatibilidade da medicação
 
-A aplicação separa o uso estritamente local do uso com conta.
+O utente revê os campos da ficha antes de guardar o medicamento. A leitura local usa o ML Kit. Se o utente ativar a IA na nuvem, a aplicação pode enviar a fotografia escolhida para leitura. A imagem pode conter dados pessoais impressos numa etiqueta.
 
-Em modo convidado (`local_guest`), todas as funcionalidades de literacia, medicação, alarmes, cartão QR e leitura ML Kit correm sem internet e sem qualquer envio de dados para a nuvem.
+A verificação local procura princípios ativos repetidos. A análise de possíveis interações entre medicamentos exige ligação à internet e IA na nuvem ativa. O resultado é informativo. O diálogo `CompatibilityDialog` apresenta sempre um aviso clínico fixo, independentemente da resposta do modelo. O aviso recomenda a confirmação com um profissional de saúde antes de alterar a medicação.
 
-Com conta opcional, o registo exige consentimento explícito (Artigo 9.º do RGPD) para guardar e sincronizar o perfil, a lista de medicação (com miniaturas comprimidas das caixas), as tomas dos últimos 14 dias, os contactos e as definições no Cloud Firestore (região europeia `eur3`). Quem inicia a utilização em modo convidado pode depois importar de forma explícita a medicação, as fotografias, as tomas recentes, os contactos e as definições para a conta, sem apagar os dados guardados no modo convidado. Assim, o utente consegue recuperar a sua lista se trocar ou perder o telemóvel. As regras de acesso estão versionadas em [firestore.rules](firestore.rules).
+Para verificar a lista, `CompatibilitySanitizer` exclui os campos do perfil, as fotografias e as notas de texto livre. O pedido inclui o princípio ativo ou nome do medicamento, a dosagem, a forma farmacêutica e os horários. A aplicação não deteta dados pessoais que o utente escreva nesses campos editáveis.
 
-Ao abrigo do Artigo 17.º do RGPD, o utilizador autenticado pode escolher **Apagar todos os dados** (eliminando na nuvem e no telemóvel a medicação, as fotografias, as tomas, os contactos e as perguntas selecionadas, mantendo a conta e o perfil ativos) ou **Apagar conta permanentemente** (após reautenticação com a palavra-passe atual, eliminando o perfil, todos os dados sincronizados e locais e o acesso à conta). Em ambos os casos, os dados do modo convidado neste telemóvel permanecem intactos.
+A ULSBE terá de validar os conteúdos educativos e o dicionário de medicamentos antes da utilização clínica. Essa revisão inclui a narração do guia de preparação para cirurgia.
 
-Quando a leitura assistida por IA está ativa, a verificação de compatibilidade remove nome, data de nascimento, e-mail, fotografias e notas pessoais antes de enviar apenas os princípios ativos (ou nomes), dosagens, formas e horários.
+## Privacidade e proteção de dados
+
+### Modo convidado
+
+Por predefinição, o modo convidado (`local_guest`) funciona 100% no telemóvel, sem ligação à internet. Este modo cumpre o requisito de minimização de dados definido pela ULSBE para a primeira versão (v1). Dispensa a criação de conta e mantém os registos no dispositivo.
+
+A IA na nuvem começa desativada (`cloudAiEnabled = false`). O convidado pode ativá-la com um toque após ler o aviso de envio de dados. Essa escolha não ativa a sincronização com o Firestore.
+
+### Serviços opcionais e consentimento
+
+A sincronização com o Firebase e a IA na nuvem são extensões opcionais. Em produção, o utente terá de optar expressamente por cada serviço. O projeto exige consentimento explícito para o tratamento de dados de saúde. A base prevista é o [artigo 9.º, n.º 2, alínea a), do RGPD](https://eur-lex.europa.eu/eli/reg/2016/679/pt). Ambas as extensões requerem aprovação prévia da ULSBE e do seu encarregado de proteção de dados (DPO).
+
+No protótipo, a criação de conta exige consentimento explícito para a sincronização. Com conta, a IA na nuvem está ativa por predefinição e pode ser desligada nas definições. Antes da utilização em produção, a aplicação terá de pedir autorização separada para cada serviço.
+
+A conta permite recuperar os dados noutro telemóvel. O Firestore guarda o perfil, as definições, os contactos, a medicação com miniaturas e os registos de tomas. A aplicação limita a leitura das tomas aos últimos 14 dias. Os registos mais antigos não expiram automaticamente no servidor. As [regras de acesso](firestore.rules) restringem os dados de cada conta ao respetivo titular.
+
+O utente pode importar a medicação, as fotografias, as tomas recentes, os contactos e as definições do modo convidado. A importação preserva os originais no telemóvel.
+
+### Eliminação de dados
+
+A aplicação disponibiliza duas opções para exercer o direito ao apagamento previsto no artigo 17.º do RGPD.
+
+- **Apagar todos os dados** elimina medicação, fotografias, tomas, contactos e perguntas selecionadas da conta. Mantém o perfil e a sessão.
+- **Apagar conta permanentemente** requer a palavra-passe atual. Elimina também o perfil, as preferências e a conta de autenticação.
+
+Ambas as opções preservam os dados do modo convidado. A eliminação na nuvem decorre por lotes e exige ligação à internet. Uma interrupção pode deixar o processo incompleto. A [arquitetura da aplicação](../architecture.md) descreve os limites desta operação.
+
+## Referências
+
+1. [Estudo de validação do HLS-EU-PT em Portugal](https://www.sciencedirect.com/science/article/pii/S0870902516300311). *Revista Portuguesa de Saúde Pública*, 2016, 34(3), pp. 259-275.
+2. Organização Mundial da Saúde. [Global Patient Safety Action Plan 2021-2030](https://www.who.int/publications/i/item/9789240032705), 2021, objetivo estratégico 4.
+3. Ministério da Saúde. [Plano Nacional para a Segurança dos Doentes 2021-2026](https://diariodarepublica.pt/dr/detalhe/despacho/9390-2021-171891094). Despacho n.º 9390/2021, de 24 de setembro.
+4. ULS de Barcelos/Esposende. *Aplicação para dispositivos móveis «MyHSMM» disponível online*, 18 de fevereiro de 2021, p. 1.

@@ -98,7 +98,7 @@ class DefaultGuestDataImporter internal constructor(
         if (plan.shouldImportSettings) {
             val guestScale = normalizeTextScale(preferences.textScale(GUEST_UID))
             val guestLanguage = AppLanguages.normalize(preferences.language(GUEST_UID))
-            val guestCloudAi = preferences.cloudAiEnabled(GUEST_UID)
+            val cloudAiEnabled = preferences.cloudAiEnabled(targetUserId) && preferences.cloudAiEnabled(GUEST_UID)
             val mergedQuestions = (preferences.selectedQuestions(targetUserId) + preferences.selectedQuestions(GUEST_UID))
                 .sorted()
                 .take(MAX_SELECTED_QUESTIONS)
@@ -106,7 +106,7 @@ class DefaultGuestDataImporter internal constructor(
 
             preferences.saveTextScale(targetUserId, guestScale)
             preferences.saveLanguage(targetUserId, guestLanguage)
-            preferences.saveCloudAiEnabled(targetUserId, guestCloudAi)
+            preferences.saveCloudAiEnabled(targetUserId, cloudAiEnabled)
             preferences.saveSelectedQuestions(targetUserId, mergedQuestions)
 
             sync.pushPreferences(
@@ -114,7 +114,7 @@ class DefaultGuestDataImporter internal constructor(
                 mapOf(
                     FirestoreSchema.FIELD_TEXT_SCALE to guestScale.toDouble(),
                     FirestoreSchema.FIELD_LANGUAGE to guestLanguage,
-                    FirestoreSchema.FIELD_CLOUD_AI_ENABLED to guestCloudAi,
+                    FirestoreSchema.FIELD_CLOUD_AI_ENABLED to cloudAiEnabled,
                     FirestoreSchema.FIELD_SELECTED_QUESTIONS to mergedQuestions.sorted(),
                 ),
             )
@@ -136,8 +136,9 @@ class DefaultGuestDataImporter internal constructor(
         val guestMeds = medications.list(GUEST_UID)
         val targetMeds = medications.list(targetUserId)
 
-        val targetMedIds = targetMeds.map { it.id }.toMutableSet()
-        val targetMedIdBySignature = mutableMapOf<Pair<String, String>, String>()
+        val targetById = targetMeds.associateBy { it.id }
+        val targetMedIds = targetById.keys.toMutableSet()
+        val targetMedIdBySignature = mutableMapOf<MedicationSignature, String>()
         for (med in targetMeds) {
             targetMedIdBySignature.putIfAbsent(medicationSignature(med), med.id)
         }
@@ -148,15 +149,10 @@ class DefaultGuestDataImporter internal constructor(
 
         for (guestMed in guestMeds) {
             val signature = medicationSignature(guestMed)
-            val existingById = guestMed.id.takeIf { it in targetMedIds }
-            val existingBySignature = targetMedIdBySignature[signature]
-            if (existingById != null) {
-                guestToTargetMedId[guestMed.id] = existingById
-                skippedMedications++
-                continue
-            }
-            if (existingBySignature != null) {
-                guestToTargetMedId[guestMed.id] = existingBySignature
+            val existing = targetById[guestMed.id]?.takeIf { medicationSignature(it) == signature }?.id
+                ?: targetMedIdBySignature[signature]
+            if (existing != null) {
+                guestToTargetMedId[guestMed.id] = existing
                 skippedMedications++
                 continue
             }
@@ -181,9 +177,7 @@ class DefaultGuestDataImporter internal constructor(
             val existingForDay = targetDoses[day].orEmpty()
             for (rawKey in keys) {
                 val (guestMedId, minute) = parseDoseKey(rawKey) ?: continue
-                val targetMedId = guestToTargetMedId[guestMedId]
-                    ?: guestMedId.takeIf { it in targetMedIds }
-                    ?: continue
+                val targetMedId = guestToTargetMedId[guestMedId] ?: continue
                 val mappedKey = MedicationRules.doseKey(targetMedId, minute)
                 if (mappedKey !in existingForDay) {
                     pendingDosesByDay.getOrPut(day) { linkedSetOf() } += mappedKey
@@ -222,8 +216,19 @@ class DefaultGuestDataImporter internal constructor(
         )
     }
 
-    private fun medicationSignature(med: Medication): Pair<String, String> =
-        MedicationRules.normalize(med.name).trim() to MedicationRules.normalize(med.strength).trim()
+    private data class MedicationSignature(
+        val name: String,
+        val strength: String,
+        val dose: String,
+        val times: List<Int>,
+    )
+
+    private fun medicationSignature(med: Medication) = MedicationSignature(
+        MedicationRules.normalize(med.name).trim(),
+        MedicationRules.normalize(med.strength).trim(),
+        MedicationRules.normalize(med.dose).trim(),
+        med.times.sorted(),
+    )
 
     private fun contactSignature(contact: Contact): Pair<String, String> =
         MedicationRules.normalize(contact.name).trim() to MedicationRules.dialableNumber(contact.number)
@@ -232,6 +237,7 @@ class DefaultGuestDataImporter internal constructor(
         val separator = key.lastIndexOf('@')
         if (separator <= 0) return null
         val minute = key.substring(separator + 1).toIntOrNull() ?: return null
+        if (minute !in 0 until MedicationRules.MINUTES_PER_DAY) return null
         return key.substring(0, separator) to minute
     }
 

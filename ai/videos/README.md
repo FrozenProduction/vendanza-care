@@ -1,51 +1,58 @@
 # Vídeos educativos dos guias de saúde
 
-O script [generate_guide_video.py](generate_guide_video.py) integra a componente de Inteligência Artificial (IA) do VendanzaCare e produz os vídeos educativos dos 12 guias de saúde incluídos na aplicação Android. Lê apenas os textos públicos de [conteudo.json](../../app/src/main/assets/conteudo.json), sem aceder a dados de utilizadores.
+Uma cópia limpa do repositório permite compilar a aplicação e reproduzir os **12 vídeos MP4 e as 24 pistas WebVTT**. Os vídeos ocupam 23,31 MiB e funcionam sem internet. A reprodução dispensa as ilustrações originais e as ferramentas de geração.
 
-A narração em português europeu usa `edge-tts` com a voz `pt-PT-RaquelNeural` (velocidade `-15%`). O áudio de cada frase é normalizado e concatenado em WAV PCM mono a 24 kHz para manter os timestamps das legendas WebVTT alinhados sem deriva temporal.
+## Reprodução e legendas no Android
 
-## Pipeline visual
+O [AssetsContentParser](../../app/src/main/java/pt/upca/vendanzacare/services/local/AssetsContentParser.kt) procura primeiro um vídeo em `files/guias/`. Na ausência desse ficheiro, usa o recurso `R.raw.guia_<id>` indicado em `BUNDLED_VIDEOS`. As referências diretas permitem ao R8 conservar os 12 vídeos na versão de distribuição.
 
-Para cada guia, o gerador procura recursos visuais em `ai/videos/illustrations/` (pasta ignorada no Git):
+O [GuideVideoPlayer](../../app/src/main/java/pt/upca/vendanzacare/ui/guides/detail/GuideVideoPlayer.kt) usa o `VideoView` do Android e controlos em Jetpack Compose. Ao iniciar o vídeo, interrompe a leitura em voz alta. O utente pode pausar, retomar, repetir, avançar ou recuar 10 segundos e deslocar a barra de progresso (`Slider`).
 
-- Se existirem três clips animados (`<id>_1..3` em `.mp4`, `.mov` ou `.webm`), o script remove o áudio original dos clips e sincroniza-os com a narração em português.
-- Caso contrário, utiliza as três ilustrações 16:9 (`<id>_1..3` em `.jpeg`, `.jpg`, `.png` ou `.webp`), compondo 5 a 6 planos por guia com movimentos de câmara Ken Burns (`854x480`, 20 fps), transições suaves, faixa de abertura animada e etiqueta de capítulo no canto superior esquerdo.
-- Se não existirem ilustrações para um guia, recorre a cartões de texto com a fonte Atkinson Hyperlegible Next (`960x540`).
+A narração é em português europeu. Cada vídeo tem duas pistas de legendas separadas, em `app/src/main/assets/subtitles/pt/` e `app/src/main/assets/subtitles/en/`. Os blocos das duas pistas começam e terminam nos mesmos instantes. Em inglês, a aplicação mantém a narração original e apresenta as legendas em inglês.
 
-Um ajuste automático de compressão (CRF `32`, `34` ou `36`) mantém cada ficheiro abaixo de 2,2 MiB. Os 12 vídeos incluídos em `app/src/main/res/raw/guia_<id>.mp4` ocupam 23,31 MiB no total e funcionam completamente offline.
+As legendas surgem sob o vídeo, numa área de alto contraste com texto ampliável até 200%.
 
-## Gerar ou atualizar vídeos
+## Produção dos vídeos
 
-Instale Python 3.10+ e confirme que `ffmpeg` e `ffprobe` (com `libx264`) estão no `PATH`. A partir da raiz do repositório:
+O programa [generate_guide_video.py](generate_guide_video.py) integra a componente de Inteligência Artificial (IA). Usa os textos públicos de [conteudo.json](../../app/src/main/assets/conteudo.json), sem consultar dados dos utentes. Para gerar a narração, usa `edge-tts` com a voz `pt-PT-RaquelNeural` e velocidade `-15%`. O gerador junta as frases em WAV PCM mono a 24 kHz. Assim, mantém a narração alinhada com as marcas temporais das legendas.
+
+### Imagens e segmentos de vídeo
+
+O gerador procura recursos para uma a três cenas por guia em `ai/videos/illustrations/`. Aceita os nomes `<id>_1`, `<id>_2` e `<id>_3` ou um único ficheiro com o nome `<id>`.
+
+- Para cada cena, procura primeiro segmentos de vídeo (`.mp4`, `.mov` ou `.webm`). Remove o som original para preservar a narração.
+- Também aceita ilustrações (`.jpeg`, `.jpg`, `.png` ou `.webp`). Se faltarem cenas, reutiliza o último recurso disponível.
+- Ao gerar uma nova narração sem imagens, recorre a cartões de texto com a letra Atkinson Hyperlegible Next.
+
+O gerador procura limitar cada vídeo em movimento a **2,2 MiB**. Para isso, experimenta os valores de compressão CRF `32`, `34` e `36`. O teste na JVM admite até **2,4 MiB** por ficheiro.
+
+### Gerar uma nova narração
+
+Use Python 3.10 ou superior, `ffmpeg` com `libx264` e `ffprobe`. Confirme que ambos os programas estão no `PATH`. Execute os comandos na raiz do repositório.
 
 ```sh
 python -m pip install -r ai/videos/requirements.txt
 python ai/videos/generate_guide_video.py identificacao --bundle-android
 ```
 
-Opções disponíveis:
+- `--all` processa os 12 guias.
+- `--bundle-android` copia o vídeo para `app/src/main/res/raw/guia_<id>.mp4` e as legendas portuguesas para `app/src/main/assets/subtitles/pt/<id>.vtt`. No nome do MP4, substitui os hífenes por sublinhados, como em `guia_uso_seguro.mp4`.
+- `--motion auto|kenburns|stillimage` permite escolher o modo visual. O modo `kenburns` aplica movimento a 854 × 480 e 20 fotogramas por segundo. O modo `stillimage` usa imagens estáticas a 960 × 540 e 12 fotogramas por segundo.
 
-- `--all`: processa os 12 guias de uma vez.
-- `--bundle-android`: copia o MP4 final para `app/src/main/res/raw/guia_<id>.mp4` (substituindo `-` por `_`, como em `guia_uso_seguro.mp4`) e as legendas portuguesas para `app/src/main/assets/subtitles/pt/<id>.vtt`.
-- `--motion auto|kenburns|stillimage`: seleciona o modo visual (`kenburns` para movimento contínuo a `854x480` e 20 fps; `stillimage` para fotogramas estáticos a `960x540` e 12 fps com transições).
-- `--reuse-audio`: reutiliza o áudio narrado já presente em `res/raw/` e preserva os timestamps exatos das legendas `.vtt` em português e inglês ao recodificar o vídeo.
+### Reutilizar a narração original
+
+**Para voltar a gerar os vídeos ilustrados com `--reuse-audio`, são necessárias as ilustrações originais.** Esses recursos são privados e estão excluídos do Git. Sem os recursos visuais de um guia, esta opção termina com erro.
 
 ```sh
 python ai/videos/generate_guide_video.py --all --motion kenburns --reuse-audio --bundle-android
 ```
 
-## Legendas sincronizadas em português e inglês
-
-As legendas não são gravadas sobre a imagem. Ficam em ficheiros WebVTT separados em `app/src/main/assets/subtitles/pt/` (12 ficheiros) e `app/src/main/assets/subtitles/en/` (12 ficheiros), com o mesmo número de blocos e os mesmos tempos de início e fim. Em modo inglês, a aplicação mantém a narração em português e mostra as legendas em inglês com a indicação "Portuguese narration · English subtitles".
-
-## Reprodução no Android
-
-O [AssetsContentParser](../../app/src/main/java/pt/upca/vendanzacare/services/local/AssetsContentParser.kt) verifica primeiro se existe um ficheiro externo em `files/guias/` e, caso não exista, resolve automaticamente o recurso local através do mapa estático `BUNDLED_VIDEOS` (`R.raw.guia_<id>`), garantindo que o R8 mantém os 12 vídeos nas compilações de lançamento.
-
-O [GuideVideoPlayer](../../app/src/main/java/pt/upca/vendanzacare/ui/guides/detail/GuideVideoPlayer.kt) usa o `VideoView` nativo do Android com controlos em Jetpack Compose: barra de progresso interativa (`Slider`), saltos de `-10 s` e `+10 s`, botões Pausa/Retomar e Repetir, paragem automática da leitura TTS ao iniciar o vídeo e caixa de legendas de alto contraste abaixo do vídeo, ajustável até 200% de tamanho de texto.
+O gerador recupera a narração do MP4 e lê as marcas temporais das legendas portuguesas. A contagem dos blocos tem de corresponder ao texto do guia. Neste modo, `--bundle-android` substitui o MP4 e mantém as duas pistas WebVTT existentes.
 
 ## Testes
 
-O comando `python -m unittest discover -s ai` inclui [test_video.py](../test_video.py), que valida a geração de MP4 (`h264`) e a coerência dos tempos WebVTT e SRT com áudio de teste local. Do lado Android, [ContentAssetsTest.kt](../../app/src/test/java/pt/upca/vendanzacare/ContentAssetsTest.kt) verifica que os 12 vídeos cumprem o limite de tamanho e que todas as 24 pistas de legendas PT e EN mantêm paridade exata de blocos e timestamps.
+O comando `python -m unittest discover -s ai` inclui o [test_video.py](../test_video.py). Com áudio de teste local, verifica a codificação H.264 e as marcas temporais das legendas WebVTT e SRT.
 
-Consulte [ai/README.md](../README.md) para a visão geral da componente de IA.
+Na JVM, o [ContentAssetsTest.kt](../../app/src/test/java/pt/upca/vendanzacare/ContentAssetsTest.kt) verifica o tamanho dos 12 vídeos e compara as 24 pistas de legendas. Cada par deve ter o mesmo número de blocos e marcas temporais idênticas.
+
+Consulte também a [documentação da componente de IA](../README.md).

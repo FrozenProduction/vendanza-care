@@ -20,6 +20,25 @@ class EmergencyCardFormatterTest {
     private val today = "2026-12-25"
 
     @Test
+    fun longIdentityAndContactLeaveSpaceForActiveMedication() {
+        val card = EmergencyCardFormatter.buildCardData(
+            listOf(Medication("m", "Brufen", times = listOf(540))),
+            listOf(Contact("c", "C".repeat(950), "123456789")), "A".repeat(950), "", today,
+        )
+        val qr = EmergencyCardFormatter.formatQrPayload(card)
+        assertTrue(qr.length <= 900)
+        assertTrue(qr.contains("Brufen | 09:00"))
+        assertTrue(qr.contains("123456789"))
+        for (prefix in listOf("Patient: ", "Contact: ")) {
+            assertTrue(qr.lines().single { it.startsWith(prefix) }.removePrefix(prefix).length <= 60)
+        }
+        assertTrue(EmergencyCardFormatter.formatShareText(card).contains("C".repeat(950)))
+        val withBirthDate = EmergencyCardFormatter.formatQrPayload(card.copy(dateOfBirth = "1970-01-02"))
+        assertTrue(withBirthDate.contains("(02/01/1970)"))
+        assertTrue(withBirthDate.lines().single { it.startsWith("Patient: ") }.removePrefix("Patient: ").length <= 60)
+    }
+
+    @Test
     fun separatesActiveRecentlyFinishedAndOlderMedications() {
         val meds = listOf(
             Medication(

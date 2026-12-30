@@ -1,42 +1,74 @@
 # Inteligência Artificial no VendanzaCare
 
-A componente de Inteligência Artificial (IA) do VendanzaCare reúne a leitura híbrida de embalagens e guias de tratamento, o dicionário INFARMED de marcas portuguesas, a verificação de compatibilidade da medicação sem envio de dados pessoais, a correspondência local de perguntas validadas, os utilitários de avaliação técnica em `ai/` e o pipeline de vídeos educativos em [ai/videos/](videos/README.md).
+A componente de Inteligência Artificial (IA) permite ler embalagens e guias de tratamento. Inclui ainda a verificação da medicação e a pesquisa local de perguntas. A pasta `ai/` inclui os programas de avaliação, conversão do dicionário e [produção dos vídeos educativos](videos/README.md).
 
-## Arquitetura híbrida na aplicação Android
+## Leitura de embalagens e guias de tratamento
 
-A leitura de embalagens e guias de tratamento funciona em dois níveis, coordenados por [OcrReaderViewModel](../app/src/main/java/pt/upca/vendanzacare/ui/medication/detail/OcrReaderViewModel.kt):
+O [OcrReaderViewModel](../app/src/main/java/pt/upca/vendanzacare/ui/medication/detail/OcrReaderViewModel.kt) coordena o reconhecimento ótico de caracteres (OCR) e a extração dos campos da ficha. Por predefinição, o modo convidado funciona 100% no telemóvel e sem internet (`cloudAiEnabled = false`). Após ler o aviso, o convidado pode ativar a IA na nuvem com um toque. No protótipo, a opção está ativa por predefinição nas contas autenticadas.
 
-1. Leitura assistida na nuvem ([FirebaseGeminiBoxReader](../app/src/main/java/pt/upca/vendanzacare/services/ocr/FirebaseGeminiBoxReader.kt)): quando a opção está ativa nas Definições e existe ligação à internet, a imagem da caixa ou etiqueta de farmácia é enviada através do Firebase AI Logic (`firebase-ai`, modelo `gemini-3.5-flash-lite`, temperatura `0`, limite de 12 segundos e esquema JSON fechado). O modelo devolve apenas texto visivelmente impresso (marca, princípio ativo, dosagem, forma, dose, horários sugeridos, duração em dias e nota), nunca inventa posologias e aplica uma guarda de oclusão: se uma etiqueta de farmácia, dedo, sombra ou recorte tapar o princípio ativo, devolve esse campo vazio sem inferir a substância a partir da marca comercial. O pós-processamento em Kotlin rejeita nomes isolados de laboratórios genéricos (`MedicationRules.sanitizeGenericBrand`) e normaliza marcas impressas em minúsculas (`MedicationRules.formatBrandCasing`). Nenhuma chave de API fica guardada no código ou no APK.
-2. Fallback automático offline ([MlKitBoxOcrReader](../app/src/main/java/pt/upca/vendanzacare/services/ocr/MlKitBoxOcrReader.kt) + [MedicationExtractor](../app/src/main/java/pt/upca/vendanzacare/domain/MedicationExtractor.kt)): sem ligação à rede, com a leitura na nuvem desligada ou perante erro ou timeout, a aplicação corre o reconhecedor latino do ML Kit incluído no APK e aplica o extrator em Kotlin. O extrator normaliza acentos, identifica marcas e princípios ativos com distância de Levenshtein (limiar `0,75`), reconhece genéricos portugueses (filtrando laboratórios isolados como Zentiva ou Generis com `MedicationRules.sanitizeGenericBrand`), lê dosagens simples ou compostas (`mg`, `mcg`, `ml`, `UI`, `g`), formas farmacêuticas, horários impressos e duração do tratamento, ignorando expressões `em SOS` para não criar alarmes diários indevidos.
+### Leitura local
 
-Os campos lidos nunca substituem o que o utilizador já escreveu manualmente quando uma leitura nova devolve vazio, e a ficha só é gravada após revisão no assistente de três passos (`1. Foto`, `2. Dados` e `3. Horas`).
+O [MlKitBoxOcrReader](../app/src/main/java/pt/upca/vendanzacare/services/ocr/MlKitBoxOcrReader.kt) usa o reconhecedor de texto latino do ML Kit incluído no APK. A aplicação recorre a este leitor quando não há rede ou a IA na nuvem está desativada. Também tenta a leitura local se o serviço falhar, exceder o tempo limite ou não identificar o medicamento.
 
-### Verificação de compatibilidade sem dados pessoais
+O [MedicationExtractor](../app/src/main/java/pt/upca/vendanzacare/domain/MedicationExtractor.kt) normaliza acentos e compara o texto com o dicionário local. Usa a distância de Levenshtein com um limiar de semelhança de 0,75. A partir da marca, pode sugerir o princípio ativo, mesmo quando este não é legível na embalagem.
 
-Quando existem dois ou mais medicamentos ativos na lista, o utilizador pode iniciar uma verificação de compatibilidade e horários. O [CompatibilitySanitizer](../app/src/main/java/pt/upca/vendanzacare/domain/CompatibilitySanitizer.kt) remove todos os dados pessoais (nome, data de nascimento, e-mail, fotografias e notas livres) e envia ao [FirebaseCompatibilityChecker](../app/src/main/java/pt/upca/vendanzacare/services/ocr/FirebaseCompatibilityChecker.kt) apenas os princípios ativos (ou nomes dos medicamentos), dosagens, formas e horários.
+O extrator reconhece formas farmacêuticas, dosagens simples ou compostas (`mg`, `mcg`, `ml`, `UI`, `g`) e a duração indicada. Para interpretar as instruções de toma, aplica as seguintes regras.
 
-Além de princípios ativos repetidos e cuidados de horário, a verificação na nuvem (`gemini-3.5-flash-lite`) assinala interações bem estabelecidas de alto risco entre classes farmacológicas, como anticoagulantes orais em conjunto com ISRS ou AINE. Cada nota mantém linguagem não diagnóstica e termina com um aviso declarativo para confirmar com o médico ou o farmacêutico, sem colocar perguntas abertas ao utilizador no diálogo informativo. Sem rede ou com a leitura na nuvem desligada, a aplicação recorre localmente a `MedicationRules.findOverlaps`, que compara princípios ativos e nomes normalizados.
+- Trata cada fração como uma unidade. Reconhece `1/2` e nunca interpreta o `4` de `1/4` como quatro comprimidos. Deixa a dose em branco perante frações não reconhecidas ou intervalos ambíguos.
+- Filtra instruções negativas ao extrair notas e horários por refeição. «Não tomar em jejum» não gera uma indicação de jejum nem um alarme matinal.
+- Dá prioridade às horas impressas. Em `12/12h às 09h e 21h`, sugere as 09:00 e as 21:00. Se o número de horas distintas não corresponder ao intervalo, não sugere horários.
+- Normaliza `S.O.S.` e `S. O. S.`. As indicações de toma em SOS ou «se necessário» não geram alarmes diários.
+- Ignora horas isoladas sem instrução de toma, como a hora de impressão em `Impresso 14:30`.
 
-### Correspondência local de perguntas validadas
+### Leitura na nuvem
 
-O [QuestionMatcher](../app/src/main/java/pt/upca/vendanzacare/domain/QuestionMatcher.kt) compara a pergunta escrita pelo utilizador com a base local de perguntas validadas em português e inglês através de similaridade de Jaccard sobre palavras normalizadas (limiar `0,85`, mínimo de 2 palavras e validação estrita de qualificadores e números). Só apresenta resposta quando existe uma única correspondência validada pela ULSBE acima do limiar; caso contrário, encaminha para o médico, farmacêutico ou SNS 24.
+A leitura na nuvem requer a opção ativa, ligação à internet e Firebase configurado. O [FirebaseGeminiBoxReader](../app/src/main/java/pt/upca/vendanzacare/services/ocr/FirebaseGeminiBoxReader.kt) envia a fotografia escolhida para o Firebase AI Logic. A imagem pode incluir dados pessoais visíveis na etiqueta.
 
-## Dicionário português de medicamentos (INFARMED)
+O leitor usa `firebase-ai` com o modelo `gemini-3.5-flash-lite`, temperatura `0` e um limite de 12 segundos. O esquema JSON prevê marca, princípio ativo, dosagem, forma, dose, horários, duração e nota. As instruções pedem ao modelo que transcreva apenas texto legível, sem deduzir a posologia. Se uma etiqueta, sombra, dedo ou recorte ocultar o princípio ativo, o modelo deve deixar o campo vazio. A marca, por si só, não basta para preencher esse campo na leitura visual.
 
-O ficheiro [medicamentos_pt.json](../app/src/main/assets/medicamentos_pt.json) reúne 76 marcas comerciais portuguesas usadas no protótipo para mapear marcas para princípios ativos (DCI). Para atualizar o dicionário a partir de uma exportação oficial do INFARMED (Infomed), o script [build_infomed_dict.py](build_infomed_dict.py) aceita ficheiros CSV UTF-8 ou XLSX:
+O código Kotlin rejeita nomes isolados de laboratórios (`MedicationRules.sanitizeGenericBrand`) e uniformiza as maiúsculas das marcas (`MedicationRules.formatBrandCasing`). Uma leitura vazia preserva os campos já preenchidos. O utente revê os dados antes de guardar a ficha.
+
+O código-fonte público não contém nenhuma chave da API Gemini. O Git ignora `app/google-services.json`. O Gradle só incorpora a configuração do cliente Firebase durante a compilação local, se o ficheiro existir.
+
+## Verificação de compatibilidade
+
+Com pelo menos dois medicamentos ativos, o utente pode pedir uma verificação da lista. O [CompatibilitySanitizer](../app/src/main/java/pt/upca/vendanzacare/domain/CompatibilitySanitizer.kt) exclui os campos do perfil, as fotografias e as notas de texto livre. O pedido inclui o princípio ativo ou nome do medicamento, a dosagem, a forma farmacêutica e os horários. O filtro não procura dados pessoais introduzidos nos campos editáveis da medicação.
+
+- **No telemóvel**, `MedicationRules.findOverlaps` compara nomes e princípios ativos normalizados para detetar possíveis duplicações. Se não encontrar duplicações, a aplicação esclarece que **a pesquisa de interações exige internet e IA na nuvem ativa**.
+- **Na nuvem**, o [FirebaseCompatibilityChecker](../app/src/main/java/pt/upca/vendanzacare/services/ocr/FirebaseCompatibilityChecker.kt) procura também possíveis interações de maior risco e cuidados a ter com os horários. A aplicação acrescenta os avisos locais de duplicação que faltem na resposta.
+
+O [CompatibilityDialog](../app/src/main/java/pt/upca/vendanzacare/ui/medication/CompatibilityDialog.kt) apresenta sempre um aviso clínico fixo junto do resultado, mesmo sem alertas. A interface define o texto do aviso, independentemente da resposta do modelo. Recomenda que o utente confirme qualquer alteração com o médico ou o farmacêutico.
+
+## Pesquisa local de perguntas
+
+O [QuestionMatcher](../app/src/main/java/pt/upca/vendanzacare/domain/QuestionMatcher.kt) está implementado e testado. A aplicação inclui 17 perguntas para levar à consulta e **0 respostas aprovadas pela ULSBE**. Por isso, a pesquisa encaminha o utente para o médico, o farmacêutico ou o SNS 24.
+
+O motor compara palavras normalizadas em português e inglês com o índice de Jaccard. Exige pelo menos duas palavras distintas e verifica os números e qualificadores, incluindo negações. Só devolve uma resposta se houver uma única correspondência validada pela ULSBE com semelhança igual ou superior a 0,85.
+
+## Dicionário de medicamentos
+
+O ficheiro [medicamentos_pt.json](../app/src/main/assets/medicamentos_pt.json) contém 76 associações entre marcas e denominações comuns internacionais (DCI). A equipa selecionou estas associações para demonstrar o protótipo. A ULSBE ainda terá de as validar.
+
+O programa [build_infomed_dict.py](build_infomed_dict.py) permite reconstruir o dicionário a partir de uma exportação oficial da base Infomed do INFARMED. Aceita CSV em UTF-8 e folhas de cálculo `.xlsx`. Apenas a leitura de `.xlsx` requer a dependência opcional `openpyxl`.
 
 ```sh
 python ai/build_infomed_dict.py exportacao.csv
 python ai/build_infomed_dict.py exportacao.xlsx --brand-column Nome --substance-column DCI --output revisao.json
 ```
 
-O conversor normaliza cabeçalhos, agrupa duplicados e descarta nomes ambíguos associados a composições diferentes. Antes de qualquer utilização clínica com doentes, o mapeamento de marcas tem de ser validado pela ULSBE.
+O conversor uniformiza os cabeçalhos, reúne duplicados e exclui marcas associadas a composições diferentes. Sem `--output`, substitui o dicionário da aplicação. Para validação pela ULSBE, use um ficheiro separado, como `revisao.json`.
 
-## Avaliação reproduzível
+## Avaliação
 
-### 1. Extrator offline (JVM + Python)
+> **Os resultados de 10/10 e 15/15 não medem a precisão do OCR em caixas físicas de medicamentos.**
+> O `eval_ocr.py` avalia textos sintéticos controlados. O `DualEngineAiBenchmarkTest` usa imagens de rótulos sintéticos geradas pelo próprio teste.
+> Estes ensaios não reproduzem as variações de iluminação, os reflexos, as embalagens curvas ou as etiquetas vincadas.
 
-A partir da raiz do repositório (no Windows PowerShell, use `.\gradlew.bat` em vez de `./gradlew`):
+A equipa fez uma pequena verificação qualitativa com caixas reais. A avaliação quantitativa com embalagens físicas, em diferentes condições de captura, fica para trabalho futuro com a ULSBE.
+
+### Extração de texto na JVM e avaliação em Python
+
+Execute os comandos na raiz do repositório. No Windows PowerShell, use `.\gradlew.bat` em vez de `./gradlew`.
 
 ```sh
 ./gradlew testDebugUnitTest
@@ -44,29 +76,27 @@ python -m unittest discover -s ai
 python ai/eval_ocr.py --check-targets
 ```
 
-O conjunto de testes Python em `ai/` executa 8 testes distribuídos por [test_ia.py](test_ia.py) (validação das métricas do avaliador OCR e conversão CSV/XLSX do dicionário INFARMED) e [test_video.py](test_video.py) (codificação MP4 e coerência temporal de legendas WebVTT/SRT).
+O [MedicationExtractorTest.kt](../app/src/test/java/pt/upca/vendanzacare/MedicationExtractorTest.kt) processa os dez textos de [data/sample_eval.json](data/sample_eval.json) e grava as previsões em `app/build/reports/ocr/predictions.json`. Este ensaio começa com texto já transcrito, sem usar a câmara nem o ML Kit.
 
-Do lado Android, [MedicationExtractorTest.kt](../app/src/test/java/pt/upca/vendanzacare/MedicationExtractorTest.kt) corre o extrator sobre os 10 casos sintéticos de [data/sample_eval.json](data/sample_eval.json) e grava `app/build/reports/ocr/predictions.json`. O script [eval_ocr.py](eval_ocr.py) verifica todas as metas globais e por tipo (`caixa` e `guia`) e termina com código de erro se alguma meta falhar:
+O [eval_ocr.py](eval_ocr.py) compara a marca, o princípio ativo, a dosagem e a forma farmacêutica com os valores esperados. A opção `--check-targets` verifica as metas globais e de cada categoria (`caixa` e `guia`). Se alguma meta falhar, o programa termina com um código de erro.
 
-| Métrica | Meta | Resultado atual (10 casos) |
+| Métrica | Meta | Resultado global |
 |---|---|---|
-| Exact Match (4 campos base) | Registo por tipo | 100% (10/10) |
-| Acerto do princípio ativo | >= 90% | 100% |
-| Acerto da dosagem impressa | >= 85% | 100% |
-| Taxa de falsos positivos | <= 3% | 0,0% |
-| Taxa de valores errados | <= 3% | 0,0% |
+| Correspondência exata dos quatro campos | Sem limiar mínimo | 100% (10/10) |
+| Acerto do princípio ativo | ≥ 90% | 100% |
+| Acerto da dosagem impressa | ≥ 85% | 100% |
+| Falsos positivos em campos que deviam ficar vazios | ≤ 3% | 0,0% |
+| Valores errados no total de campos | ≤ 3% | 0,0% |
 
-### 2. Benchmark comparativo em dispositivo físico (15 casos)
+Dos oito testes Python, sete verificam as métricas e a conversão do dicionário em [test_ia.py](test_ia.py). O oitavo, em [test_video.py](test_video.py), verifica a codificação MP4 e as marcas temporais das legendas WebVTT e SRT. O teste de vídeo requer Pillow, `ffmpeg` e `ffprobe`.
 
-O teste instrumentado [DualEngineAiBenchmarkTest.kt](../app/src/androidTest/java/pt/upca/vendanzacare/DualEngineAiBenchmarkTest.kt) compara lado a lado o leitor na nuvem (`gemini-3.5-flash-lite`) e o leitor offline (ML Kit + `MedicationExtractor`) em 15 cenários sintéticos realistas em português:
+### Ensaio experimental em dispositivo
 
-- 6 genéricos `MG` (incluindo a associação `875 mg + 125 mg`);
-- 4 marcas comerciais sem etiqueta (incluindo dosagem em `50 microgramas` / `50 mcg`);
-- 2 marcas comerciais com etiqueta de farmácia (`12/12h` durante 10 dias e `8 em 8 horas` durante 7 dias);
-- 1 guia de tratamento (`em jejum`, 14 dias);
-- 1 caso `em SOS` (abstenção de alarmes);
-- 1 imagem sem medicamento (abstenção total).
+O [DualEngineAiBenchmarkTest.kt](../app/src/androidTest/java/pt/upca/vendanzacare/DualEngineAiBenchmarkTest.kt) gera 15 imagens sintéticas e compara os leitores local e remoto. O conjunto inclui seis genéricos, quatro marcas sem etiqueta de farmácia e duas com etiqueta. Os restantes casos são um guia de tratamento, uma indicação de toma em SOS e uma imagem sem medicamento.
 
-Num ensaio em dispositivo físico com Android 15, ambos os motores obtiveram 100% de acerto nos 15 casos (0 erros de laboratório isolado como marca), com latência média de 1 409 ms na nuvem e 179 ms offline.
+| Leitor | Resultado registado num ensaio com Android 15 | Tempo médio por caso |
+|---|---|---|
+| ML Kit e `MedicationExtractor` | 15/15 | 179 ms |
+| Firebase AI Logic | 15/15 | 1 409 ms |
 
-Para o pipeline de produção dos vídeos educativos dos guias, consulte [ai/videos/README.md](videos/README.md).
+Nesse ensaio, nenhum leitor confundiu um nome isolado de laboratório com a marca. A asserção automática confirma apenas que o leitor local executou todos os casos. O teste regista os resultados por campo e a latência, sem impor um limiar de acerto. A comparação com o leitor remoto requer Firebase configurado e ligação à internet.
