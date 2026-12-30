@@ -33,9 +33,11 @@ O utente revê os campos da ficha antes de guardar o medicamento. A leitura loca
 
 A verificação local procura princípios ativos repetidos. A análise de possíveis interações entre medicamentos exige ligação à internet e IA na nuvem ativa. O resultado é informativo. O diálogo `CompatibilityDialog` apresenta sempre um aviso clínico fixo, independentemente da resposta do modelo. O aviso recomenda a confirmação com um profissional de saúde antes de alterar a medicação.
 
-Para verificar a lista, `CompatibilitySanitizer` exclui os campos do perfil, as fotografias e as notas de texto livre. O pedido inclui o princípio ativo ou nome do medicamento, a dosagem, a forma farmacêutica e os horários. A aplicação não deteta dados pessoais que o utente escreva nesses campos editáveis.
+Na verificação da lista, `CompatibilitySanitizer` exclui os campos do perfil, as fotografias e as notas livres. O pedido inclui o princípio ativo ou nome do medicamento, a dosagem, a forma farmacêutica e os horários. A aplicação não procura dados pessoais nos campos editáveis da medicação.
 
-A ULSBE terá de validar os conteúdos educativos e o dicionário de medicamentos antes da utilização clínica. Essa revisão inclui a narração do guia de preparação para cirurgia.
+No guia de cirurgia, o texto, a narração e as legendas em ambos os idiomas estão alinhados. Todos remetem para a equipa clínica qualquer decisão sobre ajustar ou suspender a medicação.
+
+**Os 12 guias e os 12 vídeos aguardam aprovação clínica formal da ULSBE antes da distribuição aos utentes.** O dicionário de medicamentos também requer validação antes da utilização clínica.
 
 ## Privacidade e proteção de dados
 
@@ -47,11 +49,15 @@ A IA na nuvem começa desativada (`cloudAiEnabled = false`). O convidado pode at
 
 ### Serviços opcionais e consentimento
 
-A sincronização com o Firebase e a IA na nuvem são extensões opcionais. Em produção, o utente terá de optar expressamente por cada serviço. O projeto exige consentimento explícito para o tratamento de dados de saúde. A base prevista é o [artigo 9.º, n.º 2, alínea a), do RGPD](https://eur-lex.europa.eu/eli/reg/2016/679/pt). Ambas as extensões requerem aprovação prévia da ULSBE e do seu encarregado de proteção de dados (DPO).
+No registo da conta, o utente assinala uma caixa de consentimento explícito. Esse consentimento abrange o armazenamento e a sincronização dos dados de saúde na nuvem. O projeto prevê como fundamento o [artigo 9.º, n.º 2, alínea a), do RGPD](https://eur-lex.europa.eu/eli/reg/2016/679/pt).
 
-No protótipo, a criação de conta exige consentimento explícito para a sincronização. Com conta, a IA na nuvem está ativa por predefinição e pode ser desligada nas definições. Antes da utilização em produção, a aplicação terá de pedir autorização separada para cada serviço.
+A opção `cloudAiEnabled` controla separadamente a leitura de imagens e a verificação de medicação na nuvem. No protótipo, começa desativada no modo convidado (`false`) e ativa nas contas com sessão iniciada (`true`). O utente pode alterar esta opção nas **Definições**.
 
-A conta permite recuperar os dados noutro telemóvel. O Firestore guarda o perfil, as definições, os contactos, a medicação com miniaturas e os registos de tomas. A aplicação limita a leitura das tomas aos últimos 14 dias. Os registos mais antigos não expiram automaticamente no servidor. As [regras de acesso](firestore.rules) restringem os dados de cada conta ao respetivo titular.
+O protótipo ainda não pede consentimento explícito separado para a IA na nuvem. A entrada em produção exige que a aplicação o obtenha antes do primeiro envio. Ambos os serviços exigem a revisão do encarregado de proteção de dados (DPO) e a aprovação da ULSBE.
+
+A conta permite recuperar os dados noutro telemóvel. O Cloud Firestore guarda o perfil, as definições, os contactos, a medicação com miniaturas e as tomas. A localização europeia `eur3` refere-se apenas ao Cloud Firestore. Não determina onde a IA processa os pedidos.
+
+A aplicação limita a leitura das tomas aos últimos 14 dias. Os registos mais antigos não expiram automaticamente no servidor. As [regras de acesso](firestore.rules) restringem os dados de cada conta ao respetivo titular.
 
 O utente pode importar a medicação, as fotografias, as tomas recentes, os contactos e as definições do modo convidado. A importação preserva os originais no telemóvel.
 

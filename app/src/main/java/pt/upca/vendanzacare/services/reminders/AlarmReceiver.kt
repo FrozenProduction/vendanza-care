@@ -14,7 +14,6 @@ import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import pt.upca.vendanzacare.MainActivity
 import pt.upca.vendanzacare.R
-import pt.upca.vendanzacare.domain.CalendarUtils
 import pt.upca.vendanzacare.domain.MedicationRules
 import pt.upca.vendanzacare.repositories.DoseRepository
 import pt.upca.vendanzacare.repositories.MedicationRepository
@@ -39,14 +38,10 @@ class AlarmReceiver : BroadcastReceiver() {
         val id = intent.getStringExtra(AlarmReminderScheduler.EXTRA_ID) ?: return
         val time = intent.getIntExtra(AlarmReminderScheduler.EXTRA_TIME, -1)
         val med = medications.list(uid).firstOrNull { it.id == id && time in it.times } ?: return
-        // Auto-stop reminders once a temporary treatment has passed its inclusive end date.
-        if (MedicationRules.isExpired(med, CalendarUtils.day())) return
+        val day = MedicationRules.activeAlarmDay(med, time, intent.getStringExtra(AlarmReminderScheduler.EXTRA_DAY))
+            ?: return
         val (name, dose, note) = Triple(med.name, med.dose, med.note)
         val t = stringsFor(preferences.language(uid))
-
-        // Snoozes carry the original day. A late daily alarm may belong to yesterday.
-        val day = intent.getStringExtra(AlarmReminderScheduler.EXTRA_DAY)
-            ?: CalendarUtils.day(if (time >= 0) MedicationRules.alarmDayOffset(CalendarUtils.minuteOfDay(), time) else 0)
         val alreadyTaken =
             runCatching { MedicationRules.doseKey(id, time) in doses.takenDoses(uid, day) }.getOrDefault(false)
 

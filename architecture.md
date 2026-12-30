@@ -23,11 +23,13 @@ O teste `ArchitectureBoundaryTest` verifica as importações nos ficheiros Kotli
 - O pacote `repositories/` não importa componentes de `ui/`.
 - O pacote `ui/` não importa diretamente Room, Firebase, `database/` ou `services/`.
 
-Há três dependências relevantes para interpretar estas regras.
+Há cinco dependências que estas verificações permitem e que importa explicitar.
 
 - Em `domain/`, `CompatibilitySanitizer` usa `JsonParser` da biblioteca `Gson` para ler e validar a resposta de compatibilidade.
 - Em `services/reminders/`, `AlarmReceiver` usa `stringsFor` de `ui/util/` para obter os textos das notificações no idioma escolhido.
 - Em `ui/session/`, `SessionViewModel` recebe diretamente o `CloudSyncCoordinator` de `repositories/`. Usa-o para enviar preferências e observar alterações sincronizadas.
+- Em `database/`, `LegacyPrefsMigration` usa `LocalStoragePaths` de `services/local/` para localizar as preferências antigas de cada utilizador.
+- Em `ui/medication/detail/`, `MedicationDetailView` acede ao `PhotoRepository` através de `LocalPhotos.current`. Usa este contrato para importar e confirmar fotografias e eliminar capturas provisórias.
 
 ### Arranque e estado dos ecrãs
 
@@ -35,7 +37,9 @@ Há três dependências relevantes para interpretar estas regras.
 
 [AppModule](app/src/main/java/pt/upca/vendanzacare/AppModule.kt) fornece a base de dados, os DAO, os repositórios e os serviços Android. Sem `app/google-services.json`, a aplicação usa as implementações locais e mantém indisponíveis os serviços Firebase.
 
-[MainActivity](app/src/main/java/pt/upca/vendanzacare/MainActivity.kt) aloja a navegação em Compose e solicita a maior taxa de atualização disponível. A partir do Android 15, ativa `frameRateBoostOnTouchEnabled`. O método `onTrimMemory` limpa a memória temporária das miniaturas quando há pouca memória ou a interface deixa de estar visível.
+[MainActivity](app/src/main/java/pt/upca/vendanzacare/MainActivity.kt) aloja a navegação em Compose. Seleciona a maior taxa de atualização suportada pelo ecrã à resolução atual. Indica essa preferência ao Android, que determina a taxa efetiva. A partir do Android 15, ativa `frameRateBoostOnTouchEnabled`.
+
+O método `onTrimMemory` limpa a memória temporária das miniaturas quando há pouca memória ou a interface deixa de estar visível.
 
 Os modelos de apresentação publicam o estado através de `StateFlow`. Em Compose, o estado é observado através de `collectAsStateWithLifecycle`, respeitando o ciclo de vida do ecrã. O tipo `ResultWrapper` distingue `Loading`, `Success` e `Error(UiError)`. A interface `@Immutable AppStrings` fornece os textos através de `PortugueseStrings` e `EnglishStrings`.
 
@@ -75,7 +79,12 @@ Antes de ler os dados, os repositórios recorrem a `DatabaseBootstrap.ensureMigr
 
 O `FirestoreSyncGateway` observa as alterações com `addSnapshotListener`. O `callbackFlow` transmite os resultados e `awaitClose` remove a subscrição quando a observação termina.
 
-O `RoomMedicationRepository`, o `RoomContactRepository` e o `RoomDoseRepository` conciliam os dados recebidos com os registos locais. Cada repositório usa o seu `localMutex` e liberta o bloqueio antes de comunicar com a rede. Os dois primeiros registam gravações pendentes em `pendingSaves`. O terceiro usa `pendingMarks` por utilizador, dia e chave de toma. Assim, uma atualização intermédia não desfaz uma alteração ainda em curso.
+Os três repositórios conciliam as alterações recebidas do Firestore com os registos locais. Cada repositório usa o seu `localMutex` e liberta o bloqueio antes de comunicar com a rede.
+
+- `RoomMedicationRepository` e `RoomContactRepository` registam as gravações em curso em `pendingSaves`.
+- `RoomDoseRepository` regista cada alteração em `pendingMarks` por utilizador, dia e chave de toma.
+
+Assim, uma atualização intermédia do Firestore não desfaz uma alteração local ainda em curso.
 
 ### Coleções vazias e dados apagados
 
@@ -86,18 +95,20 @@ Antes de iniciar as três subscrições, o `CloudSyncCoordinator` consulta `hasS
 
 ### Conservação das tomas
 
-O `RoomDoseRepository` aplica um prazo de conservação local de 14 dias (`RETENTION_DAYS`). Ao marcar ou desmarcar uma toma, elimina os registos anteriores à data de corte. A sincronização usa a mesma janela de 14 dias para ler as tomas no Firestore, incluindo a data de corte.
+O `RoomDoseRepository` conserva as tomas no telemóvel durante 14 dias (`RETENTION_DAYS`). Ao marcar ou desmarcar uma toma, elimina os registos anteriores à data de corte. A leitura no Firestore abrange o mesmo período e inclui o dia de corte.
 
 **A janela de leitura não apaga registos no servidor.** A eliminação automática por prazo de validade (TTL) no servidor fica para trabalho futuro.
 
 ### Importação do modo convidado
 
-O ficheiro [GuestImportModels.kt](app/src/main/java/pt/upca/vendanzacare/models/GuestImportModels.kt) define `GuestImportSummary` para os dados disponíveis e `GuestImportResult` para o resultado. O utilizador decide se quer importar os registos. O `DefaultGuestDataImporter` mantém os originais de `local_guest` e executa as seguintes operações.
+O utilizador decide se quer copiar os registos do modo convidado para a conta. O ficheiro [GuestImportModels.kt](app/src/main/java/pt/upca/vendanzacare/models/GuestImportModels.kt) define `GuestImportSummary` para os dados disponíveis e `GuestImportResult` para o resultado. O `DefaultGuestDataImporter` mantém os originais de `local_guest` no telemóvel.
 
 1. Identifica medicamentos e contactos repetidos pelo identificador ou pela assinatura normalizada.
 2. Copia fotografias JPEG verificadas com `PhotoStorage.copyPhotoFromGuest`, sem voltar a comprimi-las.
 3. Associa as tomas dos últimos 14 dias aos identificadores dos medicamentos na conta de destino.
 4. Ao importar as definições, reúne até 50 perguntas selecionadas. Só mantém a IA na nuvem ativa se já estivesse ativa nos dois perfis.
+
+Durante a importação, a aplicação aguarda a confirmação das gravações no Firestore. Essa confirmação exige uma ligação ativa à internet. Fica para trabalho futuro uma fila de importação com `WorkManager` que permita retomar a operação quando a ligação regressar.
 
 ### Eliminação de dados e da conta
 
@@ -119,6 +130,8 @@ O ecrã `MedicationDetailView.kt` organiza a ficha em três passos.
 1. **Foto.** A câmara ou a galeria fornece a imagem ao `OcrReaderViewModel`. O utente também pode optar pelo preenchimento manual.
 2. **Dados.** O utente revê nome, princípio ativo, dosagem, forma, dose e nota. Pode ouvir os dados e consultar a imagem e a origem da leitura. Os campos vazios da leitura preservam o texto já introduzido. Ao editar uma ficha existente, pode guardá-la neste passo.
 3. **Horas.** O utente pode escolher atalhos (`08:00`, `13:00`, `20:00` e `22:00`) ou indicar as horas. Pode ainda gerar intervalos de 6, 8, 12 ou 24 horas a partir da primeira toma. A data de fim é opcional, com atalhos para 7, 10 ou 14 dias.
+
+A ficha e o repositório guardam até 24 horários distintos por medicamento e por dia. O limite `MedicationRules.MAX_MEDICATION_TIMES` corresponde ao das regras do Firestore.
 
 Com a opção ativa, rede e Firebase configurado, o `FirebaseGeminiBoxReader` usa o Firebase AI Logic (`GenerativeBackend.googleAI()`). O leitor usa o modelo `gemini-3.5-flash-lite` com temperatura zero, esquema JSON e limite de 12 segundos. As instruções pedem que deixe o princípio ativo vazio quando este estiver oculto, sem o deduzir da marca.
 
@@ -145,7 +158,7 @@ O `AdherenceCalculator` estima a adesão nos últimos 7 dias a partir das tomas 
 O `AlarmReminderScheduler` agenda as tomas dos tratamentos ativos, incluindo o último dia indicado. Sem permissão para alarmes exatos, usa alarmes inexatos. Após a data de fim, o tratamento sai do ecrã Início e passa para a lista de tratamentos terminados.
 
 - O `BootReceiver` reage ao reinício do telemóvel e à atualização da aplicação. Também reagenda os alarmes quando muda a hora, o fuso horário ou a permissão para alarmes exatos.
-- Antes de notificar, o `AlarmReceiver` verifica a sessão, o medicamento, o horário, a validade do tratamento e a toma.
+- Antes de notificar, o `AlarmReceiver` verifica a sessão, o medicamento e o horário. Usa a data original da toma para verificar a validade do tratamento e consultar o registo.
 - O `DoseActionReceiver` permite registar «Já tomei» ou adiar 10 minutos. Se o adiamento passar da meia-noite, mantém a data original da toma.
 
 O ficheiro [ReceiverWork.kt](app/src/main/java/pt/upca/vendanzacare/services/reminders/ReceiverWork.kt) define a extensão `BroadcastReceiver.runOnIo`. Esta usa `goAsync()`, executa o trabalho em `Dispatchers.IO` e conclui a operação em `finally`.
@@ -156,9 +169,11 @@ O `VendanzaCareApp` chama `MedicationViewModel.refreshDay()` no regresso ao prim
 
 Os ficheiros `conteudo.json` e `conteudo_en.json` incluem 12 guias com 52 secções. As 17 perguntas de quatro temas estão em `perguntas.json` e `perguntas_en.json`. O `QuestionMatcher` está implementado e testado, mas os ficheiros ainda não incluem respostas aprovadas pela ULSBE. A pesquisa encaminha o utente para o médico, o farmacêutico ou o SNS 24.
 
-O `ContentRepository` e o `GuidesViewModel` atualizam os conteúdos quando muda o idioma. O `TtsReader` seleciona uma voz local em português ou inglês (`pt-PT`, `en-GB` ou `en-US`).
+O `ContentRepository` e o `GuidesViewModel` atualizam os conteúdos quando muda o idioma. O `TtsReader` procura uma voz local em português ou inglês (`pt-PT`, `en-GB` ou `en-US`). A leitura em voz alta depende das vozes instaladas no dispositivo para o idioma escolhido.
 
 Cada guia inclui um vídeo em `res/raw/guia_<id>.mp4` e legendas sincronizadas em `assets/subtitles/pt/` e `assets/subtitles/en/`. O `AssetsContentParser` procura primeiro um ficheiro em `files/guias/`. O mapa `BUNDLED_VIDEOS` referencia diretamente os recursos `R.raw` para os preservar durante a otimização com R8.
+
+O `GuideDetailView` carrega as legendas `.vtt` de forma assíncrona com `produceState` e `Dispatchers.IO`. Quando muda o vídeo ou o idioma, a aplicação volta a ler as legendas sem bloquear a interface.
 
 O `GuideVideoPlayer` usa `VideoView`, interrompe a leitura em voz alta e apresenta legendas de alto contraste. Os controlos incluem uma barra de progresso, saltos de 10 segundos, pausa, retoma e repetição.
 
@@ -174,14 +189,14 @@ Execute o comando na raiz do repositório para correr os testes unitários e ger
 ./gradlew testDebugUnitTest assembleDebug assembleDebugAndroidTest assembleRelease
 ```
 
-A JVM executa **120 testes unitários distribuídos por 15 classes de teste**.
+A JVM executa **129 testes unitários distribuídos por 16 classes de teste**.
 
 | Área | Classes de teste |
 |---|---|
 | Dependências e estados de operação | `ArchitectureBoundaryTest`, `ResultWrapperTest` |
 | Sincronização, importação e eliminação | `CloudSyncTest`, `GuestDataImporterTest`, `AccountDataManagerTest` |
 | Medicação, lembretes, adesão e urgência | `MedicationViewModelTest`, `MedicationRulesTest`, `AlarmPolicyTest`, `AdherenceCalculatorTest`, `EmergencyCardFormatterTest` |
-| Leitura, perguntas e compatibilidade | `MedicationExtractorTest`, `OcrReaderViewModelTest`, `CompatibilityCheckerTest` |
+| Leitura, perguntas e compatibilidade | `MedicationExtractorTest`, `OcrReaderViewModelTest`, `CompatibilityCheckerTest`, `CompatibilitySanitizerTest` |
 | Conteúdos, vídeos, legendas e escala do texto | `ContentAssetsTest`, `TextScalePolicyTest` |
 
 Em dispositivo ou emulador, `LocalStorageTest` reúne quatro testes. Cobrem a leitura local, a migração de preferências, o isolamento entre utilizadores e a migração do Room. O `DualEngineAiBenchmarkTest` corre 15 casos sintéticos. A asserção verifica a execução dos casos locais e não estabelece um limiar de precisão.

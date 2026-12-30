@@ -120,12 +120,20 @@ object CompatibilitySanitizer {
             val title = obj.get("title")?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }?.asString?.trim().orEmpty()
             val detail = obj.get("detail")?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }?.asString?.trim().orEmpty()
             if (title.isBlank() || detail.isBlank()) return null
-            val severityText = obj.get("severity")?.takeIf { it.isJsonPrimitive }?.asString?.trim()?.lowercase(Locale.ROOT).orEmpty()
-            val severity = if (severityText == "attention") CompatibilitySeverity.ATTENTION else CompatibilitySeverity.INFO
-            val meds = obj.get("medications")?.takeIf { it.isJsonArray }?.asJsonArray
-                ?.mapNotNull { it.takeIf { item -> item.isJsonPrimitive }?.asString?.trim()?.takeIf(String::isNotBlank) }
-                ?.distinct()
-                .orEmpty()
+            val severityText = obj.get("severity")?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }
+                ?.asString ?: return null
+            val severity = when (severityText.lowercase(Locale.ROOT)) {
+                "attention" -> CompatibilitySeverity.ATTENTION
+                "info" -> CompatibilitySeverity.INFO
+                else -> return null
+            }
+            val meds = obj.get("medications")?.let { field ->
+                if (!field.isJsonArray) return null
+                field.asJsonArray.map { item ->
+                    if (!item.isJsonPrimitive || !item.asJsonPrimitive.isString) return null
+                    item.asString.trim()
+                }.filter(String::isNotBlank).distinct()
+            }.orEmpty()
             notes += CompatibilityNote(severity = severity, title = title, detail = detail, medications = meds)
         }
         return notes.sortedByDescending { it.severity == CompatibilitySeverity.ATTENTION }.take(MAX_NOTES)

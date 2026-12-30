@@ -14,13 +14,14 @@ import pt.upca.vendanzacare.models.ScheduledDose
 object MedicationRules {
 
     const val MINUTES_PER_DAY = 24 * 60
+    const val MAX_MEDICATION_TIMES = 24
 
     /** Reject fractional and overflowing values before using a stored minute of the day. */
     fun validMinutes(values: Iterable<Number>): List<Int> =
         values.mapNotNull { value ->
             val minute = value.toInt()
             minute.takeIf { it in 0 until MINUTES_PER_DAY && value.toDouble() == it.toDouble() }
-        }.distinct().sorted()
+        }.distinct().sorted().take(MAX_MEDICATION_TIMES)
 
     /** Result of reading what someone typed into the time field. */
     data class ParsedTimes(val times: List<Int>, val invalid: List<String>) {
@@ -69,7 +70,7 @@ object MedicationRules {
             val m = parseTime(t)
             if (m == null) invalid += t else times += m
         }
-        return ParsedTimes(times.distinct().sorted(), invalid)
+        return ParsedTimes(validMinutes(times), invalid)
     }
 
     fun formatTime(minute: Int): String {
@@ -130,6 +131,17 @@ object MedicationRules {
             ?.let { it.key to it.value }
 
     fun alarmDayOffset(currentMinute: Int, time: Int): Int = if (currentMinute < time) -1 else 0
+
+    /** A snooze keeps its original dose date, even after the last day of treatment. */
+    fun activeAlarmDay(
+        medication: Medication,
+        time: Int,
+        originalDay: String?,
+        now: Long = System.currentTimeMillis(),
+    ): String? {
+        val day = originalDay ?: CalendarUtils.day(alarmDayOffset(CalendarUtils.minuteOfDay(now), time), now)
+        return if (isExpired(medication, day)) null else day
+    }
 
     /** Keeps digits and an optional leading plus sign for the dialer. */
     fun dialableNumber(number: String): String {

@@ -31,12 +31,21 @@ class ContentAssetsTest {
 
     @Test
     fun beforeSurgeryAdviceRefersMedicationChangesToTheClinicalTeam() {
-        for ((file, phrase) in listOf("conteudo.json" to "equipa clínica", "conteudo_en.json" to "clinical team")) {
+        for ((language, file, phrase) in listOf(
+            Triple("pt", "conteudo.json", "equipa clínica"),
+            Triple("en", "conteudo_en.json", "clinical team"),
+        )) {
             val modules = JsonParser.parseString(mainFile("assets/$file").readText()).asJsonObject["modulos"].asJsonArray
             val surgery = modules.single { it.asJsonObject["id"].asString == "cirurgia" }.asJsonObject
             val advice = surgery["seccoes"].asJsonArray.first().asJsonObject["texto"].asString
-            assertTrue(file, phrase in advice)
-            assertTrue(file, "têm de ser suspensos" !in advice && "need to be paused" !in advice)
+            val subtitles = "assets/subtitles/$language/cirurgia.vtt"
+            val cues = WebVttParser.parse(mainFile(subtitles).readText())
+            val captionText = cues.joinToString(" ") { it.text }
+            assertEquals(subtitles, advice, cues[1].text.substringAfterLast('\n') + " " + cues[2].text)
+            for ((source, text) in listOf(file to advice, subtitles to captionText)) {
+                assertTrue(source, phrase in text)
+                assertTrue(source, "têm de ser suspensos" !in text && "need to be paused" !in text)
+            }
         }
     }
 

@@ -13,9 +13,9 @@ import pt.upca.vendanzacare.models.Question
 import pt.upca.vendanzacare.models.TextBounds
 
 class MedicationExtractorTest {
-    private fun readInstruction(text: String): OcrExtraction =
+    private fun readInstruction(vararg lines: String): OcrExtraction =
         MedicationExtractor(mapOf("Brufen" to listOf("ibuprofeno")))
-            .extract(listOf(OcrLine("Brufen", 1.0), OcrLine(text, 1.0)))
+            .extract(listOf(OcrLine("Brufen", 1.0)) + lines.map { OcrLine(it, 1.0) })
 
     @Test fun neverUsesTheLastNumberOfAFractionOrRangeAsTheDose() {
         for (amount in listOf("1/4", "3/4", "1 / 2", "1/ 2", "1-2", "1 a 2", "0,5 até 1", "1 1/2")) {
@@ -36,10 +36,39 @@ class MedicationExtractorTest {
         }
     }
 
+    @Test fun negatedLinesNeverSupplyAnyScheduleFields() {
+        for (text in listOf("Não tomar 1 comprimido às 09h", "Não tomar 1 comprimido de 12/12h em jejum durante 7 dias")) {
+            val result = readInstruction(text)
+            assertEquals(text, "", result.dose.text)
+            assertTrue(text, result.suggestedTimes.isEmpty())
+            assertNull(text, result.durationDays)
+            assertEquals(text, "", result.note.text)
+        }
+        assertEquals(listOf(1200), readInstruction("Não tomar às 09h", "Tomar às 20h").suggestedTimes)
+    }
+
     @Test fun printedClocksReplaceIntervalDefaultsOnlyWhenCountsAgree() {
         assertEquals(listOf(540, 1260), readInstruction("12/12h às 09h e 21h").suggestedTimes)
         for (text in listOf("12/12h às 09h", "8/8h às 09h e 21h", "12/12h às 09h e 09h")) {
             assertTrue(text, readInstruction(text).suggestedTimes.isEmpty())
+        }
+    }
+
+    @Test fun checksIntervalSpacingIncludingTheGapAcrossMidnight() {
+        assertTrue(readInstruction("12/12h às 08h e 09h").suggestedTimes.isEmpty())
+        assertTrue(readInstruction("8/8h às 06h, 12h e 18h").suggestedTimes.isEmpty())
+        assertEquals(listOf(480, 1080), readInstruction("12/12h às 18h e 08h").suggestedTimes)
+        assertEquals(listOf(480, 780, 1200), readInstruction("3 vezes ao dia às 08h, 13h e 20h").suggestedTimes)
+    }
+
+    @Test fun asNeededMarkerOnAnotherLineSuppressesThePrintedSchedule() {
+        val instruction = "Tomar 1 comprimido às 09h durante 3 dias com água"
+        for (result in listOf(readInstruction(instruction, "S.O.S."), readInstruction("S.O.S.", instruction))) {
+            assertEquals("ibuprofeno", result.ingredient.text)
+            assertTrue(result.suggestedTimes.isEmpty())
+            assertEquals("", result.dose.text)
+            assertNull(result.durationDays)
+            assertEquals("", result.note.text)
         }
     }
 
@@ -77,7 +106,7 @@ class MedicationExtractorTest {
 
     @Test fun rejectsRangesAndIncompleteMixtures() {
         val extractor = MedicationExtractor(mapOf("Brufen" to listOf("ibuprofeno")))
-        for (printed in listOf("20–40 mg", "20\u201440 mg", "20 a 40 mg", "1.000 UI")) {
+        for (printed in listOf("20\u201340 mg", "20\u201440 mg", "20 a 40 mg", "1.000 UI")) {
             assertEquals("", extractor.extract(listOf(OcrLine("Brufen $printed", 1.0))).strength.text)
         }
         assertEquals(OcrExtraction(), extractor.extract(listOf(OcrLine("ibuprofeno + outra substância", 1.0))))

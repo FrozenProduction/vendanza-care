@@ -22,6 +22,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,6 +34,8 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import pt.upca.vendanzacare.domain.SubtitleCue
 import pt.upca.vendanzacare.models.GuideModule
 import pt.upca.vendanzacare.models.GuideSection
@@ -78,7 +82,12 @@ fun GuideDetailView(
 
     val video = guide?.video
     val resolvedPath = remember(video, t.language) { video?.let(videoPath) }
-    val resolvedSubtitles = remember(video, t.language) { video?.let(videoSubtitles).orEmpty() }
+    val resolvedSubtitles by produceState<List<SubtitleCue>>(initialValue = emptyList(), video, t.language) {
+        value = emptyList()
+        if (video != null) {
+            value = withContext(Dispatchers.IO) { videoSubtitles(video) }
+        }
+    }
 
     GuideDetailViewContent(
         guide = guide,

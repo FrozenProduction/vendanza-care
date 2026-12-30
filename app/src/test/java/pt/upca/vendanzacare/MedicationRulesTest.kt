@@ -88,6 +88,15 @@ class MedicationRulesTest {
     }
 
     @Test
+    fun keepsAtMostTwentyFourDistinctValidTimesInChronologicalOrder() {
+        val minutes = listOf(-1, 1440, 0, 0) + (25 downTo 0)
+        val expected = (0 until 24).toList()
+        assertEquals(expected, MedicationRules.validMinutes(minutes))
+        val input = (25 downTo 0).joinToString(" ") { MedicationRules.formatTime(it) }
+        assertEquals(expected, MedicationRules.parseTimes(input).times)
+    }
+
+    @Test
     fun nextDoseFollowsClock() {
         val medications = listOf(
             Medication(id = "a", name = "Paracetamol", dose = "1 comprimido", times = listOf(480, 1200)),

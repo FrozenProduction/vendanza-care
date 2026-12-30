@@ -1,12 +1,12 @@
 # Vídeos educativos dos guias de saúde
 
-Uma cópia limpa do repositório permite compilar a aplicação e reproduzir os **12 vídeos MP4 e as 24 pistas WebVTT**. Os vídeos ocupam 23,31 MiB e funcionam sem internet. A reprodução dispensa as ilustrações originais e as ferramentas de geração.
+Uma cópia limpa do repositório permite compilar a aplicação e reproduzir os **12 vídeos MP4 e as 24 pistas WebVTT**. Os vídeos ocupam 23,32 MiB e funcionam sem internet. A reprodução dispensa as ilustrações originais e as ferramentas de geração.
 
 ## Reprodução e legendas no Android
 
 O [AssetsContentParser](../../app/src/main/java/pt/upca/vendanzacare/services/local/AssetsContentParser.kt) procura primeiro um vídeo em `files/guias/`. Na ausência desse ficheiro, usa o recurso `R.raw.guia_<id>` indicado em `BUNDLED_VIDEOS`. As referências diretas permitem ao R8 conservar os 12 vídeos na versão de distribuição.
 
-O [GuideVideoPlayer](../../app/src/main/java/pt/upca/vendanzacare/ui/guides/detail/GuideVideoPlayer.kt) usa o `VideoView` do Android e controlos em Jetpack Compose. Ao iniciar o vídeo, interrompe a leitura em voz alta. O utente pode pausar, retomar, repetir, avançar ou recuar 10 segundos e deslocar a barra de progresso (`Slider`).
+O [GuideVideoPlayer](../../app/src/main/java/pt/upca/vendanzacare/ui/guides/detail/GuideVideoPlayer.kt) usa o `VideoView` do Android e controlos em Jetpack Compose. Ao iniciar o vídeo, interrompe a leitura em voz alta. O utente pode fazer uma pausa, retomar ou repetir a reprodução. Pode ainda avançar ou recuar 10 segundos e deslocar a barra de progresso (`Slider`).
 
 A narração é em português europeu. Cada vídeo tem duas pistas de legendas separadas, em `app/src/main/assets/subtitles/pt/` e `app/src/main/assets/subtitles/en/`. Os blocos das duas pistas começam e terminam nos mesmos instantes. Em inglês, a aplicação mantém a narração original e apresenta as legendas em inglês.
 
@@ -49,9 +49,11 @@ python ai/videos/generate_guide_video.py --all --motion kenburns --reuse-audio -
 
 O gerador recupera a narração do MP4 e lê as marcas temporais das legendas portuguesas. A contagem dos blocos tem de corresponder ao texto do guia. Neste modo, `--bundle-android` substitui o MP4 e mantém as duas pistas WebVTT existentes.
 
+A opção `--reuse-audio` conserva o áudio e as legendas anteriores. **Se alterar o texto narrado, volte a gerar o vídeo sem `--reuse-audio`.** Adapte a tradução inglesa às novas marcas temporais da pista portuguesa. Confirme a duração com `ffprobe` e atualize `duracaoSegundos` nos dois ficheiros JSON, arredondando ao segundo.
+
 ## Testes
 
-O comando `python -m unittest discover -s ai` inclui o [test_video.py](../test_video.py). Com áudio de teste local, verifica a codificação H.264 e as marcas temporais das legendas WebVTT e SRT.
+O comando `python -m unittest discover -s ai` inclui o [test_video.py](../test_video.py). Com áudio gerado localmente, verifica a codificação H.264 do MP4 e a duração mínima de dois segundos. Nas pistas WebVTT e SRT, conta dois blocos e confirma a ordem das frases. O teste não compara os valores exatos das marcas temporais.
 
 Na JVM, o [ContentAssetsTest.kt](../../app/src/test/java/pt/upca/vendanzacare/ContentAssetsTest.kt) verifica o tamanho dos 12 vídeos e compara as 24 pistas de legendas. Cada par deve ter o mesmo número de blocos e marcas temporais idênticas.
 

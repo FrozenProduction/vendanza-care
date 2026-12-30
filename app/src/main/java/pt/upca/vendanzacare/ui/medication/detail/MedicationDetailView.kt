@@ -94,7 +94,7 @@ fun MedicationDetailView(
     }
     var form by rememberSaveable(key) { mutableStateOf(medication?.form.orEmpty().take(MedicationFieldLimits.FORM)) }
     var dose by rememberSaveable(key) { mutableStateOf(medication?.dose.orEmpty().take(MedicationFieldLimits.DOSE)) }
-    val initialTimes = medication?.times.orEmpty()
+    val initialTimes = MedicationRules.validMinutes(medication?.times.orEmpty())
     val initialFirstDose = initialTimes.firstOrNull() ?: 8 * 60
     // Save minutes as a comma-separated string so the schedule survives rotation.
     var savedTimes by rememberSaveable(key) { mutableStateOf(initialTimes.joinToString(",")) }
@@ -121,10 +121,11 @@ fun MedicationDetailView(
     val focusManager = LocalFocusManager.current
 
     val busy = preparing || saving || reading is ResultWrapper.Loading
-    val times = savedTimes.split(',').mapNotNull { it.toIntOrNull() }.distinct().sorted()
+    val times = savedTimes.split(',').mapNotNull { it.toIntOrNull() }
+        .distinct().sorted().take(MedicationRules.MAX_MEDICATION_TIMES)
 
     fun changeTimes(updated: List<Int>) {
-        val sorted = updated.distinct().sorted()
+        val sorted = updated.distinct().sorted().take(MedicationRules.MAX_MEDICATION_TIMES)
         savedTimes = sorted.joinToString(",")
         if (sorted.isEmpty()) suggestedTimesApplied = false
     }
@@ -191,7 +192,7 @@ fun MedicationDetailView(
                     firstDoseMinute = merged.times.firstOrNull() ?: 8 * 60
                     activeIntervalHours = matchingIntervalHours(merged.times, firstDoseMinute)
                 }
-                savedTimes = merged.times.joinToString(",")
+                changeTimes(merged.times)
                 note = merged.note.take(MedicationFieldLimits.NOTE)
                 suggestedTimesApplied = merged.suggestedTimesApplied
                 endDate = merged.endDate

@@ -1,6 +1,6 @@
 {
   "versao": 1,
-  "nota": "Perguntas para levar a uma consulta, a uma urgência ou a uma alta. Escritas para caber numa linha de ecra de telemovel.",
+  "nota": "Perguntas para levar a uma consulta, a uma urgência ou a uma alta. Escritas para caber numa linha de ecrã de telemóvel.",
   "perguntas": [
     { "id": "cirurgia-1", "tema": "Antes de uma cirurgia", "texto": "O que me vai fazer e para quê?" },
     { "id": "cirurgia-2", "tema": "Antes de uma cirurgia", "texto": "Quais são os riscos e o que pode correr mal?" },
@@ -16,7 +16,7 @@
 
     { "id": "alta-1", "tema": "Sobre a alta", "texto": "Que cuidados tenho de ter em casa?" },
     { "id": "alta-2", "tema": "Sobre a alta", "texto": "Que sinais de alarme devo vigiar?" },
-    { "id": "alta-3", "tema": "Sobre a alta", "texto": "Quem ligo se piorar, e a que horas?" },
+    { "id": "alta-3", "tema": "Sobre a alta", "texto": "A quem ligo se piorar e a que horas?" },
     { "id": "alta-4", "tema": "Sobre a alta", "texto": "Preciso de cuidados em casa. Quem os dá?" },
 
     { "id": "dia-1", "tema": "No dia a dia", "texto": "Pode escrever isso, por favor?" },

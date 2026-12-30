@@ -37,9 +37,14 @@ class CompatibilityCheckerTest {
 
     @Test
     fun malformedNotesInvalidateTheWholeResponseEvenBeyondTheLimit() {
-        val valid = """{"title":"Title","detail":"Detail"}"""
+        val valid = """{"severity":"info","title":"Title","detail":"Detail"}"""
         val ten = List(10) { valid }.joinToString(",")
-        for (bad in listOf("null", "42", "{}", """{"title":" ","detail":"D"}""", """{"title":"T","detail":""}""")) {
+        val invalidNotes = listOf(
+            "null", "42", "{}",
+            """{"severity":"info","title":" ","detail":"D"}""",
+            """{"severity":"info","title":"T","detail":""}""",
+        )
+        for (bad in invalidNotes) {
             assertNull(CompatibilitySanitizer.parseResponseJson("""{"notes":[$bad]}"""))
             assertNull(CompatibilitySanitizer.parseResponseJson("""{"notes":[$ten,$bad]}"""))
         }
@@ -47,7 +52,7 @@ class CompatibilityCheckerTest {
 
     @Test
     fun attentionInEleventhPlaceSurvivesTheNoteLimit() {
-        val info = (1..10).joinToString(",") { """{"title":"$it","detail":"Info"}""" }
+        val info = (1..10).joinToString(",") { """{"severity":"info","title":"$it","detail":"Info"}""" }
         val warning = """{"severity":"attention","title":"Warning","detail":"Review"}"""
         val notes = requireNotNull(CompatibilitySanitizer.parseResponseJson("""{"notes":[$info,$warning]}"""))
         assertEquals(10, notes.size)

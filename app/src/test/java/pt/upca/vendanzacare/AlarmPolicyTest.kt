@@ -4,6 +4,7 @@ import java.util.Calendar
 import org.junit.Assert.*
 import org.junit.Test
 import pt.upca.vendanzacare.domain.AlarmPolicy
+import pt.upca.vendanzacare.domain.MedicationRules
 import pt.upca.vendanzacare.database.LegacyPrefsMigration
 import pt.upca.vendanzacare.models.Medication
 import pt.upca.vendanzacare.services.cloud.cloudSchedule
@@ -12,6 +13,15 @@ import pt.upca.vendanzacare.services.reminders.activeReminderDoses
 import pt.upca.vendanzacare.services.reminders.updateReminders
 
 class AlarmPolicyTest {
+    @Test fun finalDaySnoozeKeepsTheOriginalDoseAfterMidnight() {
+        val time = 23 * 60 + 55
+        val med = Medication("a", "A", times = listOf(time), endDate = "2026-12-31")
+        val now = Calendar.getInstance().apply { set(2027, Calendar.JANUARY, 1, 0, 5, 0) }.timeInMillis
+        assertEquals("2026-12-31", MedicationRules.activeAlarmDay(med, time, "2026-12-31", now))
+        assertEquals("2026-12-31", MedicationRules.activeAlarmDay(med, time, null, now))
+        assertNull(MedicationRules.activeAlarmDay(med, time, "2027-01-01", now))
+    }
+
     @Test fun discardsOutOfRangeAndMalformedMinutesAtIngestion() {
         val raw = listOf(1440L, 1439L, 0, -1, 0, null, "invalid", 4_294_967_296L, 3.5)
         assertEquals("0,1439", LegacyPrefsMigration.schedule(raw))

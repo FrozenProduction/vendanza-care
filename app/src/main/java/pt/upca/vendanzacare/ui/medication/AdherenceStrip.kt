@@ -165,7 +165,7 @@ private fun DayDot(day: DayAdherence, modifier: Modifier = Modifier) {
                         .size(10.dp)
                         .background(WarningText, CircleShape),
                 )
-                AdherenceStatus.MISSED -> Text("–", style = MaterialTheme.typography.labelMedium, color = SecondaryText)
+                AdherenceStatus.MISSED -> Text("\u2013", style = MaterialTheme.typography.labelMedium, color = SecondaryText)
                 AdherenceStatus.NO_DOSES -> Unit
             }
         }

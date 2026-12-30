@@ -9,12 +9,12 @@ As [regras do Firestore](firestore.rules) limitam o acesso de cada utilizador au
 | Dados | Restrições principais |
 |---|---|
 | Perfil `users/{uid}` | Quatro campos obrigatórios e quatro definições opcionais. O servidor fixa `createdAt` na criação. A lista `selectedQuestions` admite até 50 itens. |
-| Medicação (`medications`) | Até 24 horários em `times`, data de fim opcional em `endDate` e até 150 000 caracteres em `photoBase64`. |
+| Medicação (`medications`) | Até 24 horários diários por medicamento em `times`. A data de fim (`endDate`) é opcional. A miniatura (`photoBase64`) admite até 150 000 caracteres. |
 | Tomas (`doses`) | Cada registo inclui o dia (`day`) e a chave da toma (`doseKey`). |
 | Contactos (`contacts`) | O nome admite até 120 caracteres e o número de telefone até 40. |
 
 As expressões regulares de `firestore.rules` verificam o formato ISO `YYYY-MM-DD` e os intervalos do mês e do dia. A aplicação confirma se a data existe no calendário, incluindo nos anos bissextos.
 
-A equipa configurou a localização europeia `eur3` do Cloud Firestore na Firebase Console. O ficheiro `firestore.rules` controla o acesso aos dados e não define a localização da base de dados.
+A equipa escolheu a localização europeia `eur3` para o Cloud Firestore na Firebase Console. Esta configuração aplica-se apenas à base de dados e não determina onde decorre a análise de imagens. O ficheiro `firestore.rules` define as condições de acesso aos dados.
 
 Consulte também o [README principal](../README.md), a [arquitetura Android (PDM)](../architecture.md) e a [documentação de Inteligência Artificial (IA)](../ai/README.md).

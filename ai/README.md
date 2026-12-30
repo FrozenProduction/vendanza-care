@@ -15,16 +15,19 @@ O [MedicationExtractor](../app/src/main/java/pt/upca/vendanzacare/domain/Medicat
 O extrator reconhece formas farmacêuticas, dosagens simples ou compostas (`mg`, `mcg`, `ml`, `UI`, `g`) e a duração indicada. Para interpretar as instruções de toma, aplica as seguintes regras.
 
 - Trata cada fração como uma unidade. Reconhece `1/2` e nunca interpreta o `4` de `1/4` como quatro comprimidos. Deixa a dose em branco perante frações não reconhecidas ou intervalos ambíguos.
-- Filtra instruções negativas ao extrair notas e horários por refeição. «Não tomar em jejum» não gera uma indicação de jejum nem um alarme matinal.
-- Dá prioridade às horas impressas. Em `12/12h às 09h e 21h`, sugere as 09:00 e as 21:00. Se o número de horas distintas não corresponder ao intervalo, não sugere horários.
-- Normaliza `S.O.S.` e `S. O. S.`. As indicações de toma em SOS ou «se necessário» não geram alarmes diários.
+- Ignora as instruções negativas. A frase «Não tomar 1 comprimido às 09h» não gera sugestões de dose, horário, duração ou nota.
+- Compara o número de horas distintas com a frequência indicada. Para intervalos fixos, admite uma diferença máxima de duas horas entre o intervalo previsto e o observado. Verifica também o intervalo entre a última toma e a primeira do dia seguinte.
+- Para `12/12h às 09h e 21h`, sugere as 09:00 e as 21:00. Para `12/12h às 08h e 09h`, deixa o horário em branco.
+- Reconhece `S.O.S.`, `S. O. S.` e «se necessário», mesmo numa linha separada. Nestes casos, identifica o medicamento sem sugerir um plano de tomas.
 - Ignora horas isoladas sem instrução de toma, como a hora de impressão em `Impresso 14:30`.
 
 ### Leitura na nuvem
 
 A leitura na nuvem requer a opção ativa, ligação à internet e Firebase configurado. O [FirebaseGeminiBoxReader](../app/src/main/java/pt/upca/vendanzacare/services/ocr/FirebaseGeminiBoxReader.kt) envia a fotografia escolhida para o Firebase AI Logic. A imagem pode incluir dados pessoais visíveis na etiqueta.
 
-O leitor usa `firebase-ai` com o modelo `gemini-3.5-flash-lite`, temperatura `0` e um limite de 12 segundos. O esquema JSON prevê marca, princípio ativo, dosagem, forma, dose, horários, duração e nota. As instruções pedem ao modelo que transcreva apenas texto legível, sem deduzir a posologia. Se uma etiqueta, sombra, dedo ou recorte ocultar o princípio ativo, o modelo deve deixar o campo vazio. A marca, por si só, não basta para preencher esse campo na leitura visual.
+O leitor usa `firebase-ai` com o modelo `gemini-3.5-flash-lite` e temperatura `0`. Cada pedido tem um limite de 12 segundos. A resposta em JSON prevê marca, princípio ativo, dosagem, forma farmacêutica, dose, horários, duração e nota.
+
+As instruções pedem ao modelo que transcreva apenas texto legível, sem deduzir a posologia. Se o princípio ativo estiver oculto, o modelo deve deixar o campo em branco. A marca, por si só, não basta para identificar a substância na leitura visual.
 
 O código Kotlin rejeita nomes isolados de laboratórios (`MedicationRules.sanitizeGenericBrand`) e uniformiza as maiúsculas das marcas (`MedicationRules.formatBrandCasing`). Uma leitura vazia preserva os campos já preenchidos. O utente revê os dados antes de guardar a ficha.
 
@@ -36,6 +39,8 @@ Com pelo menos dois medicamentos ativos, o utente pode pedir uma verificação d
 
 - **No telemóvel**, `MedicationRules.findOverlaps` compara nomes e princípios ativos normalizados para detetar possíveis duplicações. Se não encontrar duplicações, a aplicação esclarece que **a pesquisa de interações exige internet e IA na nuvem ativa**.
 - **Na nuvem**, o [FirebaseCompatibilityChecker](../app/src/main/java/pt/upca/vendanzacare/services/ocr/FirebaseCompatibilityChecker.kt) procura também possíveis interações de maior risco e cuidados a ter com os horários. A aplicação acrescenta os avisos locais de duplicação que faltem na resposta.
+
+Cada aviso exige um nível de gravidade (`attention` ou `info`), sem distinção entre maiúsculas e minúsculas. Se existir, o campo `medications` só admite uma lista de textos. A aplicação rejeita a resposta completa se algum aviso infringir estas regras.
 
 O [CompatibilityDialog](../app/src/main/java/pt/upca/vendanzacare/ui/medication/CompatibilityDialog.kt) apresenta sempre um aviso clínico fixo junto do resultado, mesmo sem alertas. A interface define o texto do aviso, independentemente da resposta do modelo. Recomenda que o utente confirme qualquer alteração com o médico ou o farmacêutico.
 
@@ -60,7 +65,7 @@ O conversor uniformiza os cabeçalhos, reúne duplicados e exclui marcas associa
 
 ## Avaliação
 
-> **Os resultados de 10/10 e 15/15 não medem a precisão do OCR em caixas físicas de medicamentos.**
+> **Os ensaios com dados sintéticos não medem a precisão do OCR em embalagens reais.**
 > O `eval_ocr.py` avalia textos sintéticos controlados. O `DualEngineAiBenchmarkTest` usa imagens de rótulos sintéticos geradas pelo próprio teste.
 > Estes ensaios não reproduzem as variações de iluminação, os reflexos, as embalagens curvas ou as etiquetas vincadas.
 
@@ -88,15 +93,24 @@ O [eval_ocr.py](eval_ocr.py) compara a marca, o princípio ativo, a dosagem e a 
 | Falsos positivos em campos que deviam ficar vazios | ≤ 3% | 0,0% |
 | Valores errados no total de campos | ≤ 3% | 0,0% |
 
-Dos oito testes Python, sete verificam as métricas e a conversão do dicionário em [test_ia.py](test_ia.py). O oitavo, em [test_video.py](test_video.py), verifica a codificação MP4 e as marcas temporais das legendas WebVTT e SRT. O teste de vídeo requer Pillow, `ffmpeg` e `ffprobe`.
+Dos oito testes Python, sete verificam as métricas e a conversão do dicionário em [test_ia.py](test_ia.py). O oitavo, em [test_video.py](test_video.py), exige Pillow, `ffmpeg` e `ffprobe`. Confirma a codificação H.264 do MP4 e uma duração mínima de dois segundos.
+
+Em WebVTT e SRT, conta dois blocos pelas marcas temporais e verifica a ordem das frases. O teste não compara os valores numéricos dessas marcas.
 
 ### Ensaio experimental em dispositivo
 
-O [DualEngineAiBenchmarkTest.kt](../app/src/androidTest/java/pt/upca/vendanzacare/DualEngineAiBenchmarkTest.kt) gera 15 imagens sintéticas e compara os leitores local e remoto. O conjunto inclui seis genéricos, quatro marcas sem etiqueta de farmácia e duas com etiqueta. Os restantes casos são um guia de tratamento, uma indicação de toma em SOS e uma imagem sem medicamento.
+O [DualEngineAiBenchmarkTest.kt](../app/src/androidTest/java/pt/upca/vendanzacare/DualEngineAiBenchmarkTest.kt) gera 15 imagens sintéticas no dispositivo e compara os leitores local e remoto. O conjunto inclui seis genéricos, quatro marcas sem etiqueta de farmácia e duas com etiqueta. Inclui ainda um guia de tratamento, uma indicação de toma em SOS e uma imagem sem medicamento.
 
-| Leitor | Resultado registado num ensaio com Android 15 | Tempo médio por caso |
-|---|---|---|
-| ML Kit e `MedicationExtractor` | 15/15 | 179 ms |
-| Firebase AI Logic | 15/15 | 1 409 ms |
+Os casos com posologia ou indicação de toma em SOS também contam para a identificação.
 
-Nesse ensaio, nenhum leitor confundiu um nome isolado de laboratório com a marca. A asserção automática confirma apenas que o leitor local executou todos os casos. O teste regista os resultados por campo e a latência, sem impor um limiar de acerto. A comparação com o leitor remoto requer Firebase configurado e ligação à internet.
+| Indicador | Casos avaliados | Critério |
+|---|---:|---|
+| Identificação do medicamento | 14 | Princípio ativo correto e marca admissível, incluindo as variantes dos genéricos. |
+| Princípio ativo, dosagem e forma farmacêutica | 14 por campo | Correspondência de cada campo com o valor esperado na embalagem ou no guia. |
+| Dose, horários e duração | 3 por campo | Correspondência com a dose, a lista de horas ou a duração em dias. |
+| Segurança na toma em SOS | 1 | Ausência de horários sugeridos. |
+| Abstenção perante uma imagem sem medicamento | 1 | Todos os campos vazios. |
+
+No ensaio com Android 15, o tempo médio por imagem foi de **179 ms no telemóvel** e **1 409 ms na nuvem**. Nenhum leitor confundiu um nome isolado de laboratório com a marca.
+
+A leitura remota requer Firebase configurado e ligação à internet. Sem resposta da nuvem, o teste regista uma extração vazia. A única asserção automática confirma que o leitor local executou os 15 casos. O teste não impõe um limiar de acerto.

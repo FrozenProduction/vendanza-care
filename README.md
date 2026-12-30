@@ -8,20 +8,20 @@ O Grupo 14 desenvolve a aplicação no Projeto 50+10 do 3.º ano de Engenharia d
 
 | Unidade curricular | Responsabilidades |
 |---|---|
-| Projeto Aplicado (PA) | Organização do projeto, gestão dos sprints e levantamento de requisitos com a ULSBE. Enquadramento clínico e de proteção de dados (RGPD) em [docs/](docs/README.md) e diagramas UML e ER. Relatório final com Auto e Heteroavaliação do grupo, póster em inglês e defesa pública. |
+| Projeto Aplicado (PA) | Organização do projeto, gestão dos sprints e levantamento de requisitos com a ULSBE. Enquadramento clínico e de proteção de dados (RGPD) em [docs/](docs/README.md), diagramas UML e capturas da aplicação. Relatório final com Auto e Heteroavaliação do grupo, póster em inglês e defesa pública. |
 | Programação de Dispositivos Móveis (PDM) | Toda a aplicação Android em Kotlin e Jetpack Compose no módulo [`:app`](app/src/main/java/pt/upca/vendanzacare/), pacote `pt.upca.vendanzacare`. Inclui a [Clean Architecture](architecture.md), a interface, o armazenamento, a sincronização, a acessibilidade e o desempenho. |
 | Inteligência Artificial (IA) | Leitura de embalagens, dicionário de medicamentos, verificação de compatibilidade e pesquisa de perguntas implementados na aplicação. A pasta [ai/](ai/README.md) reúne a avaliação técnica, a conversão do dicionário e a [produção de vídeos](ai/videos/README.md). |
 
 ## Equipa e contributos (Grupo 14)
 
-O trabalho decorreu de forma colaborativa entre os quatro elementos, combinando sessões de desenvolvimento e revisão em grupo com contribuições individuais no repositório.
+O trabalho decorreu de forma colaborativa entre os quatro elementos, combinando sessões em grupo com contributos individuais em cada área.
 
-| Elemento | Papel e áreas de contributo |
+| Elemento | Responsabilidade principal e contributo |
 |---|---|
-| Diogo Pereira | Scrum Master e coordenação do projeto; levantamento de requisitos com a ULSBE, arquitetura Android (Clean Architecture, Room e sincronização Firebase), integração da componente de IA, documentação técnica e integração final. |
-| Bruno Paiva | Desenvolvimento Android em Kotlin e Jetpack Compose (gestão de contactos, registo de tomas e ação «Já tomei» nos lembretes), apoio à validação de interface e testes funcionais em dispositivo. |
-| Tiago Fontes | Apoio à componente de IA, revisão de conteúdos em linguagem clara (guias de saúde, perguntas para consulta e critérios de simplificação clínica) e apoio à documentação. |
-| Guilherme Nogueira | Apoio à garantia de qualidade (testes funcionais e revisão de acessibilidade), organização documental de PA e apoio à preparação do póster e da apresentação final. |
+| Diogo Pereira | Coordenação (Scrum Master), levantamento de requisitos com a ULSBE e arquitetura Android (Clean Architecture, Room e sincronização com Firebase). Integração da componente de IA, documentação técnica e integração final. |
+| Bruno Paiva | Desenvolvimento Android em Kotlin e Jetpack Compose (gestão de contactos, registo de tomas e ação «Já tomei» nos lembretes). Apoio à validação da interface e aos testes funcionais em dispositivo. |
+| Tiago Fontes | Apoio à componente de IA e à documentação. Revisão dos guias, das perguntas para consulta e dos critérios de simplificação da linguagem clínica. |
+| Guilherme Nogueira | Apoio à garantia de qualidade (testes funcionais e revisão da acessibilidade). Organização da documentação de PA e colaboração na preparação do póster e da apresentação final. |
 
 ## Contexto
 
@@ -34,8 +34,8 @@ A aplicação MyHSMM permite consultar marcações hospitalares e pedir relatór
 ### Guias, consultas e urgência
 
 - A interface está disponível em português e inglês, com três tamanhos de texto até 200% da escala normal.
-- Os 12 guias reúnem 52 secções adaptadas de conteúdos da ULSBE. O botão **Ouvir** permite escutar os textos em português ou inglês sem ligação à internet.
-- Os 12 vídeos incluem 24 pistas de legendas WebVTT em português e inglês. O leitor permite pausar, retomar, avançar ou recuar 10 segundos e percorrer a barra de progresso.
+- Os 12 guias reúnem 52 secções adaptadas de conteúdos da ULSBE. O botão **Ouvir** permite escutar os textos sem internet, se o telemóvel tiver uma voz instalada no idioma escolhido.
+- Os 12 vídeos incluem 24 pistas de legendas WebVTT em português e inglês. O leitor permite fazer uma pausa, retomar a reprodução e avançar ou recuar 10 segundos. Também permite percorrer a barra de progresso.
 - O utente pode escolher entre 17 perguntas de quatro temas para levar à consulta. O motor local `QuestionMatcher` está preparado para pesquisar respostas validadas pela ULSBE. A aplicação ainda não inclui respostas aprovadas e encaminha o utente para o médico, o farmacêutico ou o SNS 24.
 - O cartão de urgência inclui um código QR ampliável, disponível sem internet. O resumo partilhável reúne a medicação ativa, os tratamentos terminados nos últimos 14 dias e o contacto principal.
 - Os atalhos abrem o marcador para o 112, o SNS 24 e o Centro de Informação Antivenenos. O utente confirma a chamada, tal como faz com os contactos pessoais.
@@ -44,7 +44,7 @@ A aplicação MyHSMM permite consultar marcações hospitalares e pedir relatór
 
 1. **Foto.** O utente fotografa a embalagem ou o guia de tratamento, escolhe uma imagem da galeria ou preenche a ficha manualmente.
 2. **Dados.** O utente revê e corrige os campos sugeridos. Ao editar uma ficha existente, pode guardá-la neste passo.
-3. **Horas.** Pode escolher horários por refeição, horas específicas ou intervalos de 6, 8, 12 ou 24 horas. Nos tratamentos temporários, pode indicar a data de fim.
+3. **Horas.** Pode definir até 24 horários diários por medicamento. Pode escolher horários por refeição, horas específicas ou intervalos de 6, 8, 12 ou 24 horas. Nos tratamentos temporários, pode indicar a data de fim.
 
 No telemóvel, o ML Kit reconhece o texto e o `MedicationExtractor` identifica os campos. Com internet e IA na nuvem ativa, a aplicação envia a fotografia escolhida para o Firebase AI Logic.
 
@@ -56,7 +56,7 @@ A verificação local procura princípios ativos repetidos. A pesquisa de possí
 
 Por predefinição, o modo convidado (`local_guest`) é **100% local e funciona sem internet**. A IA na nuvem começa desligada (`cloudAiEnabled = false`). Após ler o aviso de envio de dados, o convidado pode ativá-la com um toque. Os registos do convidado continuam fora do Firestore.
 
-A conta Firebase permite sincronizar dados e recuperá-los noutro telemóvel. O registo exige consentimento explícito. No protótipo, a IA na nuvem está ativa por predefinição com conta e pode ser desligada nas definições. Os [requisitos de consentimento e aprovação institucional](docs/contexto-e-ambito.md) aplicam-se antes da utilização em produção.
+A conta Firebase permite sincronizar dados e recuperá-los noutro telemóvel. O registo exige consentimento explícito para guardar e sincronizar os dados na nuvem. No protótipo, a IA na nuvem começa ativa com conta e pode ser desligada nas definições. Os [requisitos de consentimento e aprovação institucional](docs/contexto-e-ambito.md) aplicam-se antes da utilização em produção.
 
 - A importação opcional copia a medicação, as fotografias, as tomas recentes, os contactos e as definições. Os originais ficam no modo convidado.
 - **Apagar todos os dados** elimina os registos, as fotografias e as perguntas selecionadas da conta. Mantém o perfil e a sessão.
@@ -84,7 +84,7 @@ Execute os comandos na raiz do repositório. No Windows PowerShell, use `.\gradl
 ./gradlew testDebugUnitTest assembleDebug assembleDebugAndroidTest assembleRelease
 ```
 
-O comando executa **120 testes unitários na JVM, distribuídos por 15 classes de teste**. Gera também os seguintes ficheiros em `app/build/outputs/apk/`.
+O comando executa **129 testes unitários na JVM, distribuídos por 16 classes de teste**. Gera também os seguintes ficheiros em `app/build/outputs/apk/`.
 
 | Ficheiro | Conteúdo |
 |---|---|
@@ -94,12 +94,25 @@ O comando executa **120 testes unitários na JVM, distribuídos por 15 classes d
 
 ### Avaliação da leitura de embalagens
 
-> **Os resultados de 10/10 e 15/15 não medem a precisão do OCR em caixas físicas de medicamentos.**
-> O `eval_ocr.py` verifica a extração a partir de dez textos sintéticos controlados. O `DualEngineAiBenchmarkTest` obteve 15/15 num ensaio experimental em dispositivo com rótulos sintéticos. A asserção automática verifica apenas a execução dos casos locais.
+> **Os ensaios com dados sintéticos não medem a precisão do OCR em embalagens reais.**
+> O `eval_ocr.py` confirmou a correspondência dos quatro campos nos dez textos sintéticos já transcritos (10/10).
+
+O `DualEngineAiBenchmarkTest` gera 15 imagens sintéticas no dispositivo. A mesma imagem pode servir para avaliar vários campos.
+
+| Indicador | Casos avaliados |
+|---|---|
+| Identificação, princípio ativo, dosagem e forma farmacêutica | 14 por campo, em embalagens ou guias de tratamento |
+| Dose, horários e duração do tratamento | 3 por campo com valores esperados |
+| Toma em SOS | 1 caso sem horários a sugerir |
+| Imagem sem medicamento | 1 caso em que todos os campos devem ficar vazios |
+
+No ensaio com Android 15, a latência média foi de **179 ms no leitor local** e **1 409 ms na nuvem**. Sem resposta da nuvem, o teste regista uma extração vazia. A única asserção automática confirma que o leitor local executou os 15 casos.
 
 A equipa fez uma pequena verificação qualitativa com caixas reais. A futura avaliação quantitativa com a ULSBE deverá abranger diferentes condições de iluminação, reflexos, embalagens curvas e etiquetas vincadas.
 
 Os testes da JVM leem [ai/data/sample_eval.json](ai/data/sample_eval.json) e gravam `app/build/reports/ocr/predictions.json`. Execute depois os oito testes Python e o avaliador descritos em [ai/README.md](ai/README.md).
+
+O [teste de vídeo](ai/test_video.py) confirma a codificação H.264 do MP4 e uma duração mínima de dois segundos. Nas legendas WebVTT e SRT, conta os blocos e verifica a ordem das frases. A comparação exata das marcas temporais entre idiomas cabe ao `ContentAssetsTest` na JVM.
 
 ```sh
 python -m unittest discover -s ai -v

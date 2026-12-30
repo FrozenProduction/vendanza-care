@@ -14,6 +14,7 @@ class MedicationExtractor(entries: Map<String, List<String>>, private val thresh
         private const val DINNER = 20 * 60
         private const val BEDTIME = 22 * 60
         private const val MAX_SUGGESTED_TIMES = 6
+        private const val INTERVAL_TOLERANCE_MINUTES = 2 * 60
         private const val MAX_DURATION_DAYS = 365
     }
 
@@ -42,14 +43,16 @@ class MedicationExtractor(entries: Map<String, List<String>>, private val thresh
     private val instruction = Regex("""\b(tom[ae]\w*|administr\w*|aplicar|posologia|dia|dias|semanas?|horas?|manha|noite|jejum|diari\w*|almoco|jantar|deitar|sos|durante|tratamento)\b""")
     private val prn = Regex("""\b(?:s\.?\s*o\.?\s*s\b\.?|se\s+necessario\b|em\s+caso\s+de\b|quando\s+tiver\b)""")
     private val negation = Regex("""\b(?:nao|nunca|evitar|sem)\b""")
-    private val separator = Regex("""[/+%]|\bpor\s+(?!pelicula\b)\w+|[-–]\s*\d""")
+    private val separator = Regex("""[/+%]|\bpor\s+(?!pelicula\b)\w+|[-\u2013]\s*\d""")
 
-    private val interval12h = Regex("""\b(?:12\s*/\s*12\s*h|12\s+em\s+12\s*(?:h|horas?)|2\s*x\s*/?\s*dia|(?:2|duas)\s+vezes\s+(?:ao|por)\s+dia)\b""")
+    private val interval12h = Regex("""\b(?:12\s*/\s*12\s*h|12\s+em\s+12\s*(?:h|horas?))\b""")
+    private val twiceDaily = Regex("""\b(?:2\s*x\s*/?\s*dia|(?:2|duas)\s+vezes\s+(?:ao|por)\s+dia)\b""")
     private val interval8h = Regex("""\b(?:8\s*/\s*8\s*h|8\s+em\s+8\s*(?:h|horas?))\b""")
     private val threeTimesDaily = Regex("""\b(?:3\s*x\s*/?\s*dia|(?:3|tres)\s+vezes\s+(?:ao|por)\s+dia)\b""")
     private val interval6h = Regex("""\b(?:6\s*/\s*6\s*h|6\s+em\s+6\s*(?:h|horas?))\b""")
     private val intervals = listOf(
         interval12h to listOf(MORNING, DINNER),
+        twiceDaily to listOf(MORNING, DINNER),
         interval8h to listOf(0, MORNING, 16 * 60),
         threeTimesDaily to listOf(MORNING, LUNCH, DINNER),
         interval6h to listOf(0, 6 * 60, 12 * 60, 18 * 60),
@@ -66,7 +69,7 @@ class MedicationExtractor(entries: Map<String, List<String>>, private val thresh
     private val durationPattern = Regex(
         """\b(?:durante|por|tratamento(?:\s+de)?|toma\s+de)\s+(\d{1,3})\s*(dias?|semanas?|mes(?:es)?)\b""",
     )
-    private val durationRangeGuard = Regex("""\b\d+\s*(?:[-–\u2014]|a|ate)\s*\d+\s*(?:dias?|semanas?|mes(?:es)?)\b""")
+    private val durationRangeGuard = Regex("""\b\d+\s*(?:[-\u2013\u2014]|a|ate)\s*\d+\s*(?:dias?|semanas?|mes(?:es)?)\b""")
     private val notePatterns = listOf(
         Regex("""\bem\s+jejum\b""") to "em jejum",
         Regex("""\bcom\s+alimentos\b""") to "com alimentos",
@@ -132,7 +135,7 @@ class MedicationExtractor(entries: Map<String, List<String>>, private val thresh
             val printedForms = form.findAll(text).toList()
             val remainder = formModifiers
                 .replace(form.replace(dose.replace(text, ""), ""), "")
-                .replace(Regex("""[+,.;:/()\-–\u2014\s]+"""), "")
+                .replace(Regex("""[+,.;:/()\-\u2013\u2014\s]+"""), "")
                 .trim()
             val isolated = (strengths.isNotEmpty() || printedForms.isNotEmpty()) &&
                 remainder.isEmpty() &&
@@ -205,14 +208,14 @@ class MedicationExtractor(entries: Map<String, List<String>>, private val thresh
             if (between != "+") return false
         }
         val tail = text.substring(strengths.last().range.last + 1)
-        return !Regex("""[/+%]|\bpor\b|[-–]\s*\d""").containsMatchIn(tail)
+        return !Regex("""[/+%]|\bpor\b|[-\u2013]\s*\d""").containsMatchIn(tail)
     }
 
     private fun isAmbiguousStrengthMatch(text: String, m: MatchResult): Boolean {
         val prefix = text.take(m.range.first).trimEnd()
         return prefix.lastOrNull()?.isDigit() == true ||
             prefix.endsWith("/") ||
-            Regex("""\d\s*(?:[-–\u2014]|a|até|ate|x)$""").containsMatchIn(prefix) ||
+            Regex("""\d\s*(?:[-\u2013\u2014]|a|até|ate|x)$""").containsMatchIn(prefix) ||
             Regex("""[1-9]\d*[.,]\d{3}""").matches(m.groupValues[1])
     }
 
@@ -248,7 +251,10 @@ class MedicationExtractor(entries: Map<String, List<String>>, private val thresh
         for (line in lines) {
             if (line.confidence !in threshold..1.0) continue
             val text = MedicationRules.normalize(line.text)
-            if (prn.containsMatchIn(text)) continue
+            val negated = negation.containsMatchIn(text)
+            if (negated) continue
+            // An as-needed qualifier can appear on a separate line before or after the dose.
+            if (prn.containsMatchIn(text)) return ScheduleResult(ExtractedField(), emptyList(), ExtractedField(), null)
 
             val isInstruction = instruction.containsMatchIn(text)
             val printedIntervals = intervals.filter { (pattern, _) -> pattern.containsMatchIn(text) }
@@ -297,21 +303,22 @@ class MedicationExtractor(entries: Map<String, List<String>>, private val thresh
                 val minute = m.groupValues[2].ifEmpty { m.groupValues[3] }.toIntOrNull() ?: 0
                 if (hour in 0..23 && minute in 0..59) explicitClocks += hour * 60 + minute
             }
-            val negated = negation.containsMatchIn(text)
             if (explicitClocks.isNotEmpty()) {
-                if (printedIntervals.all { (_, defaults) -> defaults.size == explicitClocks.size }) {
-                    times += explicitClocks
+                val clocks = explicitClocks.sorted()
+                val consistent = printedIntervals.all { (pattern, defaults) ->
+                    defaults.size == clocks.size &&
+                        (pattern == twiceDaily || pattern == threeTimesDaily || matchesInterval(clocks))
                 }
+                if (consistent) times += clocks
             } else if (hasInterval) {
-                printedIntervals.singleOrNull()?.let { (_, defaults) -> times += defaults }
-            } else if (!negated) {
+                printedIntervals.map { it.second }.distinct().singleOrNull()?.let { times += it }
+            } else {
                 if (morningWord.containsMatchIn(remainder)) times += MORNING
                 if (lunchWord.containsMatchIn(remainder)) times += LUNCH
                 if (dinnerWord.containsMatchIn(remainder)) times += DINNER
                 if (bedtimeWord.containsMatchIn(remainder)) times += BEDTIME
             }
 
-            if (negated) continue
             for ((pattern, label) in notePatterns) {
                 if (pattern.containsMatchIn(text)) {
                     notes += label
@@ -323,6 +330,15 @@ class MedicationExtractor(entries: Map<String, List<String>>, private val thresh
         val noteField = if (notes.isEmpty()) ExtractedField() else ExtractedField(notes.joinToString(", "), noteConfidence)
         val durationDays = durations.distinct().singleOrNull()
         return ScheduleResult(unique(doses), times.sorted().take(MAX_SUGGESTED_TIMES), noteField, durationDays)
+    }
+
+    /** Check every gap, including the one between the last dose and tomorrow's first dose. */
+    private fun matchesInterval(clocks: List<Int>): Boolean {
+        val expected = MedicationRules.MINUTES_PER_DAY / clocks.size
+        val nextDay = clocks.first() + MedicationRules.MINUTES_PER_DAY
+        return (clocks + nextDay).zipWithNext().all { (start, end) ->
+            kotlin.math.abs(end - start - expected) <= INTERVAL_TOLERANCE_MINUTES
+        }
     }
 
     /** When both lines have bounds, require horizontal overlap and at most one line of vertical separation. */
