@@ -97,6 +97,13 @@ private const val EXIT_MS = 120
 
 private const val ARG_ID = "id"
 
+internal fun isEmergencyCardReady(
+    uid: String,
+    medicationState: ResultWrapper<MedicationViewModel.UiState>,
+    contactsState: ResultWrapper<ContactsViewModel.UiState>,
+): Boolean = medicationState is ResultWrapper.Success && medicationState.data.uid == uid &&
+    contactsState is ResultWrapper.Success && contactsState.data.uid == uid
+
 @Composable
 fun VendanzaCareApp() {
     val session: SessionViewModel = hiltViewModel()
@@ -162,6 +169,12 @@ private fun UserNavigation(
     var showEmergencyCard by rememberSaveable { mutableStateOf(false) }
     var showGuestImportDialog by remember { mutableStateOf(false) }
     var importStartedFromDialog by remember { mutableStateOf(false) }
+
+    LaunchedEffect(showEmergencyCard, medicationState, contactsState) {
+        if (showEmergencyCard && (medicationState is ResultWrapper.Error || contactsState is ResultWrapper.Error)) {
+            showEmergencyCard = false
+        }
+    }
 
     LaunchedEffect(data != null, medications) {
         if (data == null) return@LaunchedEffect
@@ -281,7 +294,7 @@ private fun UserNavigation(
             LocalTtsReader provides reader,
             LocalAppStrings provides strings,
         ) {
-            if (showEmergencyCard && medicationState !is ResultWrapper.Loading && contactsState !is ResultWrapper.Loading) {
+            if (showEmergencyCard && isEmergencyCardReady(uid, medicationState, contactsState)) {
                 val cardData = remember(medications, contacts, state.name, state.dateOfBirth, data?.day, state.language) {
                     EmergencyCardFormatter.buildCardData(
                         medications = medications,
@@ -292,7 +305,7 @@ private fun UserNavigation(
                         language = state.language,
                     )
                 }
-                EmergencyCardDialog(cardData = cardData, onClose = { showEmergencyCard = false })
+                EmergencyCardDialog(userId = uid, cardData = cardData, onClose = { showEmergencyCard = false })
             }
             if (showGuestImportDialog && !state.guest) {
                 GuestImportConfirmDialog(

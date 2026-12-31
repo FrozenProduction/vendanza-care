@@ -38,7 +38,7 @@ A aplicação MyHSMM permite consultar marcações hospitalares e pedir relatór
 - Os guias «Vou ser operado» (`cirurgia`) e «Evitar quedas» (`quedas`) incluem listas de verificação interativas. Funcionam sem internet e guardam o progresso de cada utilizador no telemóvel.
 - Os guias «Erros de medicação» (`erros`) e «Prevenir erros» (`prevencao`) incluem questionários de autoavaliação sem ligação à internet. Após cada resposta, o utente recebe de imediato uma explicação.
 - Os 12 vídeos incluem 24 pistas de legendas WebVTT em português e inglês. O leitor permite fazer uma pausa, retomar a reprodução e avançar ou recuar 10 segundos. Também permite percorrer a barra de progresso.
-- O utente pode escolher entre 17 perguntas de quatro temas para levar à consulta. Na barra de pesquisa do ecrã **Perguntas**, pode escrever ou ditar a pergunta. O VendanzaCare recorre ao reconhecimento de voz do Android (`RecognizerIntent`), sem pedir acesso ao microfone nem guardar gravações.
+- O utente pode escolher entre 17 perguntas de quatro temas para levar à consulta. Na barra de pesquisa do ecrã **Perguntas**, pode escrever ou ditar a pergunta. O ditado opcional usa o serviço de reconhecimento de voz do Android (`RecognizerIntent`). O funcionamento sem internet depende do dispositivo. O VendanzaCare não pede acesso ao microfone nem guarda gravações.
 - O motor local `QuestionMatcher` permite pesquisar respostas validadas pela ULSBE. Enquanto não houver respostas aprovadas, a aplicação encaminha o utente para o médico, o farmacêutico ou o SNS 24.
 - O cartão de urgência funciona sem internet. Reúne a medicação ativa, os tratamentos terminados nos últimos 14 dias e o contacto principal. O utente pode ampliar o código QR ou partilhar o resumo em texto. A opção **Exportar PDF** usa uma função nativa do Android para criar um documento A4 com o código QR incorporado.
 - Os atalhos abrem o marcador para o 112, o SNS 24 e o Centro de Informação Antivenenos. O utente confirma a chamada, tal como faz com os contactos pessoais.
@@ -46,7 +46,7 @@ A aplicação MyHSMM permite consultar marcações hospitalares e pedir relatór
 ### Medicação e lembretes
 
 1. **Foto.** O utente fotografa a embalagem ou o guia de tratamento, escolhe uma imagem da galeria ou preenche a ficha manualmente.
-2. **Dados.** O utente revê e corrige os campos sugeridos. Ao editar uma ficha existente, pode guardá-la neste passo.
+2. **Dados.** O utente revê e corrige os campos sugeridos. Ao editar uma ficha existente, pode guardá-la neste passo se a leitura não tiver aplicado sugestões de horários ou de data de fim.
 3. **Horas.** Pode definir até 24 horários diários por medicamento. Pode escolher horários por refeição, horas específicas ou intervalos de 6, 8, 12 ou 24 horas. Nos tratamentos temporários, pode indicar a data de fim.
 
 No telemóvel, o ML Kit reconhece o texto e o `MedicationExtractor` identifica os campos. Com internet e IA na nuvem ativa, a aplicação envia a fotografia escolhida para o Firebase AI Logic.
@@ -57,13 +57,15 @@ A verificação local procura princípios ativos repetidos. A pesquisa de possí
 
 ## Modo convidado e conta opcional
 
-Por predefinição, o modo convidado (`local_guest`) é **100% local e funciona sem internet**. A IA na nuvem começa desligada (`cloudAiEnabled = false`). Após ler o aviso de envio de dados, o convidado pode ativá-la com um toque. Os registos do convidado continuam fora do Firestore.
+No modo convidado (`local_guest`), a aplicação guarda os registos no telemóvel e, por predefinição, permite consultá-los e alterá-los sem internet. O ditado depende do serviço de voz do Android. A IA na nuvem começa desligada (`cloudAiEnabled = false`). Após ler o aviso de envio de dados, o convidado pode ativá-la com um toque. Os registos do convidado continuam fora do Firestore.
 
 A conta Firebase permite sincronizar dados e recuperá-los noutro telemóvel. O registo exige consentimento explícito para guardar e sincronizar os dados na nuvem. No protótipo, a IA na nuvem começa ativa com conta e pode ser desligada nas definições. Os [requisitos de consentimento e aprovação institucional](docs/contexto-e-ambito.md) aplicam-se antes da utilização em produção.
 
-- A importação opcional copia a medicação, as fotografias, as tomas recentes, os contactos e as definições. Os originais ficam no modo convidado.
+- A importação opcional copia a medicação, as fotografias, as tomas recentes e os contactos. Ao importar as definições, a aplicação copia a escala do texto e o idioma, reúne as perguntas selecionadas e só mantém a IA na nuvem ativa se já estivesse ativa em ambos os perfis. Exclui o progresso nas listas de verificação e preserva os originais no modo convidado.
 - **Apagar todos os dados** elimina os registos, as fotografias, a seleção de perguntas e o progresso nas listas de verificação da conta. Mantém o perfil e a sessão.
-- **Apagar conta permanentemente** exige a palavra-passe atual e elimina também o perfil e a conta. Ambas as opções preservam os dados do convidado.
+- **Apagar conta permanentemente** exige a palavra-passe atual e elimina também o perfil e a conta.
+
+Ambas as opções eliminam da cache o PDF do cartão de urgência exportado pela conta e preservam os dados do convidado. As cópias guardadas noutras aplicações ficam fora do controlo do VendanzaCare.
 
 ## Estrutura do repositório
 
@@ -87,7 +89,7 @@ Execute os comandos na raiz do repositório. No Windows PowerShell, use `.\gradl
 ./gradlew testDebugUnitTest assembleDebug assembleDebugAndroidTest assembleRelease
 ```
 
-O comando executa **141 testes unitários na JVM, distribuídos por 17 classes de teste**. Gera também os seguintes ficheiros em `app/build/outputs/apk/`.
+O comando executa **151 testes unitários na JVM, distribuídos por 17 classes de teste**. Gera também os seguintes ficheiros em `app/build/outputs/apk/`.
 
 | Ficheiro | Conteúdo |
 |---|---|
@@ -113,7 +115,7 @@ No ensaio com Android 15, a latência média foi de **179 ms no leitor local** e
 
 A equipa fez uma pequena verificação qualitativa com caixas reais. A futura avaliação quantitativa com a ULSBE deverá abranger diferentes condições de iluminação, reflexos, embalagens curvas e etiquetas vincadas.
 
-Os testes da JVM leem [ai/data/sample_eval.json](ai/data/sample_eval.json) e gravam `app/build/reports/ocr/predictions.json`. Execute depois os oito testes Python e o avaliador descritos em [ai/README.md](ai/README.md).
+Os testes da JVM leem [ai/data/sample_eval.json](ai/data/sample_eval.json) e gravam `app/build/reports/ocr/predictions.json`. Execute depois os testes Python e o avaliador descritos em [ai/README.md](ai/README.md). A execução dos oito testes requer as dependências opcionais `openpyxl`, `Pillow`, `ffmpeg` e `ffprobe`. Se faltar alguma, o programa ignora os testes que dela dependem.
 
 O [teste de vídeo](ai/test_video.py) confirma a codificação H.264 do MP4 e uma duração mínima de dois segundos. Nas legendas WebVTT e SRT, conta os blocos e verifica a ordem das frases. A comparação exata das marcas temporais entre idiomas cabe ao `ContentAssetsTest` na JVM.
 

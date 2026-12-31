@@ -33,6 +33,7 @@ class DefaultAccountDataManager internal constructor(
     private val contacts: ContactRepository,
     private val preferences: PreferencesRepository,
     private val photos: PhotoRepository.Factory,
+    private val pdfExporter: EmergencyPdfExporter,
     private val reminders: ReminderScheduler,
     private val sync: CloudSyncCoordinator,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
@@ -46,6 +47,7 @@ class DefaultAccountDataManager internal constructor(
         contacts: ContactRepository,
         preferences: PreferencesRepository,
         photos: PhotoRepository.Factory,
+        pdfExporter: EmergencyPdfExporter,
         reminders: ReminderScheduler,
         sync: CloudSyncCoordinator,
     ) : this(
@@ -56,6 +58,7 @@ class DefaultAccountDataManager internal constructor(
         contacts = contacts,
         preferences = preferences,
         photos = photos,
+        pdfExporter = pdfExporter,
         reminders = reminders,
         sync = sync,
         ioDispatcher = Dispatchers.IO,
@@ -92,11 +95,12 @@ class DefaultAccountDataManager internal constructor(
             contacts.clearAllLocal(userId)
             val photosDeleted = photos.forUser(userId).deleteAll()
             preferences.saveSelectedQuestions(userId, emptySet())
-            preferences.clearGuideChecklists(userId)
+            val checklistsCleared = preferences.clearGuideChecklists(userId)
             preferences.clearGuestSettingsImported(userId)
             reminders.cancelAll(userId)
+            val pdfCleared = pdfExporter.clearForUser(userId)
             sync.notifyPreferencesChanged(userId)
-            check(photosDeleted) { "Could not delete all medication photos" }
+            check(photosDeleted && checklistsCleared && pdfCleared) { "Could not clear all local account data" }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
@@ -118,7 +122,8 @@ class DefaultAccountDataManager internal constructor(
             val photosDeleted = photos.forUser(uid).deleteAll()
             val preferencesCleared = preferences.clearAll(uid)
             reminders.cancelAll(uid)
-            check(photosDeleted && preferencesCleared) { "Could not clear all local account data" }
+            val pdfCleared = pdfExporter.clearForUser(uid)
+            check(photosDeleted && preferencesCleared && pdfCleared) { "Could not clear all local account data" }
         }
         if (outcome is ResultWrapper.Success) {
             _accountDeleted.tryEmit(Unit)

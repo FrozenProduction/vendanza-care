@@ -13,7 +13,7 @@ As [regras do Firestore](firestore.rules) limitam o acesso de cada utilizador au
 | Tomas (`doses`) | Cada registo inclui o dia (`day`) e a chave da toma (`doseKey`). |
 | Contactos (`contacts`) | O nome admite até 120 caracteres e o número de telefone até 40. |
 
-As expressões regulares de `firestore.rules` verificam o formato ISO `YYYY-MM-DD` e os intervalos do mês e do dia. A aplicação confirma se a data existe no calendário, incluindo nos anos bissextos.
+As expressões regulares de `firestore.rules` verificam o formato ISO `YYYY-MM-DD` e os intervalos do mês e do dia. Os formulários de introdução de dados e as regras de domínio da aplicação confirmam se a data existe no calendário, incluindo nos anos bissextos.
 
 A equipa escolheu a localização europeia `eur3` para o Cloud Firestore na Firebase Console. Esta configuração aplica-se apenas à base de dados e não determina onde decorre a análise de imagens. O ficheiro `firestore.rules` define as condições de acesso aos dados.
 

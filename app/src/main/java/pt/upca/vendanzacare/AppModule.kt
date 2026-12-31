@@ -153,6 +153,7 @@ object AppModule {
         contacts: ContactRepository,
         preferences: PreferencesRepository,
         photos: PhotoRepository.Factory,
+        pdfExporter: EmergencyPdfExporter,
         reminders: ReminderScheduler,
         sync: CloudSyncCoordinator,
     ): AccountDataManager = DefaultAccountDataManager(
@@ -163,6 +164,7 @@ object AppModule {
         contacts = contacts,
         preferences = preferences,
         photos = photos,
+        pdfExporter = pdfExporter,
         reminders = reminders,
         sync = sync,
     )

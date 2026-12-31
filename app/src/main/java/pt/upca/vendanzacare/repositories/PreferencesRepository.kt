@@ -22,7 +22,7 @@ interface PreferencesRepository {
 
     fun checkedGuideItems(userId: String, guideId: String): Set<Int> = emptySet()
     fun saveCheckedGuideItems(userId: String, guideId: String, indices: Set<Int>) = Unit
-    fun clearGuideChecklists(userId: String) = Unit
+    fun clearGuideChecklists(userId: String): Boolean = true
 
     fun cloudAiEnabled(userId: String): Boolean = userId != GUEST_UID
     fun saveCloudAiEnabled(userId: String, enabled: Boolean) = Unit

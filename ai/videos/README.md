@@ -4,7 +4,7 @@ Uma cópia limpa do repositório permite compilar a aplicação e reproduzir os 
 
 ## Reprodução e legendas no Android
 
-O [AssetsContentParser](../../app/src/main/java/pt/upca/vendanzacare/services/local/AssetsContentParser.kt) procura primeiro um vídeo em `files/guias/`. Na ausência desse ficheiro, usa o recurso `R.raw.guia_<id>` indicado em `BUNDLED_VIDEOS`. As referências diretas permitem ao R8 conservar os 12 vídeos na versão de distribuição.
+O [AssetsContentParser](../../app/src/main/java/pt/upca/vendanzacare/services/local/AssetsContentParser.kt) procura primeiro um vídeo em `files/guias/`. Na ausência desse ficheiro, usa o recurso `R.raw.guia_<id>` indicado em `BUNDLED_VIDEOS`. No nome do recurso, os hífenes do identificador dão lugar a sublinhados, como em `guia_uso_seguro.mp4`. As referências diretas permitem ao R8 conservar os 12 vídeos na versão de distribuição.
 
 O [GuideVideoPlayer](../../app/src/main/java/pt/upca/vendanzacare/ui/guides/detail/GuideVideoPlayer.kt) usa o `VideoView` do Android e controlos em Jetpack Compose. Ao iniciar o vídeo, interrompe a leitura em voz alta. O utente pode fazer uma pausa, retomar ou repetir a reprodução. Pode ainda avançar ou recuar 10 segundos e deslocar a barra de progresso (`Slider`).
 
@@ -14,7 +14,7 @@ As legendas surgem sob o vídeo, numa área de alto contraste com texto ampliáv
 
 ## Produção dos vídeos
 
-O programa [generate_guide_video.py](generate_guide_video.py) integra a componente de Inteligência Artificial (IA). Usa os textos públicos de [conteudo.json](../../app/src/main/assets/conteudo.json), sem consultar dados dos utentes. Para gerar a narração, usa `edge-tts` com a voz `pt-PT-RaquelNeural` e velocidade `-15%`. O gerador junta as frases em WAV PCM mono a 24 kHz. Assim, mantém a narração alinhada com as marcas temporais das legendas.
+O programa [generate_guide_video.py](generate_guide_video.py) integra a componente de Inteligência Artificial (IA). Usa os textos públicos de [conteudo.json](../../app/src/main/assets/conteudo.json), sem consultar dados dos utentes. Para gerar a narração, usa `edge-tts` com a voz `pt-PT-RaquelNeural` e velocidade `-15%`. Nos vídeos ilustrados, o gerador junta as frases em formato WAV PCM mono a 24 kHz. Assim, mantém a narração alinhada com as marcas temporais das legendas.
 
 ### Imagens e segmentos de vídeo
 
@@ -22,7 +22,7 @@ O gerador procura recursos para uma a três cenas por guia em `ai/videos/illustr
 
 - Para cada cena, procura primeiro segmentos de vídeo (`.mp4`, `.mov` ou `.webm`). Remove o som original para preservar a narração.
 - Também aceita ilustrações (`.jpeg`, `.jpg`, `.png` ou `.webp`). Se faltarem cenas, reutiliza o último recurso disponível.
-- Ao gerar uma nova narração sem imagens, recorre a cartões de texto com a letra Atkinson Hyperlegible Next.
+- Na ausência de imagens, o gerador usa cartões de texto com a letra Atkinson Hyperlegible Next e combina cada cartão diretamente com o segmento MP3 da respetiva frase.
 
 O gerador procura limitar cada vídeo em movimento a **2,2 MiB**. Para isso, experimenta os valores de compressão CRF `32`, `34` e `36`. O teste na JVM admite até **2,4 MiB** por ficheiro.
 

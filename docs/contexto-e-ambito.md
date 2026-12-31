@@ -23,7 +23,7 @@ O VendanzaCare ajuda o utente a compreender os cuidados, organizar a medicação
 | Educação para a saúde | Ler ou ouvir 12 guias com 52 secções em português e inglês. Ver 12 vídeos com 24 pistas de legendas. | A aplicação não interpreta sintomas nem faz diagnósticos. |
 | Atividades dos guias | Sem internet, preencher listas de verificação interativas (`cirurgia`, `quedas`) e responder a questionários de autoavaliação (`erros`, `prevencao`). Cada resposta tem uma explicação imediata. | As atividades ajudam a rever os conteúdos. Não avaliam o estado de saúde do utente. |
 | Medicação | Fotografar a embalagem, rever os dados, definir horários e registar tomas. Consultar uma estimativa da adesão nos últimos 7 dias. | A aplicação não prescreve medicamentos, não altera doses nem recomenda a suspensão do tratamento. |
-| Consulta | Escolher entre 17 perguntas de quatro temas para levar à consulta. Escrever ou ditar uma pergunta na barra de pesquisa. | Não há consulta clínica em tempo real. |
+| Consulta | Escolher entre 17 perguntas de quatro temas para levar à consulta. Escrever ou ditar uma pergunta na barra de pesquisa. | O ditado usa o serviço de reconhecimento de voz do Android. O funcionamento sem internet depende do dispositivo. Não há consulta clínica em tempo real. |
 | Urgência | Mostrar o cartão com código QR ou exportá-lo em PDF A4 sem internet. Partilhar o resumo em texto. Abrir o marcador para o 112, o SNS 24 ou o Centro de Informação Antivenenos. | Cabe ao utente confirmar a chamada. |
 
 Os 12 guias, os 12 vídeos, as listas de verificação, os questionários de autoavaliação e o dicionário de medicamentos aguardam aprovação clínica formal da ULSBE antes da distribuição aos utentes.
@@ -44,7 +44,9 @@ No guia de cirurgia, o texto, a narração e as legendas em ambos os idiomas est
 
 ### Modo convidado
 
-Por predefinição, o modo convidado (`local_guest`) funciona 100% no telemóvel, sem ligação à internet. Este modo cumpre o requisito de minimização de dados definido pela ULSBE para a primeira versão (v1). Dispensa a criação de conta e mantém os registos no dispositivo.
+O modo convidado (`local_guest`) segue a orientação da ULSBE para a minimização de dados na primeira versão (v1). Dispensa a criação de conta e mantém os registos da aplicação no telemóvel, fora da nuvem. O utente pode consultar e alterar os registos sem internet. O ditado opcional depende do serviço de voz do Android.
+
+Os 12 guias abrangem os 12 temas educativos da ULSBE. Ficam fora da v1 a conversa clínica em tempo real, o jogo pediátrico de realidade aumentada e a plataforma de gestão editorial na Web.
 
 A IA na nuvem começa desativada (`cloudAiEnabled = false`). O convidado pode ativá-la com um toque após ler o aviso de envio de dados. Essa escolha não ativa a sincronização com o Firestore.
 
@@ -52,15 +54,15 @@ A IA na nuvem começa desativada (`cloudAiEnabled = false`). O convidado pode at
 
 No registo da conta, o utente assinala uma caixa de consentimento explícito. Esse consentimento abrange o armazenamento e a sincronização dos dados de saúde na nuvem. O projeto prevê como fundamento o [artigo 9.º, n.º 2, alínea a), do RGPD](https://eur-lex.europa.eu/eli/reg/2016/679/pt).
 
-A opção `cloudAiEnabled` controla separadamente a leitura de imagens e a verificação de medicação na nuvem. No protótipo, começa desativada no modo convidado (`false`) e ativa nas contas com sessão iniciada (`true`). O utente pode alterar esta opção nas **Definições**.
+A opção `cloudAiEnabled` controla em conjunto a leitura de imagens e a verificação de medicação na nuvem. No protótipo, começa desativada no modo convidado (`false`) e ativa nas contas com sessão iniciada (`true`). O utente pode alterar esta opção nas **Definições**.
 
 O protótipo ainda não pede consentimento explícito separado para a IA na nuvem. A entrada em produção exige que a aplicação o obtenha antes do primeiro envio. Ambos os serviços exigem a revisão do encarregado de proteção de dados (DPO) e a aprovação da ULSBE.
 
 A conta permite recuperar os dados noutro telemóvel. O Cloud Firestore guarda o perfil, as definições, os contactos, a medicação com miniaturas e as tomas. A localização europeia `eur3` refere-se apenas ao Cloud Firestore. Não determina onde a IA processa os pedidos.
 
-A aplicação limita a leitura das tomas aos últimos 14 dias. Os registos mais antigos não expiram automaticamente no servidor. As [regras de acesso](firestore.rules) restringem os dados de cada conta ao respetivo titular.
+A leitura das tomas inclui a data de corte, 14 dias antes da data atual. Ao marcar ou desmarcar uma toma e ao sincronizar as tomas, a aplicação elimina do telemóvel os registos anteriores a essa data. Os registos mais antigos não expiram automaticamente no servidor. As [regras de acesso](firestore.rules) restringem os dados de cada conta ao respetivo titular.
 
-O utente pode importar a medicação, as fotografias, as tomas recentes, os contactos e as definições do modo convidado. A importação preserva os originais no telemóvel.
+O utente pode importar a medicação, as fotografias, as tomas recentes e os contactos do modo convidado. A importação das definições copia a escala do texto e o idioma e reúne as perguntas selecionadas. Só mantém a IA na nuvem ativa se já estivesse ativa em ambos os perfis. Não inclui o progresso nas listas de verificação. Os originais permanecem no telemóvel.
 
 ### Eliminação de dados
 
@@ -69,7 +71,7 @@ A aplicação disponibiliza duas opções para exercer o direito ao apagamento p
 - **Apagar todos os dados** elimina a medicação, as fotografias, as tomas, os contactos, a seleção de perguntas e o progresso nas listas de verificação da conta. Mantém o perfil e a sessão.
 - **Apagar conta permanentemente** requer a palavra-passe atual. Elimina também o perfil, as preferências e a conta de autenticação.
 
-Ambas as opções preservam os dados do modo convidado. A eliminação na nuvem decorre por lotes e exige ligação à internet. Uma interrupção pode deixar o processo incompleto. A [arquitetura da aplicação](../architecture.md) descreve os limites desta operação.
+Ambas as opções eliminam da cache o PDF do cartão de urgência exportado pela conta e preservam os dados do modo convidado. As cópias que o utente tenha guardado noutras aplicações ficam fora do controlo do VendanzaCare. A eliminação na nuvem decorre por lotes e exige ligação à internet. Uma interrupção pode deixar o processo incompleto. A [arquitetura da aplicação](../architecture.md) descreve os limites desta operação.
 
 ## Referências
 

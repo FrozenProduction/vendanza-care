@@ -57,11 +57,11 @@ class SharedPreferencesRepository(private val context: Context) : PreferencesRep
         editor.apply()
     }
 
-    override fun clearGuideChecklists(userId: String) {
+    override fun clearGuideChecklists(userId: String): Boolean {
         val preferences = prefs(userId)
         val editor = preferences.edit()
         preferences.all.keys.filter { it.startsWith(CHECKLIST_PREFIX) }.forEach { editor.remove(it) }
-        editor.apply()
+        return editor.commit()
     }
 
     override fun cloudAiEnabled(userId: String): Boolean =

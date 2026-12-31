@@ -3,15 +3,26 @@ package pt.upca.vendanzacare
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
+import java.io.File
+import kotlin.io.path.createTempDirectory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import pt.upca.vendanzacare.domain.EmergencyCardFormatter
 import pt.upca.vendanzacare.models.AppLanguages
 import pt.upca.vendanzacare.models.Contact
+import pt.upca.vendanzacare.models.GUEST_UID
 import pt.upca.vendanzacare.models.Medication
+import pt.upca.vendanzacare.models.UiError
+import pt.upca.vendanzacare.repositories.ResultWrapper
+import pt.upca.vendanzacare.services.local.clearEmergencyPdfs
+import pt.upca.vendanzacare.services.local.emergencyPdfFile
 import pt.upca.vendanzacare.services.local.pdfPageBreaks
+import pt.upca.vendanzacare.ui.contacts.ContactsViewModel
+import pt.upca.vendanzacare.ui.medication.MedicationViewModel
+import pt.upca.vendanzacare.ui.navigation.isEmergencyCardReady
 import pt.upca.vendanzacare.ui.util.EnglishStrings
 import pt.upca.vendanzacare.ui.util.PortugueseStrings
 
@@ -19,6 +30,103 @@ import pt.upca.vendanzacare.ui.util.PortugueseStrings
 class EmergencyCardFormatterTest {
 
     private val today = "2026-12-25"
+
+    private val medications = ResultWrapper.Success(MedicationViewModel.UiState(uid = "account", day = today))
+    private val contacts = ResultWrapper.Success(ContactsViewModel.UiState("account", emptyList()))
+
+    @Test
+    fun cardAllowsEmptyListsOnlyAfterBothReadsSucceed() {
+        assertTrue(isEmergencyCardReady("account", medications, contacts))
+        assertFalse(isEmergencyCardReady("account", ResultWrapper.Loading, contacts))
+        assertFalse(isEmergencyCardReady("account", medications, ResultWrapper.Loading))
+    }
+
+    @Test
+    fun cardRejectsEitherReadError() {
+        val medicationError = ResultWrapper.Error(UiError.MEDICATION_READ_FAILED)
+        val contactError = ResultWrapper.Error(UiError.CONTACT_READ_FAILED)
+        assertFalse(isEmergencyCardReady("account", medicationError, contacts))
+        assertFalse(isEmergencyCardReady("account", medications, contactError))
+    }
+
+    @Test
+    fun cardRejectsStaleMedicationOrContactDataFromAnotherUser() {
+        val guestMedications = ResultWrapper.Success(medications.data.copy(uid = GUEST_UID))
+        val guestContacts = ResultWrapper.Success(contacts.data.copy(uid = GUEST_UID))
+        assertFalse(isEmergencyCardReady("account", guestMedications, contacts))
+        assertFalse(isEmergencyCardReady("account", medications, guestContacts))
+        assertFalse(isEmergencyCardReady("account", guestMedications, guestContacts))
+    }
+
+    @Test
+    fun pdfPathUsesAnOpaqueStableFolderPerUserAndKeepsTheSharedFilename() {
+        val exports = File("exports")
+        val uid = "signed-in-user"
+        val pdf = emergencyPdfFile(exports, uid)
+        assertEquals(pdf, emergencyPdfFile(exports, uid))
+        assertEquals("vendanzacare-medicacao.pdf", pdf.name)
+        val folder = checkNotNull(pdf.parentFile)
+        assertEquals(exports, folder.parentFile)
+        assertTrue(folder.name.matches(Regex("[0-9a-f]{16}")))
+        assertFalse(pdf.path.contains(uid))
+        val guest = emergencyPdfFile(exports, GUEST_UID)
+        assertFalse(guest.path.contains(GUEST_UID))
+        assertNotEquals(folder, guest.parentFile)
+        assertNotEquals(folder, emergencyPdfFile(exports, "another-user").parentFile)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun pdfPathRejectsBlankUserIds() {
+        emergencyPdfFile(File("exports"), "  ")
+    }
+
+    @Test
+    fun pdfCleanupRevokesAndRemovesOnlyTheTargetAndLegacyExports() {
+        val exports = createTempDirectory("exports").toFile()
+        try {
+            fun export(uid: String) = emergencyPdfFile(exports, uid).apply {
+                checkNotNull(parentFile).mkdirs()
+                writeText("card")
+            }
+            val account = export("account")
+            val guest = export(GUEST_UID)
+            val other = export("other")
+            val legacy = File(exports, account.name).apply { writeText("legacy") }
+            File(account.parentFile, "card-old.tmp").writeText("incomplete")
+            val revoked = mutableListOf<File>()
+
+            assertFalse(clearEmergencyPdfs(exports, " ") { revoked += it })
+            assertTrue(revoked.isEmpty())
+            assertTrue(clearEmergencyPdfs(exports, "account") { revoked += it })
+            assertEquals(listOf(account, legacy), revoked)
+            assertFalse(checkNotNull(account.parentFile).exists())
+            assertFalse(legacy.exists())
+            assertTrue(clearEmergencyPdfs(exports, "account") { revoked += it })
+            assertEquals(listOf(account, legacy, account), revoked)
+            assertEquals("card", guest.readText())
+            assertEquals("card", other.readText())
+        } finally {
+            exports.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun pdfCleanupReportsFailureIfTheLegacyPathCannotBeRemoved() {
+        val exports = createTempDirectory("exports").toFile()
+        try {
+            val account = emergencyPdfFile(exports, "account")
+            checkNotNull(account.parentFile).mkdirs()
+            account.writeText("card")
+            val legacy = File(exports, account.name).apply { mkdir() }
+            File(legacy, "unexpected").writeText("keep")
+
+            assertFalse(clearEmergencyPdfs(exports, "account") {})
+            assertFalse(account.exists())
+            assertTrue(legacy.exists())
+        } finally {
+            exports.deleteRecursively()
+        }
+    }
 
     @Test
     fun paginationKeepsShortEntriesTogetherAndSplitsLongNotesOnlyBetweenLines() {

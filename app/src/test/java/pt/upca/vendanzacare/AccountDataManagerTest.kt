@@ -14,6 +14,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import pt.upca.vendanzacare.domain.EmergencyCardData
+import pt.upca.vendanzacare.domain.EmergencyCardLabels
 import pt.upca.vendanzacare.domain.LARGE_TEXT_SCALE
 import pt.upca.vendanzacare.domain.NORMAL_TEXT_SCALE
 import pt.upca.vendanzacare.models.Account
@@ -33,6 +35,7 @@ import pt.upca.vendanzacare.repositories.CloudUnavailableException
 import pt.upca.vendanzacare.repositories.ContactRepository
 import pt.upca.vendanzacare.repositories.DefaultAccountDataManager
 import pt.upca.vendanzacare.repositories.DoseRepository
+import pt.upca.vendanzacare.repositories.EmergencyPdfExporter
 import pt.upca.vendanzacare.repositories.MedicationRepository
 import pt.upca.vendanzacare.repositories.PhotoRepository
 import pt.upca.vendanzacare.repositories.PreferencesRepository
@@ -51,6 +54,41 @@ class AccountDataManagerTest {
         assertEquals(listOf("account"), harness.reminders.cancelledUsers)
         assertEquals(ResultWrapper.Error(UiError.DELETE_ACCOUNT_FAILED), harness.manager.deleteAccount("correct-pass"))
         assertEquals("account", harness.auth.account.value.uid)
+    }
+
+    @Test
+    fun failedPdfCleanupReportsDataErasureFailureAndStillCancelsReminders() = runTest {
+        val harness = TestHarness(StandardTestDispatcher(testScheduler))
+        harness.seedAccountAndGuest("account")
+        harness.pdfExporter.clearSucceeds = false
+
+        assertEquals(ResultWrapper.Error(UiError.DELETE_DATA_FAILED), harness.manager.deleteAllAccountData("account"))
+        assertEquals(listOf("account"), harness.pdfExporter.clearedUsers)
+        assertEquals(listOf("account"), harness.reminders.cancelledUsers)
+    }
+
+    @Test
+    fun failedPdfCleanupPreventsAuthDeletionAndStillCancelsReminders() = runTest {
+        val harness = TestHarness(StandardTestDispatcher(testScheduler))
+        harness.seedAccountAndGuest("account")
+        harness.pdfExporter.clearSucceeds = false
+
+        assertEquals(ResultWrapper.Error(UiError.DELETE_ACCOUNT_FAILED), harness.manager.deleteAccount("correct-pass"))
+        assertEquals(listOf("account"), harness.pdfExporter.clearedUsers)
+        assertEquals(listOf("account"), harness.reminders.cancelledUsers)
+        assertEquals("account", harness.auth.account.value.uid)
+    }
+
+    @Test
+    fun failedChecklistCommitPreventsReportingDataErasureAndStillCancelsReminders() = runTest {
+        val harness = TestHarness(StandardTestDispatcher(testScheduler))
+        harness.seedAccountAndGuest("account")
+        harness.preferences.commitSucceeds = false
+
+        assertEquals(ResultWrapper.Error(UiError.DELETE_DATA_FAILED), harness.manager.deleteAllAccountData("account"))
+        assertEquals(listOf("account"), harness.reminders.cancelledUsers)
+        assertEquals(listOf("account"), harness.pdfExporter.clearedUsers)
+        assertEquals(setOf(1), harness.preferences.checkedGuideItems(GUEST_UID, "quedas"))
     }
 
     @Test
@@ -85,6 +123,7 @@ class AccountDataManagerTest {
         assertTrue(harness.doses.listFrom(uid, "2026-01-01").isEmpty())
         assertTrue(harness.contacts.list(uid).isEmpty())
         assertEquals(listOf(uid), harness.deletedPhotosFor)
+        assertEquals(listOf(uid), harness.pdfExporter.clearedUsers)
         assertTrue(harness.preferences.selectedQuestions(uid).isEmpty())
         assertTrue(harness.preferences.checkedGuideItems(uid, "cirurgia").isEmpty())
         assertTrue(harness.preferences.checkedGuideItems(uid, "quedas").isEmpty())
@@ -125,6 +164,7 @@ class AccountDataManagerTest {
         assertEquals(1, harness.doses.listFrom(uid, "2026-01-01").size)
         assertEquals(1, harness.contacts.list(uid).size)
         assertTrue(harness.deletedPhotosFor.isEmpty())
+        assertTrue(harness.pdfExporter.clearedUsers.isEmpty())
         assertTrue(harness.reminders.cancelledUsers.isEmpty())
         assertEquals(setOf("u-q1"), harness.preferences.selectedQuestions(uid))
         assertEquals(setOf(0, 3), harness.preferences.checkedGuideItems(uid, "quedas"))
@@ -150,6 +190,7 @@ class AccountDataManagerTest {
         assertEquals(1, harness.medications.list(uid).size)
         assertEquals(1, harness.contacts.list(uid).size)
         assertTrue(harness.deletedPhotosFor.isEmpty())
+        assertTrue(harness.pdfExporter.clearedUsers.isEmpty())
         assertEquals(uid, harness.auth.account.value.uid)
     }
 
@@ -167,6 +208,7 @@ class AccountDataManagerTest {
         assertEquals(uid, harness.auth.account.value.uid)
         assertEquals(1, harness.medications.list(uid).size)
         assertTrue(harness.deletedPhotosFor.isEmpty())
+        assertTrue(harness.pdfExporter.clearedUsers.isEmpty())
     }
 
     @Test
@@ -193,6 +235,7 @@ class AccountDataManagerTest {
         assertTrue(harness.doses.listFrom(uid, "2026-01-01").isEmpty())
         assertTrue(harness.contacts.list(uid).isEmpty())
         assertEquals(listOf(uid), harness.deletedPhotosFor)
+        assertEquals(listOf(uid), harness.pdfExporter.clearedUsers)
         assertEquals(listOf(uid), harness.preferences.clearedAllUsers)
         assertTrue(harness.preferences.checkedGuideItems(uid, "quedas").isEmpty())
         assertEquals(setOf(1), harness.preferences.checkedGuideItems(GUEST_UID, "quedas"))
@@ -215,6 +258,7 @@ class AccountDataManagerTest {
         val doses = InMemoryDoseRepo()
         val contacts = InMemoryContactRepo()
         val preferences = InMemoryPrefsRepo()
+        val pdfExporter = FakePdfExporter()
         val reminders = RecordingReminders()
         val photos = PhotoRepository.Factory { uid ->
             object : PhotoRepository {
@@ -239,6 +283,7 @@ class AccountDataManagerTest {
             contacts = contacts,
             preferences = preferences,
             photos = photos,
+            pdfExporter = pdfExporter,
             reminders = reminders,
             sync = sync,
             ioDispatcher = dispatcher,
@@ -388,8 +433,9 @@ class AccountDataManagerTest {
         override fun saveCheckedGuideItems(userId: String, guideId: String, indices: Set<Int>) {
             checklists[userId to guideId] = indices
         }
-        override fun clearGuideChecklists(userId: String) {
+        override fun clearGuideChecklists(userId: String): Boolean {
             checklists.keys.removeAll { it.first == userId }
+            return commitSucceeds
         }
         override fun saveSelectedQuestions(userId: String, ids: Set<String>) { questions[userId] = ids }
         override fun cloudAiEnabled(userId: String) = cloudAi[userId] ?: super.cloudAiEnabled(userId)
@@ -409,6 +455,23 @@ class AccountDataManagerTest {
             cloudAi.remove(userId)
             guestImported.remove(userId)
             return commitSucceeds
+        }
+    }
+
+    private class FakePdfExporter : EmergencyPdfExporter {
+        val clearedUsers = mutableListOf<String>()
+        var clearSucceeds = true
+
+        override suspend fun exportPdf(
+            userId: String,
+            data: EmergencyCardData,
+            labels: EmergencyCardLabels,
+            qrPayload: String,
+        ): String? = error("Unexpected PDF export during erasure")
+
+        override suspend fun clearForUser(userId: String): Boolean {
+            clearedUsers += userId
+            return clearSucceeds
         }
     }
 

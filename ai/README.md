@@ -4,7 +4,7 @@ A componente de Inteligência Artificial (IA) permite ler embalagens e guias de 
 
 ## Leitura de embalagens e guias de tratamento
 
-O [OcrReaderViewModel](../app/src/main/java/pt/upca/vendanzacare/ui/medication/detail/OcrReaderViewModel.kt) coordena o reconhecimento ótico de caracteres (OCR) e a extração dos campos da ficha. Por predefinição, o modo convidado funciona 100% no telemóvel e sem internet (`cloudAiEnabled = false`). Após ler o aviso, o convidado pode ativar a IA na nuvem com um toque. No protótipo, a opção está ativa por predefinição nas contas autenticadas.
+O [OcrReaderViewModel](../app/src/main/java/pt/upca/vendanzacare/ui/medication/detail/OcrReaderViewModel.kt) coordena o reconhecimento ótico de caracteres (OCR) e a extração dos campos da ficha. Por predefinição, no modo convidado, a aplicação guarda os registos e executa a leitura e a verificação de medicação no telemóvel, sem internet (`cloudAiEnabled = false`). Após ler o aviso, o convidado pode ativar a IA na nuvem com um toque. No protótipo, a opção está ativa por predefinição nas contas autenticadas.
 
 ### Leitura local
 
@@ -29,7 +29,7 @@ O leitor usa `firebase-ai` com o modelo `gemini-3.5-flash-lite` e temperatura `0
 
 As instruções pedem ao modelo que transcreva apenas texto legível, sem deduzir a posologia. Se o princípio ativo estiver oculto, o modelo deve deixar o campo em branco. A marca, por si só, não basta para identificar a substância na leitura visual.
 
-O código Kotlin rejeita nomes isolados de laboratórios (`MedicationRules.sanitizeGenericBrand`) e uniformiza as maiúsculas das marcas (`MedicationRules.formatBrandCasing`). Uma leitura vazia preserva os campos já preenchidos. O utente revê os dados antes de guardar a ficha.
+O código Kotlin rejeita nomes isolados de laboratórios (`MedicationRules.sanitizeGenericBrand`) e uniformiza as maiúsculas das marcas (`MedicationRules.formatBrandCasing`). Uma leitura vazia preserva os campos já preenchidos. Mesmo sem identificar uma nova marca ou um novo princípio ativo, uma extração parcial pode preencher os campos para os quais obteve valores. O utente revê esses dados no passo 2 antes de guardar a ficha.
 
 O código-fonte público não contém nenhuma chave da API Gemini. O Git ignora `app/google-services.json`. O Gradle só incorpora a configuração do cliente Firebase durante a compilação local, se o ficheiro existir.
 
@@ -93,7 +93,7 @@ O [eval_ocr.py](eval_ocr.py) compara a marca, o princípio ativo, a dosagem e a 
 | Falsos positivos em campos que deviam ficar vazios | ≤ 3% | 0,0% |
 | Valores errados no total de campos | ≤ 3% | 0,0% |
 
-Dos oito testes Python, sete verificam as métricas e a conversão do dicionário em [test_ia.py](test_ia.py). O oitavo, em [test_video.py](test_video.py), exige Pillow, `ffmpeg` e `ffprobe`. Confirma a codificação H.264 do MP4 e uma duração mínima de dois segundos.
+Dos oito testes Python, sete verificam as métricas e a conversão do dicionário em [test_ia.py](test_ia.py). O teste de conversão de ficheiros `.xlsx` é ignorado se a biblioteca opcional `openpyxl` não estiver instalada. O oitavo, em [test_video.py](test_video.py), exige Pillow, `ffmpeg` e `ffprobe`. Confirma a codificação H.264 do MP4 e uma duração mínima de dois segundos.
 
 Em WebVTT e SRT, conta dois blocos pelas marcas temporais e verifica a ordem das frases. O teste não compara os valores numéricos dessas marcas.
 
@@ -111,6 +111,6 @@ Os casos com posologia ou indicação de toma em SOS também contam para a ident
 | Segurança na toma em SOS | 1 | Ausência de horários sugeridos. |
 | Abstenção perante uma imagem sem medicamento | 1 | Todos os campos vazios. |
 
-No ensaio com Android 15, o tempo médio por imagem foi de **179 ms no telemóvel** e **1 409 ms na nuvem**. Nenhum leitor confundiu um nome isolado de laboratório com a marca.
+Na execução do `DualEngineAiBenchmarkTest` registada em Android 15, a latência média por imagem foi de **179 ms no telemóvel** e **1 409 ms na nuvem**. Nenhum leitor confundiu um nome isolado de laboratório com a marca.
 
 A leitura remota requer Firebase configurado e ligação à internet. Sem resposta da nuvem, o teste regista uma extração vazia. A única asserção automática confirma que o leitor local executou os 15 casos. O teste não impõe um limiar de acerto.

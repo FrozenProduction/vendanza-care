@@ -8,12 +8,14 @@ import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
+import android.net.Uri
 import android.text.SpannableString
 import android.text.StaticLayout
 import android.text.TextPaint
 import android.text.style.StyleSpan
 import androidx.core.content.FileProvider
 import java.io.File
+import java.security.MessageDigest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -26,22 +28,46 @@ import pt.upca.vendanzacare.models.Medication
 import pt.upca.vendanzacare.repositories.EmergencyPdfExporter
 import pt.upca.vendanzacare.repositories.QrCodeEncoder
 
+internal fun emergencyPdfFile(exports: File, userId: String): File {
+    require(userId.isNotBlank())
+    val digest = MessageDigest.getInstance("SHA-256").digest(userId.toByteArray(Charsets.UTF_8))
+    val folder = digest.toHexString(0, 8)
+    return File(File(exports, folder), "vendanzacare-medicacao.pdf")
+}
+
+internal fun clearEmergencyPdfs(exports: File, userId: String, revokeRead: (File) -> Unit): Boolean {
+    if (userId.isBlank()) return false
+    val outFile = emergencyPdfFile(exports, userId)
+    val legacy = File(exports, outFile.name)
+    // The cache may have been evicted while a reader still holds a grant.
+    runCatching { revokeRead(outFile) }
+    if (legacy.exists()) runCatching { revokeRead(legacy) }
+
+    // Remove interrupted writes too, without traversing any other user's directory.
+    val userCleared = checkNotNull(outFile.parentFile).deleteRecursively()
+    val legacyCleared = !legacy.exists() || legacy.delete()
+    return userCleared && legacyCleared
+}
+
 class EmergencyCardPdfGenerator(
     private val context: Context,
     private val qrCodeEncoder: QrCodeEncoder,
 ) : EmergencyPdfExporter {
 
     private val exportMutex = Mutex()
+    private val exports get() = File(context.cacheDir, "exports")
 
     override suspend fun exportPdf(
+        userId: String,
         data: EmergencyCardData,
         labels: EmergencyCardLabels,
         qrPayload: String,
     ): String? = withContext(Dispatchers.IO) {
         exportMutex.withLock {
             try {
+                val outFile = emergencyPdfFile(exports, userId)
                 val qr = qrCodeEncoder.encode(qrPayload, 1024) ?: return@withLock null
-                writePdf(data, labels, qr)
+                writePdf(outFile, data, labels, qr)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -50,11 +76,22 @@ class EmergencyCardPdfGenerator(
         }
     }
 
-    // The export path is shared. Only replace the previous card after the entire new PDF is written.
-    private fun writePdf(data: EmergencyCardData, labels: EmergencyCardLabels, qr: Bitmap): String {
-        val outFile = File(context.cacheDir, "exports/vendanzacare-medicacao.pdf")
-        outFile.parentFile?.mkdirs()
-        val staging = File.createTempFile("card-", ".tmp", context.cacheDir)
+    override suspend fun clearForUser(userId: String): Boolean = withContext(Dispatchers.IO) {
+        exportMutex.withLock {
+            clearEmergencyPdfs(exports, userId) { revokeRead(it) }
+        }
+    }
+
+    private fun revokeRead(file: File): Uri {
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fotos", file)
+        context.revokeUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        return uri
+    }
+
+    private fun writePdf(outFile: File, data: EmergencyCardData, labels: EmergencyCardLabels, qr: Bitmap): String {
+        val directory = checkNotNull(outFile.parentFile)
+        directory.mkdirs()
+        val staging = File.createTempFile("card-", ".tmp", directory)
         try {
             val document = PdfDocument()
             try {
@@ -63,8 +100,7 @@ class EmergencyCardPdfGenerator(
             } finally {
                 document.close()
             }
-            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fotos", outFile)
-            context.revokeUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            val uri = revokeRead(outFile)
             check(staging.renameTo(outFile))
             return uri.toString()
         } finally {

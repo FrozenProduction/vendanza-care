@@ -52,6 +52,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import pt.upca.vendanzacare.domain.EmergencyCardData
 import pt.upca.vendanzacare.domain.EmergencyCardFormatter
+import pt.upca.vendanzacare.domain.EmergencyCardLabels
 import pt.upca.vendanzacare.domain.MedicationRules
 import pt.upca.vendanzacare.models.Medication
 import pt.upca.vendanzacare.repositories.EmergencyPdfExporter
@@ -73,11 +74,21 @@ private const val QR_CARD_SIZE_PX = 640
 private const val QR_FULLSCREEN_SIZE_PX = 960
 
 val LocalQrEncoder = staticCompositionLocalOf<QrCodeEncoder> { QrCodeEncoder { _, _ -> null } }
-val LocalPdfExporter = staticCompositionLocalOf<EmergencyPdfExporter> { EmergencyPdfExporter { _, _, _ -> null } }
+val LocalPdfExporter = staticCompositionLocalOf<EmergencyPdfExporter> {
+    object : EmergencyPdfExporter {
+        override suspend fun exportPdf(
+            userId: String,
+            data: EmergencyCardData,
+            labels: EmergencyCardLabels,
+            qrPayload: String,
+        ): String? = null
+    }
+}
 
 /** Offline emergency medication card with scannable QR code, share summary and TTS readout. */
 @Composable
 fun EmergencyCardDialog(
+    userId: String,
     cardData: EmergencyCardData,
     onClose: () -> Unit,
 ) {
@@ -101,7 +112,7 @@ fun EmergencyCardDialog(
 
     LaunchedEffect(exporting) {
         if (!exporting) return@LaunchedEffect
-        val uri = pdfExporter.exportPdf(cardData, cardLabels, qrPayload)
+        val uri = pdfExporter.exportPdf(userId, cardData, cardLabels, qrPayload)
         exportFailed = uri == null || !sharePdf(context, cardLabels.shareHeader, uri)
         exporting = false
     }
