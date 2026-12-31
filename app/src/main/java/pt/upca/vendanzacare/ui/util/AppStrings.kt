@@ -18,6 +18,9 @@ interface AppStrings {
     val searchAnswers: String
     val questionField: String
     val search: String
+    val dictateQuestion: String
+    val dictationPrompt: String
+    val dictationUnavailable: String
     val consultationTitle: String
     val noAnswer: String
     val answerTitle: String
@@ -194,6 +197,9 @@ interface AppStrings {
     val qrFullScreenTitle: String
     val qrFullScreenHint: String
     val shareSummary: String
+    val exportPdf: String
+    val exportingPdf: String
+    val pdfExportError: String
     val noActiveMedications: String
     val checkCompatibility: String
     val compatibilityTitle: String
@@ -257,6 +263,13 @@ interface AppStrings {
     val stop: String
     val voiceUnavailable: String
     val chooseQuestions: String
+    val resetChecklist: String
+    val itemChecked: String
+    val itemUnchecked: String
+    fun checklistProgress(checked: Int, total: Int): String
+    val correctAnswer: String
+    fun incorrectAnswer(correctOption: String): String
+    fun quizResult(score: Int, total: Int): String
 
     // Medication list
     val myMedication: String
@@ -423,6 +436,9 @@ object PortugueseStrings : AppStrings {
     override val searchAnswers = "Pesquisar resposta validada"
     override val questionField = "Escreva a sua pergunta"
     override val search = "Procurar"
+    override val dictateQuestion = "Ditar a pergunta"
+    override val dictationPrompt = "Diga a sua pergunta."
+    override val dictationUnavailable = "O reconhecimento de voz não está disponível. Pode escrever a pergunta."
     override val consultationTitle = "Preparar a consulta"
     override val noAnswer = "Não encontrámos uma resposta para essa pergunta nos nossos guias. Fale com o seu médico, farmacêutico ou ligue para o SNS 24 (808 24 24 24)."
     override val answerTitle = "Resposta"
@@ -594,6 +610,9 @@ object PortugueseStrings : AppStrings {
     override val qrFullScreenTitle = "Código QR de urgência"
     override val qrFullScreenHint = "Mostre este código ao médico ou enfermeiro. Funciona sem internet."
     override val shareSummary = "Partilhar resumo"
+    override val exportPdf = "Exportar PDF"
+    override val exportingPdf = "A gerar o PDF…"
+    override val pdfExportError = "Não foi possível gerar ou partilhar o PDF. Tente novamente ou partilhe o resumo."
     override val noActiveMedications = "Sem medicação ativa registada."
     override val checkCompatibility = "Verificar compatibilidade"
     override val compatibilityTitle = "Verificação da lista"
@@ -655,6 +674,14 @@ object PortugueseStrings : AppStrings {
     override val stop = "Parar"
     override val voiceUnavailable = "Sem voz neste telemóvel"
     override val chooseQuestions = "Escolher perguntas para a consulta"
+    override val resetChecklist = "Limpar"
+    override val itemChecked = "Verificado."
+    override val itemUnchecked = "Por verificar."
+    override fun checklistProgress(checked: Int, total: Int) = "$checked de $total verificados"
+    override val correctAnswer = "Resposta certa."
+    override fun incorrectAnswer(correctOption: String) = "Resposta incorreta. A resposta certa é «$correctOption»"
+    override fun quizResult(score: Int, total: Int) = "Acertou em $score de $total. " +
+        if (score == total) "Muito bem!" else "Reveja as explicações e tente novamente."
 
     override val myMedication = "A minha medicação"
     override val emptyListTitle = "A lista está vazia"
@@ -767,6 +794,9 @@ object PortugueseStrings : AppStrings {
         endedQrWord = "fim",
         endedShareWord = "terminou em",
         moreSuffix = "mais...",
+        birthDatePrefix = "Data de nascimento",
+        pdfDisclaimer = "Documento informativo gerado pela aplicação VendanzaCare · " +
+            "Confirme sempre com o seu profissional de saúde.",
     )
 
     override fun compatibilityFallbackLabels() = CompatibilityFallbackLabels(
@@ -807,6 +837,9 @@ object EnglishStrings : AppStrings {
     override val searchAnswers = "Search for a validated answer"
     override val questionField = "Write your question"
     override val search = "Search"
+    override val dictateQuestion = "Dictate your question"
+    override val dictationPrompt = "Say your question."
+    override val dictationUnavailable = "Speech recognition is unavailable. You can type your question."
     override val consultationTitle = "Prepare for your appointment"
     override val noAnswer = "We could not find an answer to that question in our guides. Speak with your doctor or pharmacist, or call SNS 24 (808 24 24 24)."
     override val answerTitle = "Answer"
@@ -978,6 +1011,9 @@ object EnglishStrings : AppStrings {
     override val qrFullScreenTitle = "Emergency QR code"
     override val qrFullScreenHint = "Show this code to your doctor or nurse. Works offline."
     override val shareSummary = "Share summary"
+    override val exportPdf = "Export PDF"
+    override val exportingPdf = "Generating PDF…"
+    override val pdfExportError = "Could not create or share the PDF. Try again or share the summary."
     override val noActiveMedications = "No active medication listed."
     override val checkCompatibility = "Check compatibility"
     override val compatibilityTitle = "Medication list check"
@@ -1039,6 +1075,14 @@ object EnglishStrings : AppStrings {
     override val stop = "Stop"
     override val voiceUnavailable = "No voice on this phone"
     override val chooseQuestions = "Choose questions for the appointment"
+    override val resetChecklist = "Reset"
+    override val itemChecked = "Checked."
+    override val itemUnchecked = "Unchecked."
+    override fun checklistProgress(checked: Int, total: Int) = "$checked of $total checked"
+    override val correctAnswer = "Correct."
+    override fun incorrectAnswer(correctOption: String) = "Incorrect. The correct answer is “$correctOption”"
+    override fun quizResult(score: Int, total: Int) = "You got $score out of $total right. " +
+        if (score == total) "Well done!" else "Review the explanations and try again."
 
     override val myMedication = "My medication"
     override val emptyListTitle = "The list is empty"

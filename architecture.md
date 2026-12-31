@@ -1,6 +1,6 @@
 # Arquitetura do VendanzaCare
 
-A unidade curricular de Programação de Dispositivos Móveis (PDM) abrange toda a aplicação Android e a respetiva Clean Architecture. O módulo Gradle `:app` usa Kotlin e Jetpack Compose no pacote [`pt.upca.vendanzacare`](app/src/main/java/pt/upca/vendanzacare/).
+A unidade curricular de Programação de Dispositivos Móveis (PDM) abrange toda a aplicação Android e a respetiva Clean Architecture. O módulo Gradle [`:app`](app/build.gradle.kts) usa Kotlin e Jetpack Compose no pacote `pt.upca.vendanzacare`.
 
 A aplicação adota o padrão MVVM. O Room guarda os registos no telemóvel e permite consultá-los sem ligação à internet. A sincronização com o Firestore depende de uma conta. A leitura de embalagens e a verificação de medicação têm alternativas locais.
 
@@ -9,11 +9,11 @@ A aplicação adota o padrão MVVM. O Room guarda os registos no telemóvel e pe
 | Pacote | Responsabilidade |
 |---|---|
 | `models/` | Tipos partilhados para contas, medicação, tomas, contactos, guias, leitura de texto e sincronização. Inclui `AppLanguages`, `NationalContacts`, `UiError` e `FirestoreSchema` em `CloudSyncModels.kt`. |
-| `domain/` | Regras de medicação, alarmes, adesão, cartão de urgência, escala do texto e análise de legendas WebVTT. Inclui `MedicationExtractor`, `CompatibilitySanitizer` e `QuestionMatcher`. |
+| `domain/` | Regras de medicação, alarmes, adesão, cartão de urgência, escala do texto e análise de legendas WebVTT. Inclui `MedicationExtractor`, `CompatibilitySanitizer` e `QuestionMatcher`. O `GuideQuizRules` valida os questionários e calcula a pontuação. |
 | `database/` | Base de dados Room, entidades, interfaces de acesso a dados (DAO) e migrações. |
-| `repositories/` | Contratos de acesso aos dados, implementação com Room e `SharedPreferences`, sincronização, importação e eliminação de dados. Inclui os contratos de fotografia, código QR, leitura e compatibilidade. |
-| `services/` | Integração com o Firestore em `cloud/`, ficheiros e recursos em `local/`, leitores em `ocr/` e lembretes em `reminders/`. |
-| `ui/` | Ecrãs e modelos de apresentação por funcionalidade. Partilha a gestão da sessão, a navegação, os componentes, o tema e os textos. |
+| `repositories/` | Acesso aos dados com Room e `SharedPreferences`, sincronização, importação e eliminação de dados. Inclui os contratos de fotografia, código QR, leitura, compatibilidade e exportação do cartão em PDF (`EmergencyPdfExporter`). |
+| `services/` | Integração com o Firestore em `cloud/`, leitores em `ocr/` e lembretes em `reminders/`. O pacote `services/local/` gere ficheiros e recursos e inclui o `EmergencyCardPdfGenerator`. |
+| `ui/` | Ecrãs e modelos de apresentação por funcionalidade. Partilha a gestão da sessão, a navegação, os componentes, o tema e os textos. Em `ui/guides/detail/`, o `GuideChecklistCard` apresenta a lista de verificação e o `GuideQuizCard` apresenta o questionário. |
 
 ### Limites verificados
 
@@ -117,7 +117,7 @@ O `DefaultAccountDataManager` disponibiliza duas operações relacionadas com o 
 - **Apagar todos os dados** (`deleteAllAccountData`) elimina a medicação, as tomas, os contactos e a seleção de perguntas na nuvem. Em seguida, limpa os registos locais da conta, as fotografias, as imagens provisórias e os lembretes. Mantém o perfil, a conta e a sessão.
 - **Apagar conta permanentemente** (`deleteAccount`) volta a autenticar o utilizador com a palavra-passe atual. Elimina também o perfil `users/{uid}` e as preferências locais. Por fim, remove a conta no Firebase Authentication.
 
-As duas operações preservam os dados de `local_guest`. O `FirestoreSyncGateway` consulta o servidor com `Source.SERVER` antes de iniciar a eliminação. Se a leitura falhar, a aplicação mantém os dados locais.
+Ambas as operações apagam o progresso da conta nas listas de verificação guardadas no telemóvel. Os dados de `local_guest` ficam intactos. O `FirestoreSyncGateway` consulta o servidor com `Source.SERVER` antes de iniciar a eliminação. Se a leitura falhar, a aplicação mantém os dados locais.
 
 No plano Firebase Spark, o cliente elimina até 400 documentos por lote. Cada lote é atómico, mas não existe uma transação única entre lotes, armazenamento local e Firebase Authentication. Se a ligação falhar a meio, alguns lotes podem já ter sido eliminados. A operação pode ficar incompleta e exigir nova tentativa.
 
@@ -149,6 +149,10 @@ Sem internet ou com a IA desligada, `MedicationRules.findOverlaps` procura princ
 
 O `EmergencyCardFormatter` prepara um resumo da medicação ativa, dos tratamentos terminados nos últimos 14 dias e do contacto principal. O `QrCodeGenerator` usa `com.google.zxing:core` para criar localmente o código QR com até 900 caracteres.
 
+O utente pode partilhar o resumo em texto ou escolher **Exportar PDF**. O `EmergencyCardPdfGenerator` usa a classe nativa `PdfDocument` do Android para gerar, sem internet, um documento A4 com o código QR na primeira página. O ficheiro fica em `cache/exports/vendanzacare-medicacao.pdf`.
+
+O `FileProvider` fornece o URI do PDF. O VendanzaCare concede à aplicação escolhida permissão temporária de leitura. A cada nova exportação, revoga as permissões de leitura associadas ao URI antes de substituir o ficheiro.
+
 O `AdherenceCalculator` estima a adesão nos últimos 7 dias a partir das tomas registadas e dos horários atuais. Respeita a data de fim de cada tratamento. A contagem começa no primeiro dia com uma toma correspondente ou, na sua ausência, no dia atual.
 
 **O resumo não reconstitui o histórico do plano de medicação.** O Room v2 não guarda a data de criação de cada medicamento nem as versões anteriores dos horários. Uma alteração hoje pode mudar o número de tomas previstas para dias anteriores. Guardar `createdAt` por medicamento e o histórico de horários permitiria melhorar a estimativa.
@@ -168,6 +172,12 @@ O `VendanzaCareApp` chama `MedicationViewModel.refreshDay()` no regresso ao prim
 ## Guias, vídeos e acessibilidade
 
 Os ficheiros `conteudo.json` e `conteudo_en.json` incluem 12 guias com 52 secções. As 17 perguntas de quatro temas estão em `perguntas.json` e `perguntas_en.json`. O `QuestionMatcher` está implementado e testado, mas os ficheiros ainda não incluem respostas aprovadas pela ULSBE. A pesquisa encaminha o utente para o médico, o farmacêutico ou o SNS 24.
+
+As listas de verificação interativas de `cirurgia` e `quedas` funcionam sem internet. O `SharedPreferencesRepository` guarda os itens assinalados em `SharedPreferences`, por UID e por guia. O progresso fica apenas no telemóvel.
+
+Os questionários de autoavaliação de `erros` e `prevencao` funcionam sem internet e apresentam uma explicação após cada resposta. O `rememberSaveable` mantém apenas os índices das opções escolhidas no estado do ecrã. Os questionários não guardam dados pessoais no dispositivo nem enviam dados para a nuvem.
+
+No ecrã `QuestionsView`, o utente pode ditar a pergunta na barra de pesquisa. O VendanzaCare usa `RecognizerIntent` com a opção `EXTRA_PREFER_OFFLINE`. O reconhecimento sem internet depende do serviço de voz do dispositivo. O VendanzaCare não pede a permissão `RECORD_AUDIO` nem guarda gravações.
 
 O `ContentRepository` e o `GuidesViewModel` atualizam os conteúdos quando muda o idioma. O `TtsReader` procura uma voz local em português ou inglês (`pt-PT`, `en-GB` ou `en-US`). A leitura em voz alta depende das vozes instaladas no dispositivo para o idioma escolhido.
 
@@ -189,7 +199,7 @@ Execute o comando na raiz do repositório para correr os testes unitários e ger
 ./gradlew testDebugUnitTest assembleDebug assembleDebugAndroidTest assembleRelease
 ```
 
-A JVM executa **129 testes unitários distribuídos por 16 classes de teste**.
+A JVM executa **141 testes unitários distribuídos por 17 classes de teste**.
 
 | Área | Classes de teste |
 |---|---|
@@ -197,7 +207,7 @@ A JVM executa **129 testes unitários distribuídos por 16 classes de teste**.
 | Sincronização, importação e eliminação | `CloudSyncTest`, `GuestDataImporterTest`, `AccountDataManagerTest` |
 | Medicação, lembretes, adesão e urgência | `MedicationViewModelTest`, `MedicationRulesTest`, `AlarmPolicyTest`, `AdherenceCalculatorTest`, `EmergencyCardFormatterTest` |
 | Leitura, perguntas e compatibilidade | `MedicationExtractorTest`, `OcrReaderViewModelTest`, `CompatibilityCheckerTest`, `CompatibilitySanitizerTest` |
-| Conteúdos, vídeos, legendas e escala do texto | `ContentAssetsTest`, `TextScalePolicyTest` |
+| Conteúdos, questionários, vídeos, legendas e escala do texto | `ContentAssetsTest`, `GuideQuizRulesTest`, `TextScalePolicyTest` |
 
 Em dispositivo ou emulador, `LocalStorageTest` reúne quatro testes. Cobrem a leitura local, a migração de preferências, o isolamento entre utilizadores e a migração do Room. O `DualEngineAiBenchmarkTest` corre 15 casos sintéticos. A asserção verifica a execução dos casos locais e não estabelece um limiar de precisão.
 

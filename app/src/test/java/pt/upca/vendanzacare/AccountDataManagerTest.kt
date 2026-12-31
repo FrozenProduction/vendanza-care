@@ -86,6 +86,9 @@ class AccountDataManagerTest {
         assertTrue(harness.contacts.list(uid).isEmpty())
         assertEquals(listOf(uid), harness.deletedPhotosFor)
         assertTrue(harness.preferences.selectedQuestions(uid).isEmpty())
+        assertTrue(harness.preferences.checkedGuideItems(uid, "cirurgia").isEmpty())
+        assertTrue(harness.preferences.checkedGuideItems(uid, "quedas").isEmpty())
+        assertEquals(setOf(1), harness.preferences.checkedGuideItems(GUEST_UID, "quedas"))
         assertFalse(harness.preferences.hasGuestSettingsImported(uid))
         assertEquals(listOf(uid), harness.reminders.cancelledUsers)
         assertEquals(listOf(uid), prefSynced)
@@ -124,6 +127,7 @@ class AccountDataManagerTest {
         assertTrue(harness.deletedPhotosFor.isEmpty())
         assertTrue(harness.reminders.cancelledUsers.isEmpty())
         assertEquals(setOf("u-q1"), harness.preferences.selectedQuestions(uid))
+        assertEquals(setOf(0, 3), harness.preferences.checkedGuideItems(uid, "quedas"))
     }
 
     @Test
@@ -190,6 +194,8 @@ class AccountDataManagerTest {
         assertTrue(harness.contacts.list(uid).isEmpty())
         assertEquals(listOf(uid), harness.deletedPhotosFor)
         assertEquals(listOf(uid), harness.preferences.clearedAllUsers)
+        assertTrue(harness.preferences.checkedGuideItems(uid, "quedas").isEmpty())
+        assertEquals(setOf(1), harness.preferences.checkedGuideItems(GUEST_UID, "quedas"))
         assertEquals(listOf(uid), harness.reminders.cancelledUsers)
 
         // Guest mode data remains 100% untouched.
@@ -246,6 +252,9 @@ class AccountDataManagerTest {
             preferences.saveLanguage(uid, AppLanguages.EN)
             preferences.saveTextScale(uid, LARGE_TEXT_SCALE)
             preferences.saveSelectedQuestions(uid, setOf("u-q1"))
+            preferences.saveCheckedGuideItems(uid, "cirurgia", setOf(2))
+            preferences.saveCheckedGuideItems(uid, "quedas", setOf(0, 3))
+            preferences.saveCheckedGuideItems(GUEST_UID, "quedas", setOf(1))
             preferences.markGuestSettingsImported(uid)
 
             medications.save(GUEST_UID, Medication("g-m1", "Ibuprofeno", times = listOf(480)))
@@ -361,6 +370,7 @@ class AccountDataManagerTest {
         private val names = mutableMapOf<String, String>()
         private val dobs = mutableMapOf<String, String>()
         private val questions = mutableMapOf<String, Set<String>>()
+        private val checklists = mutableMapOf<Pair<String, String>, Set<Int>>()
         private val cloudAi = mutableMapOf<String, Boolean>()
         private val guestImported = mutableSetOf<String>()
         val clearedAllUsers = mutableListOf<String>()
@@ -374,6 +384,13 @@ class AccountDataManagerTest {
         override fun dateOfBirth(userId: String) = dobs[userId].orEmpty()
         override fun saveBirthDate(userId: String, value: String) { dobs[userId] = value }
         override fun selectedQuestions(userId: String) = questions[userId].orEmpty()
+        override fun checkedGuideItems(userId: String, guideId: String) = checklists[userId to guideId].orEmpty()
+        override fun saveCheckedGuideItems(userId: String, guideId: String, indices: Set<Int>) {
+            checklists[userId to guideId] = indices
+        }
+        override fun clearGuideChecklists(userId: String) {
+            checklists.keys.removeAll { it.first == userId }
+        }
         override fun saveSelectedQuestions(userId: String, ids: Set<String>) { questions[userId] = ids }
         override fun cloudAiEnabled(userId: String) = cloudAi[userId] ?: super.cloudAiEnabled(userId)
         override fun saveCloudAiEnabled(userId: String, enabled: Boolean) { cloudAi[userId] = enabled }
@@ -388,6 +405,7 @@ class AccountDataManagerTest {
             names.remove(userId)
             dobs.remove(userId)
             questions.remove(userId)
+            clearGuideChecklists(userId)
             cloudAi.remove(userId)
             guestImported.remove(userId)
             return commitSucceeds

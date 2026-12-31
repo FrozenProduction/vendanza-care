@@ -1,6 +1,11 @@
 package pt.upca.vendanzacare.ui.questions
 
+import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.speech.RecognizerIntent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -40,12 +45,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -58,6 +67,7 @@ import pt.upca.vendanzacare.ui.components.Header
 import pt.upca.vendanzacare.ui.components.ListenButton
 import pt.upca.vendanzacare.ui.components.PageMargin
 import pt.upca.vendanzacare.ui.components.PrimaryButton
+import pt.upca.vendanzacare.ui.components.RoundButton
 import pt.upca.vendanzacare.ui.components.SectionTitle
 import pt.upca.vendanzacare.ui.components.sideStripe
 import pt.upca.vendanzacare.ui.theme.BlueTone
@@ -66,11 +76,16 @@ import pt.upca.vendanzacare.ui.theme.MidnightBlue
 import pt.upca.vendanzacare.ui.theme.Paper
 import pt.upca.vendanzacare.ui.theme.SecondaryText
 import pt.upca.vendanzacare.ui.theme.VendanzaBlue
+import pt.upca.vendanzacare.ui.theme.largeText
 import pt.upca.vendanzacare.ui.util.LocalAppStrings
+import pt.upca.vendanzacare.ui.util.LocalTtsReader
 import pt.upca.vendanzacare.ui.util.PreviewTheme
 
 private val AnswerCardBorder = BorderStroke(1.dp, VendanzaBlue.copy(alpha = 0.25f))
 private val UncheckedBoxBorder = BorderStroke(2.dp, SecondaryText)
+
+internal fun dictatedQuestion(success: Boolean, matches: List<String>?): String? =
+    if (success) matches?.firstOrNull { it.isNotBlank() }?.trim() else null
 
 @Composable
 fun QuestionsView(
@@ -81,8 +96,8 @@ fun QuestionsView(
     onBack: () -> Unit,
 ) {
     val t = LocalAppStrings.current
-    var query by remember { mutableStateOf("") }
-    var answer by remember(t.language) { mutableStateOf("") }
+    var query by rememberSaveable { mutableStateOf("") }
+    var answer by rememberSaveable(t.language) { mutableStateOf("") }
     var showList by remember { mutableStateOf(false) }
     val selectedQuestions = remember(questions, selected) {
         questions.filter { it.id in selected }.map { it.text to "" }
@@ -142,13 +157,40 @@ fun QuestionsViewContent(
 ) {
     val t = LocalAppStrings.current
     val keyboard = LocalSoftwareKeyboardController.current
+    val reader = LocalTtsReader.current
+    var dictationUnavailable by rememberSaveable { mutableStateOf(false) }
+    val dictation = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        dictatedQuestion(
+            result.resultCode == Activity.RESULT_OK,
+            result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS),
+        )?.let(onQueryChange)
+    }
+    val startDictation = {
+        keyboard?.hide()
+        reader.stop()
+        dictationUnavailable = false
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, t.locale)
+            putExtra(RecognizerIntent.EXTRA_PROMPT, t.dictationPrompt)
+            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+        }
+        try {
+            dictation.launch(intent)
+        } catch (_: ActivityNotFoundException) {
+            dictationUnavailable = true
+        } catch (_: SecurityException) {
+            dictationUnavailable = true
+        }
+    }
     val submitSearch = {
         keyboard?.hide()
         onSearch()
     }
     val groups = remember(questions) { questions.groupBy { it.topic } }
-    val listenText = remember(t.questionsIntro, answer, questions) {
-        (listOf(t.questionsIntro, answer) + questions.map { it.text }).joinToString(". ")
+    val listenText = remember(t, query, answer, questions) {
+        val search = listOf(t.searchAnswers, t.dictateQuestion, query, t.search, answer, t.questionsIntro)
+        (search + questions.map { it.text }).filter(String::isNotBlank).joinToString(". ")
     }
 
     Column(Modifier.fillMaxSize()) {
@@ -173,13 +215,22 @@ fun QuestionsViewContent(
                     Column(Modifier.padding(18.dp)) {
                         SectionTitle(t.searchAnswers)
                         Spacer(Modifier.height(12.dp))
+                        val large = largeText()
+                        if (large) Text(t.questionField, style = MaterialTheme.typography.bodyMedium)
                         OutlinedTextField(
                             value = query,
-                            onValueChange = onQueryChange,
+                            onValueChange = {
+                                dictationUnavailable = false
+                                onQueryChange(it)
+                            },
                             modifier = Modifier.fillMaxWidth(),
-                            singleLine = true,
+                            singleLine = !large,
+                            maxLines = if (large) 4 else 1,
                             textStyle = MaterialTheme.typography.bodyLarge,
-                            label = { Text(t.questionField, style = MaterialTheme.typography.bodyMedium) },
+                            label = if (large) null else ({ Text(t.questionField, style = MaterialTheme.typography.bodyMedium) }),
+                            trailingIcon = {
+                                RoundButton(AppIcons.Microphone, t.dictateQuestion, startDictation, ink = VendanzaBlue)
+                            },
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                             keyboardActions = KeyboardActions(onSearch = { if (query.isNotBlank()) submitSearch() }),
                             // Keep the input distinct from the tinted header.
@@ -188,6 +239,14 @@ fun QuestionsViewContent(
                                 focusedContainerColor = Paper,
                             ),
                         )
+                        if (dictationUnavailable) {
+                            Text(
+                                t.dictationUnavailable,
+                                modifier = Modifier.padding(top = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                            ListenButton(t.dictationUnavailable, "dictation-unavailable")
+                        }
                         Spacer(Modifier.height(10.dp))
                         PrimaryButton(
                             text = t.search,

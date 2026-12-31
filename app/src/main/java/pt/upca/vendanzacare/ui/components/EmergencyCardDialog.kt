@@ -1,7 +1,9 @@
 package pt.upca.vendanzacare.ui.components
 
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -25,10 +27,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -38,7 +42,10 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -47,9 +54,11 @@ import pt.upca.vendanzacare.domain.EmergencyCardData
 import pt.upca.vendanzacare.domain.EmergencyCardFormatter
 import pt.upca.vendanzacare.domain.MedicationRules
 import pt.upca.vendanzacare.models.Medication
+import pt.upca.vendanzacare.repositories.EmergencyPdfExporter
 import pt.upca.vendanzacare.repositories.QrCodeEncoder
 import pt.upca.vendanzacare.ui.theme.CareTeal
 import pt.upca.vendanzacare.ui.theme.DividerColor
+import pt.upca.vendanzacare.ui.theme.EmergencyText
 import pt.upca.vendanzacare.ui.theme.MidnightBlue
 import pt.upca.vendanzacare.ui.theme.Paper
 import pt.upca.vendanzacare.ui.theme.SecondaryText
@@ -57,12 +66,14 @@ import pt.upca.vendanzacare.ui.theme.TealTone
 import pt.upca.vendanzacare.ui.theme.VendanzaBlue
 import pt.upca.vendanzacare.ui.theme.WarningBackground
 import pt.upca.vendanzacare.ui.theme.WarningText
+import pt.upca.vendanzacare.ui.theme.largeText
 import pt.upca.vendanzacare.ui.util.LocalAppStrings
 
 private const val QR_CARD_SIZE_PX = 640
 private const val QR_FULLSCREEN_SIZE_PX = 960
 
 val LocalQrEncoder = staticCompositionLocalOf<QrCodeEncoder> { QrCodeEncoder { _, _ -> null } }
+val LocalPdfExporter = staticCompositionLocalOf<EmergencyPdfExporter> { EmergencyPdfExporter { _, _, _ -> null } }
 
 /** Offline emergency medication card with scannable QR code, share summary and TTS readout. */
 @Composable
@@ -73,7 +84,10 @@ fun EmergencyCardDialog(
     val t = LocalAppStrings.current
     val context = LocalContext.current
     val qrEncoder = LocalQrEncoder.current
-    var fullScreenQr by remember { mutableStateOf(false) }
+    val pdfExporter = LocalPdfExporter.current
+    var fullScreenQr by rememberSaveable { mutableStateOf(false) }
+    var exporting by rememberSaveable { mutableStateOf(false) }
+    var exportFailed by rememberSaveable { mutableStateOf(false) }
 
     val cardLabels = remember(t) { t.emergencyCardLabels() }
     val qrPayload = remember(cardData, cardLabels) { EmergencyCardFormatter.formatQrPayload(cardData, cardLabels) }
@@ -85,24 +99,31 @@ fun EmergencyCardDialog(
     val hasName = cardData.patientName.isNotBlank()
     val hasBirthDate = cardData.dateOfBirth.isNotBlank()
 
+    LaunchedEffect(exporting) {
+        if (!exporting) return@LaunchedEffect
+        val uri = pdfExporter.exportPdf(cardData, cardLabels, qrPayload)
+        exportFailed = uri == null || !sharePdf(context, cardLabels.shareHeader, uri)
+        exporting = false
+    }
+
     Dialog(onDismissRequest = onClose) {
         Surface(shape = MaterialTheme.shapes.large, color = Paper) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 DialogTitleRow(
                     title = t.emergencyCard,
-                    headerAction = { ListenButton(shareText, "cartao-urgencia") },
+                    headerAction = {
+                        ListenButton("$shareText\n${t.shareSummary}. ${t.exportPdf}.", "cartao-urgencia")
+                    },
                 )
 
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f, fill = false)
-                        .verticalScroll(rememberScrollState()),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     if (hasName || hasBirthDate || cardData.primaryContact != null) {
@@ -193,8 +214,26 @@ fun EmergencyCardDialog(
                 SecondaryButton(
                     text = t.shareSummary,
                     onClick = { sharePlainText(context, t.emergencyCard, shareText) },
-                    icon = AppIcons.Share,
+                    icon = if (largeText()) null else AppIcons.Share,
                     tone = TealTone,
+                    enabled = !exporting,
+                )
+                if (exportFailed) {
+                    Text(
+                        t.pdfExportError,
+                        color = EmergencyText,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                    ListenButton(t.pdfExportError, "pdf-error")
+                }
+                SecondaryButton(
+                    text = if (exporting) t.exportingPdf else t.exportPdf,
+                    enabled = !exporting,
+                    onClick = {
+                        exportFailed = false
+                        exporting = true
+                    },
+                    icon = if (largeText()) null else AppIcons.Import,
                 )
                 PrimaryButton(t.close, onClose)
             }
@@ -281,6 +320,7 @@ private fun FullScreenQrDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(Color.White)
+                    .verticalScroll(rememberScrollState())
                     .padding(20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -319,6 +359,24 @@ private fun FullScreenQrDialog(
             }
         }
     }
+}
+
+private fun sharePdf(context: Context, subject: String, uriString: String): Boolean {
+    val uri = Uri.parse(uriString)
+    val intent = Intent(Intent.ACTION_SEND).apply {
+        type = "application/pdf"
+        putExtra(Intent.EXTRA_STREAM, uri)
+        putExtra(Intent.EXTRA_SUBJECT, subject)
+        clipData = ClipData.newRawUri(subject, uri)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    return runCatching {
+        if (intent.resolveActivity(context.packageManager) == null) return false
+        val chooser = Intent.createChooser(intent, subject).apply {
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(chooser)
+    }.isSuccess
 }
 
 private fun sharePlainText(context: Context, subject: String, text: String) {

@@ -25,6 +25,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -73,6 +74,8 @@ fun GuideDetailView(
     onBack: () -> Unit,
     onOpenQuestions: () -> Unit,
     videoSubtitles: (GuideVideo) -> List<SubtitleCue> = { emptyList() },
+    checkedItems: Set<Int> = emptySet(),
+    onChecklistChange: (Set<Int>) -> Unit = {},
 ) {
     val reader = LocalTtsReader.current
     val t = LocalAppStrings.current
@@ -93,6 +96,8 @@ fun GuideDetailView(
         guide = guide,
         videoUri = resolvedPath,
         subtitles = resolvedSubtitles,
+        checkedItems = checkedItems,
+        onChecklistChange = onChecklistChange,
         onBack = onBack,
         onOpenQuestions = onOpenQuestions,
     )
@@ -105,6 +110,8 @@ fun GuideDetailViewContent(
     subtitles: List<SubtitleCue>,
     onBack: () -> Unit,
     onOpenQuestions: () -> Unit,
+    checkedItems: Set<Int> = emptySet(),
+    onChecklistChange: (Set<Int>) -> Unit = {},
 ) {
     val t = LocalAppStrings.current
     if (guide == null) {
@@ -121,6 +128,8 @@ fun GuideDetailViewContent(
 
     val tone = guideTone(guide.icon)
     val sectionCount = guide.sections.size
+    // The lazy list can discard offscreen items when saving state on rotation.
+    var answers by rememberQuizAnswers(guide.id, guide.quiz?.questions?.size ?: 0)
 
     LazyColumn(
         modifier = Modifier.fillMaxWidth(),
@@ -173,6 +182,26 @@ fun GuideDetailViewContent(
                     key = "${guide.id}-$i",
                     tone = tone,
                     modifier = Modifier.padding(horizontal = PageMargin, vertical = 20.dp),
+                )
+            }
+        }
+
+        guide.checklist?.let { checklist ->
+            item(key = "checklist-${guide.id}") {
+                GuideChecklistCard(
+                    checklist, checkedItems, onChecklistChange,
+                    Modifier.padding(start = PageMargin, end = PageMargin, top = 16.dp),
+                )
+            }
+        }
+
+        guide.quiz?.let { quiz ->
+            item(key = "quiz-${guide.id}") {
+                GuideQuizCard(
+                    quiz = quiz,
+                    answers = answers,
+                    onAnswersChange = { answers = it },
+                    modifier = Modifier.padding(start = PageMargin, end = PageMargin, top = 16.dp),
                 )
             }
         }

@@ -27,6 +27,7 @@ import pt.upca.vendanzacare.models.UiError
 import pt.upca.vendanzacare.repositories.AccountDataManager
 import pt.upca.vendanzacare.repositories.AuthRepository
 import pt.upca.vendanzacare.repositories.CloudSyncCoordinator
+import pt.upca.vendanzacare.repositories.EmergencyPdfExporter
 import pt.upca.vendanzacare.repositories.GuestDataImporter
 import pt.upca.vendanzacare.repositories.PhotoRepository
 import pt.upca.vendanzacare.repositories.PreferencesRepository
@@ -54,6 +55,7 @@ class SessionViewModel @Inject constructor(
     private val guestImporter: GuestDataImporter,
     private val accountData: AccountDataManager,
     val qrCodeEncoder: QrCodeEncoder,
+    val pdfExporter: EmergencyPdfExporter,
 ) : ViewModel() {
 
     /** What the interface needs about the person currently using the app. */
@@ -244,6 +246,15 @@ class SessionViewModel @Inject constructor(
     fun saveBirthDate(value: String) = edit { current ->
         preferences.saveBirthDate(current.uid, value)
         current.copy(dateOfBirth = value)
+    }
+
+    fun checkedGuideItems(userId: String, guideId: String): Set<Int> =
+        preferences.checkedGuideItems(userId, guideId)
+
+    fun saveCheckedGuideItems(userId: String, guideId: String, indices: Set<Int>) {
+        if (userId == auth.account.value.uid) {
+            preferences.saveCheckedGuideItems(userId, guideId, indices)
+        }
     }
 
     fun toggleQuestion(id: String) = edit { current ->

@@ -45,6 +45,25 @@ class SharedPreferencesRepository(private val context: Context) : PreferencesRep
         prefs(userId).edit().putStringSet(QUESTIONS_KEY, HashSet(ids)).apply()
     }
 
+    override fun checkedGuideItems(userId: String, guideId: String): Set<Int> =
+        prefs(userId).getStringSet(CHECKLIST_PREFIX + guideId, emptySet()).orEmpty()
+            .mapNotNullTo(mutableSetOf()) { it.toIntOrNull()?.takeIf { index -> index >= 0 } }
+
+    override fun saveCheckedGuideItems(userId: String, guideId: String, indices: Set<Int>) {
+        val key = CHECKLIST_PREFIX + guideId
+        val editor = prefs(userId).edit()
+        if (indices.isEmpty()) editor.remove(key)
+        else editor.putStringSet(key, indices.mapTo(mutableSetOf()) { it.toString() })
+        editor.apply()
+    }
+
+    override fun clearGuideChecklists(userId: String) {
+        val preferences = prefs(userId)
+        val editor = preferences.edit()
+        preferences.all.keys.filter { it.startsWith(CHECKLIST_PREFIX) }.forEach { editor.remove(it) }
+        editor.apply()
+    }
+
     override fun cloudAiEnabled(userId: String): Boolean =
         prefs(userId).getBoolean(CLOUD_AI_KEY, super.cloudAiEnabled(userId))
 
@@ -79,6 +98,7 @@ class SharedPreferencesRepository(private val context: Context) : PreferencesRep
         const val NAME_KEY = "nome"
         const val BIRTH_DATE_KEY = "nascimento"
         const val QUESTIONS_KEY = "perguntas"
+        const val CHECKLIST_PREFIX = "guide_checklist_"
         const val CLOUD_AI_KEY = "ia_nuvem"
         const val GUEST_IMPORTED_KEY = "convidado_importado"
         const val SYNCED_KEY = "synced_with_cloud"

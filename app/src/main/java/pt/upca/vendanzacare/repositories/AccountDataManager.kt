@@ -92,6 +92,7 @@ class DefaultAccountDataManager internal constructor(
             contacts.clearAllLocal(userId)
             val photosDeleted = photos.forUser(userId).deleteAll()
             preferences.saveSelectedQuestions(userId, emptySet())
+            preferences.clearGuideChecklists(userId)
             preferences.clearGuestSettingsImported(userId)
             reminders.cancelAll(userId)
             sync.notifyPreferencesChanged(userId)

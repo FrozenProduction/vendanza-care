@@ -21,9 +21,12 @@ O VendanzaCare ajuda o utente a compreender os cuidados, organizar a medicação
 | Área | O que o utente pode fazer | Limite |
 |---|---|---|
 | Educação para a saúde | Ler ou ouvir 12 guias com 52 secções em português e inglês. Ver 12 vídeos com 24 pistas de legendas. | A aplicação não interpreta sintomas nem faz diagnósticos. |
+| Atividades dos guias | Sem internet, preencher listas de verificação interativas (`cirurgia`, `quedas`) e responder a questionários de autoavaliação (`erros`, `prevencao`). Cada resposta tem uma explicação imediata. | As atividades ajudam a rever os conteúdos. Não avaliam o estado de saúde do utente. |
 | Medicação | Fotografar a embalagem, rever os dados, definir horários e registar tomas. Consultar uma estimativa da adesão nos últimos 7 dias. | A aplicação não prescreve medicamentos, não altera doses nem recomenda a suspensão do tratamento. |
-| Consulta | Escolher entre 17 perguntas, agrupadas em quatro temas, para discutir com um profissional de saúde. | Não há consulta clínica em tempo real. |
-| Urgência | Mostrar o cartão com código QR sem ligação à internet ou partilhar o resumo. Abrir o marcador para o 112, o SNS 24 ou o Centro de Informação Antivenenos. | Cabe ao utente confirmar a chamada. |
+| Consulta | Escolher entre 17 perguntas de quatro temas para levar à consulta. Escrever ou ditar uma pergunta na barra de pesquisa. | Não há consulta clínica em tempo real. |
+| Urgência | Mostrar o cartão com código QR ou exportá-lo em PDF A4 sem internet. Partilhar o resumo em texto. Abrir o marcador para o 112, o SNS 24 ou o Centro de Informação Antivenenos. | Cabe ao utente confirmar a chamada. |
+
+Os 12 guias, os 12 vídeos, as listas de verificação, os questionários de autoavaliação e o dicionário de medicamentos aguardam aprovação clínica formal da ULSBE antes da distribuição aos utentes.
 
 O motor de pesquisa local `QuestionMatcher` está implementado e testado. A aplicação inclui **0 respostas aprovadas pela ULSBE**. Enquanto aguarda essa validação, encaminha o utente para o médico, o farmacêutico ou o SNS 24.
 
@@ -36,8 +39,6 @@ A verificação local procura princípios ativos repetidos. A análise de possí
 Na verificação da lista, `CompatibilitySanitizer` exclui os campos do perfil, as fotografias e as notas livres. O pedido inclui o princípio ativo ou nome do medicamento, a dosagem, a forma farmacêutica e os horários. A aplicação não procura dados pessoais nos campos editáveis da medicação.
 
 No guia de cirurgia, o texto, a narração e as legendas em ambos os idiomas estão alinhados. Todos remetem para a equipa clínica qualquer decisão sobre ajustar ou suspender a medicação.
-
-**Os 12 guias e os 12 vídeos aguardam aprovação clínica formal da ULSBE antes da distribuição aos utentes.** O dicionário de medicamentos também requer validação antes da utilização clínica.
 
 ## Privacidade e proteção de dados
 
@@ -65,7 +66,7 @@ O utente pode importar a medicação, as fotografias, as tomas recentes, os cont
 
 A aplicação disponibiliza duas opções para exercer o direito ao apagamento previsto no artigo 17.º do RGPD.
 
-- **Apagar todos os dados** elimina medicação, fotografias, tomas, contactos e perguntas selecionadas da conta. Mantém o perfil e a sessão.
+- **Apagar todos os dados** elimina a medicação, as fotografias, as tomas, os contactos, a seleção de perguntas e o progresso nas listas de verificação da conta. Mantém o perfil e a sessão.
 - **Apagar conta permanentemente** requer a palavra-passe atual. Elimina também o perfil, as preferências e a conta de autenticação.
 
 Ambas as opções preservam os dados do modo convidado. A eliminação na nuvem decorre por lotes e exige ligação à internet. Uma interrupção pode deixar o processo incompleto. A [arquitetura da aplicação](../architecture.md) descreve os limites desta operação.

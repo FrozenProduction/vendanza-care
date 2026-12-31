@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- FileProvider paths for confirmed photos and cached drafts managed by services/local/PhotoStorage.kt. -->
+<!-- Only confirmed photos, cached drafts and exported cards are shareable. -->
 <paths>
     <files-path name="fotos" path="fotos/" />
     <cache-path name="rascunhos" path="fotos/" />
+    <cache-path name="exportacoes" path="exports/" />
 </paths>

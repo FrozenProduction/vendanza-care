@@ -2,17 +2,23 @@ package pt.upca.vendanzacare.services.local
 
 import android.content.Context
 import android.net.Uri
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
 import java.io.File
 import org.json.JSONObject
 import pt.upca.vendanzacare.R
 import pt.upca.vendanzacare.domain.BrandDictionary
+import pt.upca.vendanzacare.domain.GuideQuizRules
 import pt.upca.vendanzacare.domain.SubtitleCue
 import pt.upca.vendanzacare.domain.WebVttParser
 import pt.upca.vendanzacare.models.AppLanguages
+import pt.upca.vendanzacare.models.GuideChecklist
 import pt.upca.vendanzacare.models.GuideModule
+import pt.upca.vendanzacare.models.GuideQuiz
 import pt.upca.vendanzacare.models.GuideSection
 import pt.upca.vendanzacare.models.GuideVideo
 import pt.upca.vendanzacare.models.Question
+import pt.upca.vendanzacare.models.QuizQuestion
 
 /** Guides and consultation questions parsed from the bundled JSON assets. */
 data class GuideContent(
@@ -84,34 +90,57 @@ object AssetsContentParser {
     private fun text(context: Context, name: String): String =
         context.assets.open(name).bufferedReader().use { it.readText() }
 
-    private fun readGuides(json: String): List<GuideModule> {
-        val list = JSONObject(json).optJSONArray("modulos") ?: return emptyList()
-        return (0 until list.length()).map { i ->
-            val o = list.getJSONObject(i)
-            val sections = o.optJSONArray("seccoes")
+    private fun JsonObject.field(key: String) =
+        get(key)?.takeUnless { it.isJsonNull }?.asString?.takeIf { it.isNotBlank() }
+
+    private fun JsonObject.strings(key: String) = getAsJsonArray(key)?.map { it.asString }.orEmpty()
+
+    // A malformed optional activity must not suppress the guide or the rest of the catalogue.
+    private fun <T> JsonObject.activity(key: String, parse: (JsonObject) -> T?): T? =
+        runCatching { getAsJsonObject(key)?.let(parse) }.getOrNull()
+
+    internal fun readGuides(json: String): List<GuideModule> =
+        JsonParser.parseString(json).asJsonObject.getAsJsonArray("modulos").map { module ->
+            val o = module.asJsonObject
             GuideModule(
-                id = o.getString("id"),
-                title = o.getString("titulo"),
-                summary = o.optString("resumo"),
-                icon = o.optString("icone", "info"),
-                video = o.optJSONObject("video")?.let { v ->
-                    fun field(k: String) = if (v.isNull(k)) null else v.getString(k).ifBlank { null }
-                    GuideVideo(field("ficheiro"), field("url"),
-                        v.optInt("duracaoSegundos").takeIf { it > 0 }, field("legendas"))
+                id = o["id"].asString,
+                title = o["titulo"].asString,
+                summary = o.field("resumo").orEmpty(),
+                icon = o.field("icone") ?: "info",
+                video = o.getAsJsonObject("video")?.let { v ->
+                    GuideVideo(v.field("ficheiro"), v.field("url"),
+                        v.field("duracaoSegundos")?.toIntOrNull()?.takeIf { it > 0 }, v.field("legendas"))
                 },
-                action = o.optString("accao").ifBlank { null },
-                sections = if (sections == null) emptyList() else (0 until sections.length()).map { j ->
-                    val s = sections.getJSONObject(j)
-                    val points = s.optJSONArray("pontos")
+                action = o.field("accao"),
+                checklist = o.activity("checklist") {
+                    val title = it.field("titulo") ?: return@activity null
+                    val items = it.strings("itens")
+                    if (items.isEmpty() || items.any(String::isBlank)) null else GuideChecklist(title, items)
+                },
+                quiz = o.activity("quiz", ::readQuiz),
+                sections = o.getAsJsonArray("seccoes")?.map { section ->
+                    val s = section.asJsonObject
                     GuideSection(
-                        title = s.getString("titulo"),
-                        text = s.optString("texto"),
-                        points = if (points == null) emptyList() else (0 until points.length()).map { points.getString(it) },
-                        highlight = s.optBoolean("destaque", false),
+                        title = s["titulo"].asString,
+                        text = s.field("texto").orEmpty(),
+                        points = s.strings("pontos"),
+                        highlight = s["destaque"]?.asBoolean ?: false,
                     )
-                },
+                }.orEmpty(),
             )
         }
+
+    private fun readQuiz(quiz: JsonObject): GuideQuiz? {
+        val questions = quiz.getAsJsonArray("perguntas")?.map {
+            val question = it.asJsonObject
+            QuizQuestion(
+                prompt = question.field("pergunta").orEmpty(),
+                options = question.strings("opcoes"),
+                correctIndex = question.field("correta")?.toIntOrNull() ?: -1,
+                explanation = question.field("explicacao").orEmpty(),
+            )
+        }.orEmpty()
+        return GuideQuiz(quiz.field("titulo").orEmpty(), questions).takeIf(GuideQuizRules::isValid)
     }
 
     private fun readQuestions(json: String, fallbackTopic: String): List<Question> {

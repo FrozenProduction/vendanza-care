@@ -15,19 +15,126 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import pt.upca.vendanzacare.domain.GuideQuizRules
+import pt.upca.vendanzacare.domain.LARGE_TEXT_SCALE
+import pt.upca.vendanzacare.domain.MAX_TEXT_SCALE
+import pt.upca.vendanzacare.domain.NORMAL_TEXT_SCALE
 import pt.upca.vendanzacare.domain.WebVttParser
+import pt.upca.vendanzacare.domain.normalizeTextScale
 import pt.upca.vendanzacare.models.GuideModule
 import pt.upca.vendanzacare.models.GuideVideo
 import pt.upca.vendanzacare.models.Question
 import pt.upca.vendanzacare.repositories.ContentRepository
 import pt.upca.vendanzacare.repositories.ResultWrapper
+import pt.upca.vendanzacare.services.local.AssetsContentParser
 import pt.upca.vendanzacare.ui.guides.GuidesViewModel
-import pt.upca.vendanzacare.domain.LARGE_TEXT_SCALE
-import pt.upca.vendanzacare.domain.MAX_TEXT_SCALE
-import pt.upca.vendanzacare.domain.NORMAL_TEXT_SCALE
-import pt.upca.vendanzacare.domain.normalizeTextScale
+import pt.upca.vendanzacare.ui.questions.dictatedQuestion
+import pt.upca.vendanzacare.ui.util.EnglishStrings
+import pt.upca.vendanzacare.ui.util.PortugueseStrings
 
 class ContentAssetsTest {
+
+    @Test
+    fun dictationUsesOnlyTheFirstUsableMatchFromSuccessfulRecognition() {
+        assertEquals("pt-PT", PortugueseStrings.locale)
+        assertEquals("en-GB", EnglishStrings.locale)
+        assertEquals("How?", dictatedQuestion(true, listOf(" ", " How? ", "Why?")))
+        assertEquals(null, dictatedQuestion(false, listOf("Cancelled")))
+        assertEquals(null, dictatedQuestion(true, listOf(" ", "")))
+        assertEquals(null, dictatedQuestion(true, null))
+    }
+
+    private fun modules(file: String) = AssetsContentParser.readGuides(mainFile("assets/$file").readText())
+        .associateBy { it.id }
+
+    @Test
+    fun malformedOptionalActivitiesDoNotHideTheUnderlyingGuide() {
+        val guide = AssetsContentParser.readGuides(
+            """
+                {"modulos":[{"id":"guide","titulo":"Safety","seccoes":[{"titulo":"Review","texto":"Details"}],
+                 "checklist":{"titulo":"Checklist","itens":[""]},"quiz":{"titulo":"Review","perguntas":[null]}}]}
+            """.trimIndent(),
+        ).single()
+        assertEquals("Details", guide.sections.single().text)
+        assertEquals(null, guide.checklist)
+        assertEquals(null, guide.quiz)
+    }
+
+    @Test
+    fun parserPreservesAllBundledSectionsVideoFilesAndCaptions() {
+        for (file in listOf("conteudo.json", "conteudo_en.json")) {
+            val parsed = modules(file)
+            assertEquals(12, parsed.size)
+            assertEquals(52, parsed.values.sumOf { it.sections.size })
+            val source = JsonParser.parseString(mainFile("assets/$file").readText()).asJsonObject
+            for (module in source.getAsJsonArray("modulos")) {
+                val raw = module.asJsonObject
+                val guide = parsed.getValue(raw["id"].asString)
+                val video = raw.getAsJsonObject("video")
+                assertEquals(video["ficheiro"].asString, guide.video?.file)
+                assertEquals(video["legendas"].asString, guide.video?.captions)
+                assertEquals(video["duracaoSegundos"].asInt, guide.video?.durationSeconds)
+                assertEquals(raw.get("accao")?.asString, guide.action)
+                val sections = raw.getAsJsonArray("seccoes")
+                assertEquals(sections.size(), guide.sections.size)
+                guide.sections.forEachIndexed { index, section ->
+                    val original = sections[index].asJsonObject
+                    assertEquals(original["titulo"].asString, section.title)
+                    assertEquals(original["texto"].asString, section.text)
+                    assertEquals(original["destaque"]?.asBoolean ?: false, section.highlight)
+                    assertEquals(original.getAsJsonArray("pontos")?.map { it.asString }.orEmpty(), section.points)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun onlySurgeryAndFallsHaveSixTranslatedChecklistItems() {
+        val pt = modules("conteudo.json").filterValues { it.checklist != null }
+        val en = modules("conteudo_en.json").filterValues { it.checklist != null }
+        assertEquals(setOf("cirurgia", "quedas"), pt.keys)
+        assertEquals(pt.keys, en.keys)
+        for (id in pt.keys) {
+            val original = requireNotNull(pt.getValue(id).checklist)
+            val translation = requireNotNull(en.getValue(id).checklist)
+            assertTranslated(original.title, translation.title)
+            assertEquals(6, original.items.size)
+            assertEquals(original.items.size, translation.items.size)
+            original.items.zip(translation.items).forEach { (a, b) -> assertTranslated(a, b) }
+        }
+    }
+
+    private fun assertTranslated(original: String, translation: String) {
+        assertTrue(original.isNotBlank())
+        assertTrue(translation.isNotBlank())
+        assertNotEquals(original.trim(), translation.trim())
+    }
+
+    @Test
+    fun onlyErrorsAndPreventionHaveValidTranslatedQuizzesWithMatchingAnswerKeys() {
+        val counts = mapOf("erros" to 4, "prevencao" to 5)
+        val pt = modules("conteudo.json").filterValues { it.quiz != null }
+        val en = modules("conteudo_en.json").filterValues { it.quiz != null }
+        assertEquals(counts.keys, pt.keys)
+        assertEquals(pt.keys, en.keys)
+        for ((id, count) in counts) {
+            val original = requireNotNull(pt.getValue(id).quiz)
+            val translation = requireNotNull(en.getValue(id).quiz)
+            assertTrue(GuideQuizRules.isValid(original))
+            assertTrue(GuideQuizRules.isValid(translation))
+            assertTranslated(original.title, translation.title)
+            assertEquals(count, original.questions.size)
+            assertEquals(count, translation.questions.size)
+            original.questions.zip(translation.questions).forEach { (a, b) ->
+                assertTranslated(a.prompt, b.prompt)
+                assertTranslated(a.explanation, b.explanation)
+                assertEquals(a.correctIndex, b.correctIndex)
+                assertTrue(a.options.size >= 2)
+                assertEquals(a.options.size, b.options.size)
+                a.options.zip(b.options).forEach { (first, second) -> assertTranslated(first, second) }
+            }
+        }
+    }
 
     @Test
     fun beforeSurgeryAdviceRefersMedicationChangesToTheClinicalTeam() {

@@ -32,6 +32,7 @@ import pt.upca.vendanzacare.repositories.ContentRepository
 import pt.upca.vendanzacare.repositories.DefaultAccountDataManager
 import pt.upca.vendanzacare.repositories.DefaultGuestDataImporter
 import pt.upca.vendanzacare.repositories.DoseRepository
+import pt.upca.vendanzacare.repositories.EmergencyPdfExporter
 import pt.upca.vendanzacare.repositories.FirebaseAuthRepository
 import pt.upca.vendanzacare.repositories.GuestDataImporter
 import pt.upca.vendanzacare.repositories.LocalPhotoRepository
@@ -49,6 +50,7 @@ import pt.upca.vendanzacare.repositories.RoomMedicationRepository
 import pt.upca.vendanzacare.repositories.SharedPreferencesRepository
 import pt.upca.vendanzacare.services.cloud.FirestoreSyncGateway
 import pt.upca.vendanzacare.services.local.AssetsContentParser
+import pt.upca.vendanzacare.services.local.EmergencyCardPdfGenerator
 import pt.upca.vendanzacare.services.local.PhoneContactsReader
 import pt.upca.vendanzacare.services.local.QrCodeGenerator
 import pt.upca.vendanzacare.services.ocr.FirebaseCompatibilityChecker
@@ -216,6 +218,11 @@ object AppModule {
     @Provides
     @Singleton
     fun provideQrCodeEncoder(): QrCodeEncoder = QrCodeGenerator()
+
+    @Provides
+    @Singleton
+    fun providePdfExporter(@ApplicationContext context: Context, qrCodeEncoder: QrCodeEncoder): EmergencyPdfExporter =
+        EmergencyCardPdfGenerator(context, qrCodeEncoder)
 
     @Provides
     @Singleton

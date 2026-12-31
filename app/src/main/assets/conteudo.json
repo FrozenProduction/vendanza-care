@@ -148,6 +148,17 @@
     },
     {
       "id": "cirurgia",
+      "checklist": {
+        "titulo": "Antes e depois da cirurgia",
+        "itens": [
+          "Confirmei com a equipa clínica a partir de que horas devo ficar em jejum.",
+          "Confirmei com a equipa clínica se é necessário ajustar algum medicamento.",
+          "Preparei os documentos e a lista atualizada da medicação.",
+          "Informei a equipa clínica das minhas alergias.",
+          "Combinei o regresso a casa e a ajuda de que vou precisar.",
+          "Antes da alta, esclareci como cuidar da ferida e quando pedir ajuda."
+        ]
+      },
       "video": {
         "ficheiro": "cirurgia.mp4",
         "url": null,
@@ -219,6 +230,51 @@
     },
     {
       "id": "erros",
+      "quiz": {
+        "titulo": "Como evitar erros de medicação?",
+        "perguntas": [
+          {
+            "pergunta": "Duas caixas são muito parecidas. O que devo verificar antes da toma?",
+            "opcoes": [
+              "A cor e o tamanho da caixa.",
+              "O nome do medicamento, a dose e a hora da toma.",
+              "O local onde guardei a caixa."
+            ],
+            "correta": 1,
+            "explicacao": "Compare o rótulo com a sua lista. Em caso de dúvida, confirme com o farmacêutico antes da toma."
+          },
+          {
+            "pergunta": "Não me lembro se já tomei o medicamento. O que faço?",
+            "opcoes": [
+              "Consulto o registo das tomas e, se tiver dúvidas, peço orientação ao médico ou ao farmacêutico.",
+              "Tento lembrar-me pela cor do comprimido.",
+              "Pergunto a alguém que toma outro medicamento."
+            ],
+            "correta": 0,
+            "explicacao": "Se a dúvida persistir, peça ajuda antes de tomar outra dose. Não altere a dose por iniciativa própria."
+          },
+          {
+            "pergunta": "O nome na nova caixa é diferente. Como confirmo se é o mesmo medicamento?",
+            "opcoes": [
+              "Comparo o preço das caixas.",
+              "Comparo a forma dos comprimidos.",
+              "Mostro as caixas ao farmacêutico e confirmo o princípio ativo e a dosagem."
+            ],
+            "correta": 2,
+            "explicacao": "Marcas diferentes podem ter o mesmo princípio ativo. Peça ao farmacêutico que esclareça o que mudou."
+          },
+          {
+            "pergunta": "Esqueci-me de uma toma e não sei como proceder. A quem peço orientação?",
+            "opcoes": [
+              "A um amigo que já tomou esse medicamento.",
+              "Ao médico ou ao farmacêutico.",
+              "A um grupo nas redes sociais."
+            ],
+            "correta": 1,
+            "explicacao": "A orientação depende do medicamento. Confirme como proceder com um profissional de saúde. Não duplique a dose para compensar."
+          }
+        ]
+      },
       "video": {
         "ficheiro": "erros.mp4",
         "url": null,
@@ -287,6 +343,17 @@
     },
     {
       "id": "quedas",
+      "checklist": {
+        "titulo": "A minha casa é segura?",
+        "itens": [
+          "Retirei ou fixei os tapetes soltos.",
+          "Afastei os fios e outros obstáculos das zonas de passagem.",
+          "O caminho entre o quarto e a casa de banho está bem iluminado à noite.",
+          "Tenho barras de apoio firmes no duche e junto à sanita.",
+          "Guardo os objetos de uso diário ao meu alcance.",
+          "Uso calçado fechado com sola antiderrapante em casa."
+        ]
+      },
       "video": {
         "ficheiro": "quedas.mp4",
         "url": null,
@@ -368,6 +435,61 @@
     },
     {
       "id": "prevencao",
+      "quiz": {
+        "titulo": "O que posso fazer pela minha segurança?",
+        "perguntas": [
+          {
+            "pergunta": "A data de nascimento na pulseira está errada. O que faço?",
+            "opcoes": [
+              "Aviso de imediato a equipa e peço que confirme os meus dados.",
+              "Menciono o assunto no dia da alta.",
+              "Confirmo apenas o número da cama."
+            ],
+            "correta": 0,
+            "explicacao": "Confirme o nome completo e a data de nascimento com a equipa antes de qualquer procedimento."
+          },
+          {
+            "pergunta": "Antes da cirurgia, tenho dúvidas sobre a medicação. Como as esclareço?",
+            "opcoes": [
+              "Consulto as instruções de uma cirurgia anterior.",
+              "Peço a opinião de outro doente.",
+              "Levo a lista de medicação e confirmo as instruções com a equipa clínica."
+            ],
+            "correta": 2,
+            "explicacao": "Informe a equipa clínica sobre a medicação e as alergias. Só faça alterações à medicação por indicação da equipa."
+          },
+          {
+            "pergunta": "No hospital, sinto tonturas ao tentar levantar-me. Como peço ajuda?",
+            "opcoes": [
+              "Envio uma mensagem a um familiar.",
+              "Uso o botão de chamada e aguardo pela equipa.",
+              "Deixo um recado para a próxima visita."
+            ],
+            "correta": 1,
+            "explicacao": "Peça ajuda antes de se levantar. Informe a equipa das tonturas para reduzir o risco de queda."
+          },
+          {
+            "pergunta": "Não percebi como cuidar da ferida em casa. O que posso fazer antes da alta?",
+            "opcoes": [
+              "Peço à equipa que explique de novo e repito as instruções por palavras minhas.",
+              "Procuro uma fotografia de uma ferida semelhante.",
+              "Pergunto a outro doente como tratou a sua ferida."
+            ],
+            "correta": 0,
+            "explicacao": "Confirme os cuidados com a equipa e pergunte que sinais exigem ajuda e quem deve contactar."
+          },
+          {
+            "pergunta": "Em casa, uma pessoa tem muita dificuldade em respirar. Que número devo marcar de imediato?",
+            "opcoes": [
+              "O da farmácia habitual.",
+              "O do centro de saúde.",
+              "O 112."
+            ],
+            "correta": 2,
+            "explicacao": "Ligue 112 em caso de emergência. Para problemas de saúde sem risco imediato, pode pedir orientação ao SNS 24."
+          }
+        ]
+      },
       "video": {
         "ficheiro": "prevencao.mp4",
         "url": null,

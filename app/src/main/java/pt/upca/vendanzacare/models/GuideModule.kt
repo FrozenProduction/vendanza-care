@@ -9,6 +9,17 @@ data class GuideSection(
     val highlight: Boolean = false,
 )
 
+data class GuideChecklist(val title: String, val items: List<String>)
+
+data class QuizQuestion(
+    val prompt: String,
+    val options: List<String>,
+    val correctIndex: Int,
+    val explanation: String,
+)
+
+data class GuideQuiz(val title: String, val questions: List<QuizQuestion>)
+
 /** A thematic module. `id` is stable: it is the route argument and the content key. */
 data class GuideModule(
     val id: String,
@@ -19,6 +30,8 @@ data class GuideModule(
     /** Optional action at the end of the guide, such as opening the consultation questions. */
     val action: String? = null,
     val video: GuideVideo? = null,
+    val checklist: GuideChecklist? = null,
+    val quiz: GuideQuiz? = null,
 )
 
 data class GuideVideo(

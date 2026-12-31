@@ -148,6 +148,17 @@
     },
     {
       "id": "cirurgia",
+      "checklist": {
+        "titulo": "Before and after surgery",
+        "itens": [
+          "I checked with the clinical team when to start fasting.",
+          "I checked with the clinical team whether any of my medicines need adjusting.",
+          "I packed my documents and an up-to-date list of my medicines.",
+          "I told the clinical team about my allergies.",
+          "I arranged my journey home and the help I will need.",
+          "Before discharge, I asked how to care for my wound and when to seek help."
+        ]
+      },
       "video": {
         "ficheiro": "cirurgia.mp4",
         "url": null,
@@ -219,6 +230,51 @@
     },
     {
       "id": "erros",
+      "quiz": {
+        "titulo": "How can I avoid medication errors?",
+        "perguntas": [
+          {
+            "pergunta": "Two boxes look very similar. What should I check before taking my medicine?",
+            "opcoes": [
+              "The colour and size of the box.",
+              "The name of the medicine, the dose and the time to take it.",
+              "Where I stored the box."
+            ],
+            "correta": 1,
+            "explicacao": "Compare the label with your list. If in doubt, check with your pharmacist before taking the medicine."
+          },
+          {
+            "pergunta": "I cannot remember whether I have taken my medicine. What should I do?",
+            "opcoes": [
+              "Check my medication record and ask my doctor or pharmacist if I am unsure.",
+              "Try to remember by the colour of the tablet.",
+              "Ask someone who takes a different medicine."
+            ],
+            "correta": 0,
+            "explicacao": "If you are still unsure, get advice before taking another dose. Do not change the dose on your own."
+          },
+          {
+            "pergunta": "The name on the new box is different. How can I check whether it is the same medicine?",
+            "opcoes": [
+              "Compare the prices of the two boxes.",
+              "Compare the shape of the tablets.",
+              "Show both boxes to the pharmacist and check the active ingredient and strength."
+            ],
+            "correta": 2,
+            "explicacao": "Different brands may contain the same active ingredient. Ask your pharmacist to explain what has changed."
+          },
+          {
+            "pergunta": "I missed a dose and I am unsure what to do. Who can advise me?",
+            "opcoes": [
+              "A friend who has taken this medicine.",
+              "My doctor or pharmacist.",
+              "A group on social media."
+            ],
+            "correta": 1,
+            "explicacao": "Advice depends on the medicine. Check with a health professional. Do not double the dose to make up for a missed one."
+          }
+        ]
+      },
       "video": {
         "ficheiro": "erros.mp4",
         "url": null,
@@ -287,6 +343,17 @@
     },
     {
       "id": "quedas",
+      "checklist": {
+        "titulo": "Is my home safe?",
+        "itens": [
+          "I removed or secured loose rugs.",
+          "I moved cables and other obstacles out of walkways.",
+          "The route from my bedroom to the bathroom is well lit at night.",
+          "I have secure grab rails in the shower and next to the toilet.",
+          "I keep everyday items within easy reach.",
+          "I wear closed shoes with non-slip soles at home."
+        ]
+      },
       "video": {
         "ficheiro": "quedas.mp4",
         "url": null,
@@ -368,6 +435,61 @@
     },
     {
       "id": "prevencao",
+      "quiz": {
+        "titulo": "How can I help keep myself safe?",
+        "perguntas": [
+          {
+            "pergunta": "The date of birth on my wristband is wrong. What should I do?",
+            "opcoes": [
+              "Tell the team straight away and ask them to check my details.",
+              "Mention it on the day I go home.",
+              "Check only my bed number."
+            ],
+            "correta": 0,
+            "explicacao": "Check your full name and date of birth with the team before any procedure."
+          },
+          {
+            "pergunta": "I have questions about my medicines before surgery. How can I get answers?",
+            "opcoes": [
+              "Read the instructions from a previous operation.",
+              "Ask another patient for their opinion.",
+              "Bring my medication list and check the instructions with the clinical team."
+            ],
+            "correta": 2,
+            "explicacao": "Tell the clinical team about your medicines and allergies. Only change your medicines as directed by the team."
+          },
+          {
+            "pergunta": "In hospital, I feel dizzy when I try to get up. How can I get help?",
+            "opcoes": [
+              "Send a message to a relative.",
+              "Use the call button and wait for the team.",
+              "Leave a note for the next visit."
+            ],
+            "correta": 1,
+            "explicacao": "Ask for help before getting up. Tell the team about the dizziness to reduce the risk of falling."
+          },
+          {
+            "pergunta": "I am unsure how to care for my wound at home. What can I do before discharge?",
+            "opcoes": [
+              "Ask the team to explain again and repeat the instructions in my own words.",
+              "Look for a picture of a similar wound.",
+              "Ask another patient how they cared for their wound."
+            ],
+            "correta": 0,
+            "explicacao": "Check the care instructions with the team and ask which signs mean you need help and whom to contact."
+          },
+          {
+            "pergunta": "At home, someone has severe difficulty breathing. Which number should I call immediately?",
+            "opcoes": [
+              "The usual pharmacy.",
+              "The health centre.",
+              "Call 112."
+            ],
+            "correta": 2,
+            "explicacao": "Call 112 in an emergency. For non-emergency health concerns, you can ask SNS 24 for advice."
+          }
+        ]
+      },
       "video": {
         "ficheiro": "prevencao.mp4",
         "url": null,

@@ -62,6 +62,7 @@ import pt.upca.vendanzacare.ui.components.EmergencyCardDialog
 import pt.upca.vendanzacare.ui.components.GroupedCard
 import pt.upca.vendanzacare.ui.components.GuestImportConfirmDialog
 import pt.upca.vendanzacare.ui.components.LocalPhotos
+import pt.upca.vendanzacare.ui.components.LocalPdfExporter
 import pt.upca.vendanzacare.ui.components.LocalQrEncoder
 import pt.upca.vendanzacare.ui.components.PageMargin
 import pt.upca.vendanzacare.ui.components.PrimaryButton
@@ -158,7 +159,7 @@ private fun UserNavigation(
     val importState by session.importState.collectAsStateWithLifecycle()
     val accountDeletedNotice by session.accountDeletedNotice.collectAsStateWithLifecycle()
     val strings = stringsFor(state.language)
-    var showEmergencyCard by remember { mutableStateOf(false) }
+    var showEmergencyCard by rememberSaveable { mutableStateOf(false) }
     var showGuestImportDialog by remember { mutableStateOf(false) }
     var importStartedFromDialog by remember { mutableStateOf(false) }
 
@@ -276,10 +277,11 @@ private fun UserNavigation(
         CompositionLocalProvider(
             LocalPhotos provides photos,
             LocalQrEncoder provides session.qrCodeEncoder,
+            LocalPdfExporter provides session.pdfExporter,
             LocalTtsReader provides reader,
             LocalAppStrings provides strings,
         ) {
-            if (showEmergencyCard) {
+            if (showEmergencyCard && medicationState !is ResultWrapper.Loading && contactsState !is ResultWrapper.Loading) {
                 val cardData = remember(medications, contacts, state.name, state.dateOfBirth, data?.day, state.language) {
                     EmergencyCardFormatter.buildCardData(
                         medications = medications,
@@ -376,10 +378,23 @@ private fun UserNavigation(
                                 guidesViewModel.subtitles(video, state.language)
                             }
                         }
+                        val guide = guides?.guides?.firstOrNull { it.id == id }
+                        val itemCount = guide?.checklist?.items?.size ?: 0
+                        var checked by remember(uid, id, itemCount) {
+                            mutableStateOf<Set<Int>>(
+                                if (itemCount == 0) emptySet()
+                                else session.checkedGuideItems(uid, id).filterTo(mutableSetOf()) { it in 0 until itemCount },
+                            )
+                        }
                         GuideDetailView(
                             videoPath = guidesViewModel::videoPath,
                             videoSubtitles = subtitlesForVideo,
-                            guide = guides?.guides?.firstOrNull { it.id == id },
+                            guide = guide,
+                            checkedItems = checked,
+                            onChecklistChange = {
+                                checked = it
+                                session.saveCheckedGuideItems(uid, id, it)
+                            },
                             onBack = navigateBack,
                             onOpenQuestions = openQuestions,
                         )

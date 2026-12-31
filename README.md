@@ -9,7 +9,7 @@ O Grupo 14 desenvolve a aplicação no Projeto 50+10 do 3.º ano de Engenharia d
 | Unidade curricular | Responsabilidades |
 |---|---|
 | Projeto Aplicado (PA) | Organização do projeto, gestão dos sprints e levantamento de requisitos com a ULSBE. Enquadramento clínico e de proteção de dados (RGPD) em [docs/](docs/README.md), diagramas UML e capturas da aplicação. Relatório final com Auto e Heteroavaliação do grupo, póster em inglês e defesa pública. |
-| Programação de Dispositivos Móveis (PDM) | Toda a aplicação Android em Kotlin e Jetpack Compose no módulo [`:app`](app/src/main/java/pt/upca/vendanzacare/), pacote `pt.upca.vendanzacare`. Inclui a [Clean Architecture](architecture.md), a interface, o armazenamento, a sincronização, a acessibilidade e o desempenho. |
+| Programação de Dispositivos Móveis (PDM) | Toda a aplicação Android em Kotlin e Jetpack Compose no módulo [`:app`](app/build.gradle.kts), pacote `pt.upca.vendanzacare`. Inclui a [Clean Architecture](architecture.md), a interface, o armazenamento, a sincronização, a acessibilidade e o desempenho. |
 | Inteligência Artificial (IA) | Leitura de embalagens, dicionário de medicamentos, verificação de compatibilidade e pesquisa de perguntas implementados na aplicação. A pasta [ai/](ai/README.md) reúne a avaliação técnica, a conversão do dicionário e a [produção de vídeos](ai/videos/README.md). |
 
 ## Equipa e contributos (Grupo 14)
@@ -35,9 +35,12 @@ A aplicação MyHSMM permite consultar marcações hospitalares e pedir relatór
 
 - A interface está disponível em português e inglês, com três tamanhos de texto até 200% da escala normal.
 - Os 12 guias reúnem 52 secções adaptadas de conteúdos da ULSBE. O botão **Ouvir** permite escutar os textos sem internet, se o telemóvel tiver uma voz instalada no idioma escolhido.
+- Os guias «Vou ser operado» (`cirurgia`) e «Evitar quedas» (`quedas`) incluem listas de verificação interativas. Funcionam sem internet e guardam o progresso de cada utilizador no telemóvel.
+- Os guias «Erros de medicação» (`erros`) e «Prevenir erros» (`prevencao`) incluem questionários de autoavaliação sem ligação à internet. Após cada resposta, o utente recebe de imediato uma explicação.
 - Os 12 vídeos incluem 24 pistas de legendas WebVTT em português e inglês. O leitor permite fazer uma pausa, retomar a reprodução e avançar ou recuar 10 segundos. Também permite percorrer a barra de progresso.
-- O utente pode escolher entre 17 perguntas de quatro temas para levar à consulta. O motor local `QuestionMatcher` está preparado para pesquisar respostas validadas pela ULSBE. A aplicação ainda não inclui respostas aprovadas e encaminha o utente para o médico, o farmacêutico ou o SNS 24.
-- O cartão de urgência inclui um código QR ampliável, disponível sem internet. O resumo partilhável reúne a medicação ativa, os tratamentos terminados nos últimos 14 dias e o contacto principal.
+- O utente pode escolher entre 17 perguntas de quatro temas para levar à consulta. Na barra de pesquisa do ecrã **Perguntas**, pode escrever ou ditar a pergunta. O VendanzaCare recorre ao reconhecimento de voz do Android (`RecognizerIntent`), sem pedir acesso ao microfone nem guardar gravações.
+- O motor local `QuestionMatcher` permite pesquisar respostas validadas pela ULSBE. Enquanto não houver respostas aprovadas, a aplicação encaminha o utente para o médico, o farmacêutico ou o SNS 24.
+- O cartão de urgência funciona sem internet. Reúne a medicação ativa, os tratamentos terminados nos últimos 14 dias e o contacto principal. O utente pode ampliar o código QR ou partilhar o resumo em texto. A opção **Exportar PDF** usa uma função nativa do Android para criar um documento A4 com o código QR incorporado.
 - Os atalhos abrem o marcador para o 112, o SNS 24 e o Centro de Informação Antivenenos. O utente confirma a chamada, tal como faz com os contactos pessoais.
 
 ### Medicação e lembretes
@@ -59,7 +62,7 @@ Por predefinição, o modo convidado (`local_guest`) é **100% local e funciona 
 A conta Firebase permite sincronizar dados e recuperá-los noutro telemóvel. O registo exige consentimento explícito para guardar e sincronizar os dados na nuvem. No protótipo, a IA na nuvem começa ativa com conta e pode ser desligada nas definições. Os [requisitos de consentimento e aprovação institucional](docs/contexto-e-ambito.md) aplicam-se antes da utilização em produção.
 
 - A importação opcional copia a medicação, as fotografias, as tomas recentes, os contactos e as definições. Os originais ficam no modo convidado.
-- **Apagar todos os dados** elimina os registos, as fotografias e as perguntas selecionadas da conta. Mantém o perfil e a sessão.
+- **Apagar todos os dados** elimina os registos, as fotografias, a seleção de perguntas e o progresso nas listas de verificação da conta. Mantém o perfil e a sessão.
 - **Apagar conta permanentemente** exige a palavra-passe atual e elimina também o perfil e a conta. Ambas as opções preservam os dados do convidado.
 
 ## Estrutura do repositório
@@ -84,7 +87,7 @@ Execute os comandos na raiz do repositório. No Windows PowerShell, use `.\gradl
 ./gradlew testDebugUnitTest assembleDebug assembleDebugAndroidTest assembleRelease
 ```
 
-O comando executa **129 testes unitários na JVM, distribuídos por 16 classes de teste**. Gera também os seguintes ficheiros em `app/build/outputs/apk/`.
+O comando executa **141 testes unitários na JVM, distribuídos por 17 classes de teste**. Gera também os seguintes ficheiros em `app/build/outputs/apk/`.
 
 | Ficheiro | Conteúdo |
 |---|---|
